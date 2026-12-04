@@ -13,6 +13,8 @@
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version: Today, Plan, Hero, Quests, Money,
  *                   sign-in.
+ *   v2  2026-12-04  Coach log on Plan shows reviews and notes plus only the
+ *                   newest daily check-in, so reviews aren't buried.
  * =========================================================================
  */
 import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, MOTTOS, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
@@ -136,7 +138,10 @@ export function plan(st) {
   }).join('');
   const partner = (st.profile.settings || {}).partner || '';
   const line = L.weeklyLine(st, t);
-  const coach = st.coach.map((c) => '<div class="row"><div class="grow"><div class="t">' + esc(c.title || ({ weekly: 'Weekly review', daily: 'Check-in', monthly: 'Monthly review', note: 'Note' }[c.kind])) + ' <span class="sub">' + esc(new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span></div><div class="body">' + esc(c.body) + '</div></div></div>').join('');
+  // Check-ins arrive twice a day; keep reviews and notes visible and show only the newest check-in.
+  const latestDaily = st.coach.find((c) => c.kind === 'daily');
+  const coachShown = st.coach.filter((c) => c.kind !== 'daily' || c === latestDaily).slice(0, 12);
+  const coach = coachShown.map((c) => '<div class="row"><div class="grow"><div class="t">' + esc(c.title || ({ weekly: 'Weekly review', daily: 'Check-in', monthly: 'Monthly review', note: 'Note' }[c.kind])) + ' <span class="sub">' + esc(new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span></div><div class="body">' + esc(c.body) + '</div></div></div>').join('');
   return '<div class="stack">' +
     '<section class="card"><div class="tag">The sprint</div><div class="dline">' + (pd ? (pd.n < 1 ? 'Starts ' + fmtD(p.start) : pd.n > pd.len ? 'Sprint complete' : 'Day ' + pd.n + ' of ' + pd.len) : '') + '</div>' +
     '<div class="motto">' + (ph ? esc(ph.name) + ' · ' : '') + 'Ends ' + esc(L.parseYmd(p.end).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + '</div><div class="mbar" style="margin-top:12px"><span style="width:' + pct + '%"></span></div></section>' +
