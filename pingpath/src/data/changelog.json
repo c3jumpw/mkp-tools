@@ -2,10 +2,66 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-04",
+      "title": "Contacts: every number, a smarter import, and Review",
+      "summary": "Contacts can have as many labelled numbers as they need. Importing your phone's list now updates the people already in PingPath instead of skipping them, and a new Review screen walks you through anyone new or messy.",
+      "slides": ["contacts-review", "settings-import", "contact-details"],
+      "changes": [
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Review screen",
+          "detail": "Contacts › Review lists people who need a look: New from an import, Needs details (unlabelled or odd numbers, no number), Possible duplicates, Not in latest list, and First name only. Fix one person at a time, then Looks good or Skip.",
+          "slide": "contacts-review"
+        },
+        {
+          "kind": "improved",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Import updates people instead of skipping them",
+          "detail": "People are matched by any of their numbers and get the name and numbers from your file; tags, blasts, dates and notes stay. Two entries for the same person are merged. Check shows everything first, with a backup download, and nothing changes until you tap Import now.",
+          "slide": "settings-import"
+        },
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "As many numbers as they have",
+          "detail": "A contact's page lists every number with its label (Mobile, Work, Home, Old…). The first is the main one; Make main changes it. Imports bring in all five of an iPhone's number columns.",
+          "slide": "contact-details"
+        },
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "See where each contact came from",
+          "detail": "People you add in PingPath are marked Manual, new imports are marked New, and anyone missing from your latest file is flagged Not in list. The new last filter on Contacts shows one kind at a time.",
+          "slide": "contacts-list"
+        },
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Download a backup of your contacts",
+          "detail": "The import's check screen has a Download backup link: every contact, all their numbers and tags, as a CSV that PingPath can import again."
+        },
+        {
+          "kind": "behind-the-scenes",
+          "area": "Contacts",
+          "audience": "admin",
+          "title": "Numbers list, sources and review flags in the database",
+          "detail": "pingpath_contacts gained phones (labelled list, kept in step with phone/phone2 by a trigger), source (manual, import, icloud), reviewed_at, review_ok and not_in_latest_list, plus pingpath_merge_contacts() for merging. Existing contacts were marked imported or manual by when they were added."
+        }
+      ]
+    },
+    {
       "version": "1.5.2",
       "date": "2026-11-22",
       "title": "Sign-up emails use the new address",
       "summary": "Sign-up confirmation links open pingpath.mkcworkspace.com, and updates now publish straight from GitHub.",
+      "deployments": ["dpl_7MkyHVYwHEeh3eGhSfRJJWVhfjwe"],
       "changes": [
         {
           "kind": "fixed",

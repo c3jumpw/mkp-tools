@@ -8,14 +8,35 @@ export type Tag = {
   color: string;
 };
 
+/** One phone number and what it is ("Mobile", "Work"…; "" for no label). */
+export type PhoneEntry = { label: string; number: string };
+
+/** How a contact got into PingPath. */
+export type ContactSource = "manual" | "import" | "icloud";
+
+export const SOURCE_LABEL: Record<ContactSource, string> = {
+  manual: "Added in PingPath",
+  import: "Imported",
+  icloud: "From iPhone",
+};
+
 export type Contact = {
   id: string;
   full_name: string;
   nickname: string | null;
+  /** All their numbers, main number first. `phone`, `phone2` and `phone2_label` mirror the first two. */
+  phones: PhoneEntry[];
   phone: string | null;
   phone2: string | null;
   /** What the second number is, e.g. "Work". */
   phone2_label?: string | null;
+  source: ContactSource;
+  /** When someone last looked them over in Review; null means New. */
+  reviewed_at: string | null;
+  /** Review flags dismissed as fine for this person ("name", "labels"…). */
+  review_ok: string[];
+  /** Not in the most recent import file. */
+  not_in_latest_list: boolean;
   instagram_handle: string | null;
   tiktok_handle: string | null;
   email: string | null;

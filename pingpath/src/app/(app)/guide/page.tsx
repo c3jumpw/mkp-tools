@@ -265,9 +265,16 @@ export default function GuidePage() {
             <Phone tab="contacts" caption="The contact list">
               <span className="flex items-center justify-between">
                 <span className="font-display text-[15px]">Contacts</span>
-                <Mark n={1} inline>
-                  <Btn kind="accent">+ Add contact</Btn>
-                </Mark>
+                <span className="flex items-center gap-1">
+                  <Mark n={6} inline>
+                    <Btn>
+                      Review <span className="text-accent">3</span>
+                    </Btn>
+                  </Mark>
+                  <Mark n={1} inline>
+                    <Btn kind="accent">+ Add contact</Btn>
+                  </Mark>
+                </span>
               </span>
               <Mark n={2}>
                 <MiniInput placeholder="Search name, phone, email, @handle…" />
@@ -288,7 +295,14 @@ export default function GuidePage() {
                 </span>
               </Mark>
               <Box>
-                <Row lead={<><Tick on /><Mark n={5} inline><Dot color={MOSS} /></Mark></>} title="Jordan Ellis" sub="(555) 201-4410" />
+                <Row
+                  lead={<><Tick on /><Mark n={5} inline><Dot color={MOSS} /></Mark></>}
+                  title={<>Jordan Ellis <Chip>Manual</Chip></>}
+                  sub="(555) 201-4410 · +1 more"
+                />
+                <Mark n={7}>
+                  <Row lead={<><Tick /><Dot color={MOSS} /></>} title={<>Alicia Grant <Chip active>New</Chip></>} sub="(555) 302-1189 · +1 more" />
+                </Mark>
                 <Row lead={<><Tick on /><Dot color={MOSS} /></>} title="Priya Raman" sub="priya@example.com" />
                 <Row lead={<><Tick /><Dot color={GREY} /></>} title="Sam Ortiz" sub="@samortiz" />
                 <Row lead={<><Tick /><Dot color={RUST} /></>} title="Kevin Brown" sub="(555) 776-0091" />
@@ -298,7 +312,7 @@ export default function GuidePage() {
         >
           <Legend
             items={[
-              { title: "Add contact", body: "Name, nickname, phone, a second phone with a label, Instagram, TikTok, email, notes and tags." },
+              { title: "Add contact", body: "Name, nickname, phone, a second phone with a label, Instagram, TikTok, email, notes and tags. Add more numbers on their page afterwards." },
               { title: "Search", body: "Finds people by name, either phone number, email or Instagram handle." },
               {
                 title: "Filters",
@@ -318,6 +332,14 @@ export default function GuidePage() {
                   </span>
                 ),
               },
+              {
+                title: "Review",
+                body: "People who need sorting out: new from an import, missing details, possible duplicates, or not in your latest file. The number is how many.",
+              },
+              {
+                title: "New and Manual",
+                body: "New means they came in with an import and you haven't looked at them yet. Manual means you added them in PingPath yourself. The last filter (Everyone ▾) shows just one kind.",
+              },
             ]}
           />
           <Tip>
@@ -334,15 +356,20 @@ export default function GuidePage() {
                   <span className="font-display text-[14px]">Jordan Ellis</span>
                   <Chip color={MOSS}>Active</Chip>
                 </span>
+                <span className="flex gap-1">
+                  <Chip>Added in PingPath · 3/14/2026</Chip>
+                </span>
                 <Mark n={1}>
-                  <span className="grid grid-cols-2 gap-1.5">
-                    <MiniInput label="Phone" value="(555) 201-4410" />
-                    <MiniInput label="Phone 2 · Work" value="(555) 330-1182" />
+                  <span className="block text-[9px] text-muted mb-0.5">Phone numbers</span>
+                  <span className="grid grid-cols-[1fr_0.7fr] gap-1">
+                    <MiniInput value="(555) 201-4410" />
+                    <MiniInput value="Mobile" />
+                    <MiniInput value="(555) 330-1182" />
+                    <MiniInput value="Work" />
                   </span>
                   <span className="flex gap-1 mt-1">
-                    <Chip>Mobile</Chip>
-                    <Chip active>Work</Chip>
-                    <Chip>Home</Chip>
+                    <Chip active>Main</Chip>
+                    <span className="text-[9px] text-accent">+ Add number</span>
                   </span>
                 </Mark>
                 <Mark n={2}>
@@ -391,7 +418,7 @@ export default function GuidePage() {
               items={[
                 {
                   title: "Phone numbers",
-                  body: "Add a second number and label it (Work, Home, or your own word). Save changes appears as soon as you edit a field.",
+                  body: "Every number they have, each with a label (Mobile, Work, Home, or your own word). The first is the main one that texts and calls use; Make main moves another to the top. Save changes appears as soon as you edit a field.",
                 },
                 { title: "Birthday", body: "Month and day. The year is optional; with it, Home shows the age they're turning." },
                 {
@@ -768,7 +795,8 @@ export default function GuidePage() {
                   <Row title="Calendar sync" sub="Birthdays & anniversaries from Google" right={<span className="text-muted">→</span>} />
                 </Mark>
                 <Mark n={5}>
-                  <Row title="Import contacts" sub="From a CSV file or pasted text" right={<span className="text-muted">→</span>} />
+                  <Row title="Import contacts" sub="Add or update people from a CSV file" right={<span className="text-muted">→</span>} />
+                  <Row title="Review contacts" sub="New people, missing details, duplicates" right={<span className="text-muted">→</span>} />
                 </Mark>
                 <Mark n={6}>
                   <Row title="Find duplicates" sub="Same phone, email, or name" right={<span className="text-muted">→</span>} />
@@ -786,7 +814,7 @@ export default function GuidePage() {
               { title: "What's new", body: "Notes from every update." },
               { title: "How to use PingPath", body: "This guide." },
               { title: "Calendar sync", body: "Connects your Google birthdays calendar. Steps below." },
-              { title: "Import contacts", body: "Bring in a list exported from Google Contacts, iCloud or your phone." },
+              { title: "Import and review", body: "Bring in or update people from a list exported from your phone, iCloud or Google Contacts, then sort out anyone who needs it in Review." },
               { title: "Find duplicates", body: "Groups people who share a phone, email or exact name so you can clean up." },
               { title: "Sign out", body: "Ends your session on this device." },
             ]}
@@ -823,10 +851,12 @@ export default function GuidePage() {
                 <span className="text-xs text-muted">PingPath field</span>
                 {[
                   ["Name", "Full name"],
-                  ["Mobile", "Phone"],
-                  ["Work phone", "Phone 2"],
+                  ["Main phone label", "Phone label"],
+                  ["Main phone", "Phone number"],
+                  ["Phone 2 label", "Phone label"],
+                  ["Phone 2", "Phone number"],
                   ["E-mail", "Email"],
-                  ["Birthday", "— Not mapped —"],
+                  ["Birthday", "— Don't import —"],
                 ].map(([a, b]) => (
                   <ImportPair key={a} from={a} to={b} />
                 ))}
@@ -834,8 +864,29 @@ export default function GuidePage() {
             </div>
             <ul className="text-sm text-muted mt-3 space-y-1.5 list-disc pl-5">
               <li>Upload a CSV file or paste CSV text. The first row must be the column names.</li>
-              <li>PingPath guesses the matches; change any that are wrong. Full name must be mapped.</li>
-              <li>Anyone whose phone number is already in PingPath is skipped, so importing twice won&apos;t double people up.</li>
+              <li>PingPath guesses what each column holds; change any that are wrong. A file can have as many phone columns as it likes, and each label column goes with the number next to it.</li>
+              <li>
+                Tap <b className="text-ink">Check</b> first. It shows who will be updated, who is new, who will be merged, and
+                who is in PingPath but not in the file. Nothing changes until you tap <b className="text-ink">Import now</b>,
+                and there&apos;s a <b className="text-ink">Download backup</b> link right there.
+              </li>
+              <li>People are matched by any of their numbers. Their name and numbers are updated from the file; tags, blasts, dates and notes always stay.</li>
+              <li>If one person in the file matches two entries in PingPath, they&apos;re merged into one (everything moves to the one that&apos;s kept).</li>
+              <li>New people are marked New. People not in the file are flagged “Not in latest list”, never deleted.</li>
+              <li>Importing the same file twice changes nothing the second time.</li>
+            </ul>
+          </div>
+
+          <div>
+            <H3>Review contacts</H3>
+            <Flow steps={["Contacts › Review", "Pick a list", "Fix the name or label the numbers", "Looks good (or Skip)", "Next person"]} />
+            <ul className="text-sm text-muted mt-3 space-y-1.5 list-disc pl-5">
+              <li><b className="text-ink">New</b>: added by an import and not looked at yet. Mark all as seen clears the list in one go.</li>
+              <li><b className="text-ink">Needs details</b>: numbers without labels, numbers that don&apos;t look like phone numbers, no number, or a name with a lost character (a “?” where an emoji was).</li>
+              <li><b className="text-ink">Possible duplicates</b>: shares a number with someone, or has the same name. Merge into this one, or tap Different people.</li>
+              <li><b className="text-ink">Not in latest list</b>: in PingPath but not in the last file you imported. Keep or Delete.</li>
+              <li><b className="text-ink">First name only</b>: add a last name when you know it, or mark them fine. It doesn&apos;t count towards the number on the Review button.</li>
+              <li>Looks good saves your fixes and stops that person being flagged for the same thing again. Fixes change PingPath only, never your phone.</li>
             </ul>
           </div>
 
