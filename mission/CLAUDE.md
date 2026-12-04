@@ -45,9 +45,16 @@ every browser. Check: `node -e "import('./mission/js/changelog.js').then(m=>{con
 
 ## 5. Deploy
 
-Push to `main` of `c3jumpw/mkp-tools`. Vercel (`mkp-tools-mission`, root
-`mission`) deploys it. DNS for mkcworkspace.com is at GoDaddy: a CNAME
-`mission` pointing at the target Vercel shows for the domain.
+Push to `main` of `c3jumpw/mkp-tools`. Vercel project `mkp-tools-mission`
+(`prj_qGHIU30TU2ow9Xkd0Jcp6ra74i34`, root `mission`, framework Other, no
+build) deploys it. Its ignored build step `git diff HEAD^ HEAD --quiet -- .`
+skips pushes that don't touch `mission/`. Vercel Authentication covers the
+*.vercel.app addresses but not the custom domain.
+
+DNS for mkcworkspace.com is at GoDaddy. `mission.mkcworkspace.com` already
+resolved to Vercel when the domain was added on 2026-12-04 (Vercel reports
+it configured by CNAME). If it ever needs its own record, Vercel recommends
+`CNAME mission -> 0777a21612d95430.vercel-dns-016.com`.
 
 ## 6. Checks before shipping
 
