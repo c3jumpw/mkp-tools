@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!--
+  index.html — Mission Control app shell
+
+  PURPOSE
+    The page every device opens. Holds the command bar, tab bar, the view
+    area that js/app.js fills, the sheet (modal) and the toast.
+
+  WHERE THINGS LIVE
+    Code: c3jumpw/mkp-tools, folder mission (public repo: no personal data
+    in any file). Hosting: Vercel project mkp-tools-mission at
+    mission.mkcworkspace.com. Data: Supabase project mkp-tools, mission_*
+    tables, private to each signed-in account.
+
+  VERSION HISTORY
+    v1  2026-12-04  Initial version.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mission Control</title>
+<meta name="description" content="Mission Control: daily habits, quests and money, kept as a game.">
+<meta name="theme-color" content="#0B111E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mission">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="out">
+<header class="top"><div class="wrap"><div class="topin"><div class="brand">Mission <i>Control</i></div><div id="hdr"></div></div></div></header>
+<nav class="tabs" role="tablist" aria-label="Views" id="tabs"></nav>
+<div class="wrap"><main id="view"><div class="card"><p class="empty">Opening&hellip;</p></div></main></div>
+<div id="modal" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="vendor/supabase-2.119.2.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
