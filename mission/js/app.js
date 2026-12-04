@@ -19,6 +19,7 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
+ *   v2  2026-12-04  Settings: net pay per paycheck and pay frequency.
  * =========================================================================
  */
 import * as store from './store.js';
@@ -364,8 +365,17 @@ const A = {
   changelog: () => openSheet('<h3>Change log</h3>' + CHANGELOG.slice().reverse().map(releaseHtml).join('') + '<div class="btns"><span class="sp"></span><button class="btn pri" data-a="mclose">Close</button></div>', false),
   settings: () => formSheet({
     title: 'Settings',
-    fields: [{ k: 'cool', label: 'Purchase cool-off (days)', type: 'number', v: (S.profile.settings || {}).cool || DEFAULT_COOL_DAYS }, { k: 'subPrice', label: 'Subscriber price ($ per month)', type: 'number', v: (S.profile.settings || {}).subPrice || DEFAULT_SUB_PRICE }],
-    onSave: (v) => { S.profile.settings = { ...(S.profile.settings || {}), cool: clampInt(v.cool, 0, 90) ?? DEFAULT_COOL_DAYS, subPrice: v.subPrice > 0 ? v.subPrice : DEFAULT_SUB_PRICE }; store.saveProfile(); render(); }
+    fields: [
+      { k: 'net', label: 'Net pay per paycheck ($)', type: 'number', v: ((S.profile.settings || {}).pay || {}).net, help: 'Take-home pay before the automatic split.' },
+      { k: 'perMonth', label: 'How often you\u2019re paid', type: 'select', v: String(((S.profile.settings || {}).pay || {}).perMonth || ''), opts: [['', 'Not set'], ['4.33', 'Weekly'], ['2.17', 'Every two weeks'], ['2', 'Twice a month'], ['1', 'Monthly']] },
+      { k: 'cool', label: 'Purchase cool-off (days)', type: 'number', v: (S.profile.settings || {}).cool || DEFAULT_COOL_DAYS },
+      { k: 'subPrice', label: 'F5 subscriber price ($ per month)', type: 'number', v: (S.profile.settings || {}).subPrice || DEFAULT_SUB_PRICE }],
+    onSave: (v) => {
+      const cur = S.profile.settings || {};
+      S.profile.settings = { ...cur, cool: clampInt(v.cool, 0, 90) ?? DEFAULT_COOL_DAYS, subPrice: v.subPrice > 0 ? v.subPrice : DEFAULT_SUB_PRICE,
+        pay: { ...(cur.pay || {}), net: v.net > 0 ? v.net : null, perMonth: v.perMonth ? Number(v.perMonth) : null } };
+      store.saveProfile(); render();
+    }
   }),
   refresh: async () => { closeSheet(); toast('Reloading…'); try { await store.loadAll(); render(); toast('Up to date'); } catch (e) { toast('Couldn’t reach the server.'); } },
   signout: async () => { closeSheet(); await store.signOut(); ui.ready = false; render(); }

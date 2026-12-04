@@ -15,9 +15,10 @@
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
  *   v2  2026-12-04  Cache name bumped for views.js v2.
+ *   v3  2026-12-04  Cache name bumped for views.js v3 and app.js v2.
  * =========================================================================
  */
-const CACHE = 'mission-shell-v2';
+const CACHE = 'mission-shell-v3';
 /** Give up on the network after this long and answer from the cache. */
 const NETWORK_TIMEOUT_MS = 3500;
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/views.js', 'js/logic.js', 'js/config.js', 'js/changelog.js',

@@ -15,6 +15,8 @@
  *                   sign-in.
  *   v2  2026-12-04  Coach log on Plan shows reviews and notes plus only the
  *                   newest daily check-in, so reviews aren't buried.
+ *   v3  2026-12-04  Analytics: paycheck split card and a Unywebs earnings
+ *                   table (per product) replace the single-price calculator.
  * =========================================================================
  */
 import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, MOTTOS, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
@@ -279,6 +281,37 @@ function debts(st) {
     '<section class="card"><h2>Debts and balances</h2>' + (rows || '<p class="empty">No debts logged.</p>') + '<div class="addrow"><button class="btn pri" data-a="dnew">Add debt</button></div></section>';
 }
 
+/**
+ * Unywebs earnings per product and how many customers cover the business bills.
+ * Products live in profile.settings.products: {name, price, per:'m'|'y', share 0-1}.
+ * share = the part of the price the owner keeps (commission or margin).
+ */
+function unywebsCard(st, biz, price) {
+  const prods = (st.profile.settings || {}).products || [];
+  const rows = prods.map((p) => {
+    const perMonth = (p.per === 'y' ? p.price / 12 : p.price) * p.share;
+    const need = perMonth > 0 ? Math.ceil(biz / perMonth) : null;
+    return '<tr><td>' + esc(p.name) + '</td><td class="num">' + money(p.price) + (p.per === 'y' ? '/yr' : '/mo') + '</td><td class="num">' + Math.round(p.share * 100) + '%</td><td class="num">' + money(Math.round(perMonth * 100) / 100) + '</td><td class="num">' + (need == null ? '\u2014' : need) + '</td></tr>';
+  }).join('');
+  return '<section class="card"><h2>Unywebs: what one customer earns you</h2>' +
+    (rows ? '<div class="tablewrap"><table class="tbl"><thead><tr><th>Product</th><th class="num">Price</th><th class="num">Keep</th><th class="num">Earns / mo</th><th class="num">Covers bills</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="empty">No products set.</p>') +
+    '<p class="sub" style="margin-top:8px">Covers bills = customers needed to pay your business bills (about ' + money(biz) + ' a month). At the F5 price of ' + money(price) + ' a month, ' + Math.ceil(biz / price) + ' subscribers cover them.</p><div class="addrow"><button class="btn" data-a="setprice">Change F5 price</button></div></section>';
+}
+
+/**
+ * The automatic paycheck split. Percentages come from settings.pay.split;
+ * dollar amounts appear once settings.pay.net (net pay per check) is set.
+ */
+function paycheckCard(st) {
+  const pay = (st.profile.settings || {}).pay || {};
+  const split = pay.split || [];
+  if (!split.length) return '';
+  const net = pay.net, perMonth = pay.perMonth;
+  const rows = split.map((x) => '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.pct + '%</td>' + (net ? '<td class="num">' + money(Math.round(net * x.pct) / 100) + '</td>' + (perMonth ? '<td class="num">' + money(Math.round(net * x.pct * perMonth) / 100) + '</td>' : '') : '') + '</tr>').join('');
+  return '<section class="card"><h2>Each paycheck <small>' + (net ? 'net ' + money(net) + ' a check' : 'set your net pay in Settings') + '</small></h2><div class="tablewrap"><table class="tbl"><thead><tr><th>Goes to</th><th class="num">Share</th>' + (net ? '<th class="num">Per check</th>' + (perMonth ? '<th class="num">Per month</th>' : '') : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="sub" style="margin-top:8px">The split happens automatically. Personal bills come out of the main account; business bills should be covered by business income.</p></section>';
+}
+
 function analytics(st) {
   const B = st.bills, biz = B.reduce((a, b) => a + L.bizPart(b), 0), per = B.reduce((a, b) => a + L.perPart(b), 0);
   const uns = B.filter((b) => b.bucket === 'u').reduce((a, b) => a + L.monthlyEq(b), 0), tot = biz + per + uns;
@@ -290,7 +323,8 @@ function analytics(st) {
   const ym = L.todayStr().slice(0, 7), thisMonth = L.paidInMonth(st, ym);
   return '<div class="grid2"><section class="card"><h2>Where the money goes <small>per month</small></h2><div class="seg" role="img" aria-label="Personal, business and unsorted share of monthly bills"><i class="p" style="width:' + pc(per) + '%"></i><i class="b" style="width:' + pc(biz) + '%"></i><i class="u" style="width:' + pc(uns) + '%"></i></div>' +
     '<div class="legend"><span>Personal<b>' + money(per) + '</b></span><span>Business<b>' + money(biz) + '</b></span><span>Unsorted<b>' + money(uns) + '</b></span></div><p class="sub" style="margin-top:10px">Yearly cost of what’s priced so far: ' + money(tot * 12) + '. ' + (np ? plural(np, 'bill still has', 'bills still have') + ' no price, so the real total is higher.' : 'Every bill has a price.') + '</p></section>' +
-    '<section class="card"><h2>Business costs vs subscribers</h2><p>Business bills run about <b>' + money(biz) + '</b> a month. At <b>' + money(price) + '</b> per subscriber, covering them takes <b>' + Math.ceil(biz / price) + '</b> ' + (Math.ceil(biz / price) === 1 ? 'subscriber' : 'subscribers') + ' before any profit.</p><div class="addrow"><button class="btn" data-a="setprice">Change subscriber price</button></div></section></div>' +
+    unywebsCard(st, biz, price) + '</div>' +
+    paycheckCard(st) +
     '<section class="card"><h2>Biggest recurring costs</h2>' + (top.map((b) => '<div class="row"><div class="grow"><div class="t">' + esc(b.name) + '</div><div class="bar"><span style="width:' + Math.round(L.monthlyEq(b) / mx * 100) + '%"></span></div></div><div class="amt">' + money(L.monthlyEq(b)) + '</div></div>').join('') || '<p class="empty">Add prices to see this.</p>') + '</section>' +
     '<section class="card"><h2>Debt progress</h2><p>' + money(paid) + ' paid of ' + money(owed) + ' known. ' + money(thisMonth) + ' paid this month. ' + plural(D.filter((d) => d.owed == null).length, 'balance still needs', 'balances still need') + ' an amount.</p></section>';
 }

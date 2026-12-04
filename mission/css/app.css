@@ -9,6 +9,7 @@
  *           everything else.
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version (carried over from the Claude preview).
+ *   v2  2026-12-04  Table styles for the Analytics cards.
  * =========================================================================
  */
 :root{
@@ -145,6 +146,14 @@ textarea{resize:vertical}
 .seg .p{background:var(--text);opacity:.8}.seg .b{background:var(--accent)}.seg .u{background:var(--warn)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
 .legend b{font-family:var(--display);font-size:18px;margin-left:4px}
+
+/* tables */
+.tablewrap{overflow-x:auto;margin-top:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:8px 10px 8px 0;border-top:1px solid var(--line);text-align:left;white-space:nowrap}
+.tbl th{font-size:12px;color:var(--muted);font-weight:700;border-top:0}
+@media (max-width:480px){.tbl{font-size:13px}.tbl th,.tbl td{padding-right:8px}.tbl th{white-space:normal}.tbl td:first-child{white-space:normal}}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums}
 
 /* plan */
 .phase{padding:10px 0;border-top:1px solid var(--line)}
