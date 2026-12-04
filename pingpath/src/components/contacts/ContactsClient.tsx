@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Contact, Tag } from "@/lib/types";
-import { STATUS_LABEL } from "@/lib/types";
+import { SOURCE_LABEL, STATUS_LABEL } from "@/lib/types";
+import { buildIndex, needsAttention, reviewFlags } from "@/lib/contactReview";
+import { normPhone } from "@/lib/contactImport";
 import { StatusDot, TagPill } from "@/components/ui";
 import PhoneLabelInput from "@/components/PhoneLabelInput";
 import {
@@ -34,6 +36,7 @@ export default function ContactsClient({
   const [query, setQuery] = useState("");
   const [tagFilter, setTagFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [showHidden, setShowHidden] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectionRestored, setSelectionRestored] = useState(false);
@@ -52,6 +55,7 @@ export default function ContactsClient({
           query?: string;
           tagFilter?: string;
           statusFilter?: string;
+          sourceFilter?: string;
           showHidden?: boolean;
         };
         if (typeof saved.query === "string") {
@@ -60,6 +64,7 @@ export default function ContactsClient({
         }
         if (saved.tagFilter) setTagFilter(saved.tagFilter);
         if (saved.statusFilter) setStatusFilter(saved.statusFilter);
+        if (saved.sourceFilter) setSourceFilter(saved.sourceFilter);
         if (typeof saved.showHidden === "boolean") setShowHidden(saved.showHidden);
       }
     } catch {
@@ -71,12 +76,18 @@ export default function ContactsClient({
     try {
       sessionStorage.setItem(
         FILTERS_STORAGE_KEY,
-        JSON.stringify({ query, tagFilter, statusFilter, showHidden })
+        JSON.stringify({ query, tagFilter, statusFilter, sourceFilter, showHidden })
       );
     } catch {
       // ignore
     }
-  }, [query, tagFilter, statusFilter, showHidden]);
+  }, [query, tagFilter, statusFilter, sourceFilter, showHidden]);
+
+  // How many people the Review screen has waiting (first-name-only doesn't count).
+  const toReview = useMemo(() => {
+    const index = buildIndex(initialContacts);
+    return initialContacts.filter((c) => needsAttention(reviewFlags(c, index))).length;
+  }, [initialContacts]);
 
   // Restore any selection left over from before navigating away (e.g. into
   // a contact's profile) so an accidental tap doesn't lose your picks. This
@@ -114,16 +125,21 @@ export default function ContactsClient({
       if (!showHidden && !c.visible) return false;
       if (statusFilter !== "all" && c.status !== statusFilter) return false;
       if (tagFilter !== "all" && !c.tags?.some((t) => t.id === tagFilter)) return false;
+      if (sourceFilter === "new" && c.reviewed_at) return false;
+      if (sourceFilter === "missing" && !c.not_in_latest_list) return false;
+      if (sourceFilter in SOURCE_LABEL && c.source !== sourceFilter) return false;
       if (!q) return true;
+      const digits = normPhone(q);
       return (
         c.full_name.toLowerCase().includes(q) ||
         c.phone?.toLowerCase().includes(q) ||
         c.phone2?.toLowerCase().includes(q) ||
+        (digits.length >= 3 && (c.phones ?? []).some((p) => normPhone(p.number).includes(digits))) ||
         c.email?.toLowerCase().includes(q) ||
         c.instagram_handle?.toLowerCase().includes(q)
       );
     });
-  }, [initialContacts, query, tagFilter, statusFilter, showHidden]);
+  }, [initialContacts, query, tagFilter, statusFilter, sourceFilter, showHidden]);
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -217,12 +233,25 @@ export default function ContactsClient({
     <div className="p-4 md:p-8 max-w-4xl mx-auto">
       <div className="flex items-center justify-between gap-3 mb-6">
         <h1 className="font-display text-2xl md:text-3xl">Contacts</h1>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="text-sm px-3 py-2 rounded-lg bg-accent text-bg font-medium hover:bg-accent-hover transition-colors"
-        >
-          + Add contact
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/contacts/review"
+            className="text-sm px-3 py-2 rounded-lg border border-line hover:border-ink/40 whitespace-nowrap flex items-center gap-1.5"
+          >
+            <span>Review</span>
+            {toReview > 0 && (
+              <span className="text-[11px] px-1.5 rounded-full bg-accent/15">
+                <span className="text-accent">{toReview}</span>
+              </span>
+            )}
+          </Link>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="text-sm px-3 py-2 rounded-lg bg-accent text-bg font-medium hover:bg-accent-hover transition-colors whitespace-nowrap"
+          >
+            + Add contact
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2 mb-4">
@@ -255,6 +284,21 @@ export default function ContactsClient({
               {label}
             </option>
           ))}
+        </select>
+        <select
+          value={sourceFilter}
+          onChange={(e) => setSourceFilter(e.target.value)}
+          aria-label="Where they came from"
+          className="rounded-lg bg-surface border border-line px-3 py-2 text-sm"
+        >
+          <option value="all">Everyone</option>
+          <option value="new">New</option>
+          {Object.entries(SOURCE_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+          <option value="missing">Not in latest list</option>
         </select>
         <label className="flex items-center gap-2 text-sm text-muted px-1 whitespace-nowrap">
           <input
@@ -367,9 +411,33 @@ export default function ContactsClient({
             <Link href={`/contacts/${c.id}`} className="flex-1 min-w-0 flex items-center gap-3">
               <StatusDot status={c.status} />
               <div className="min-w-0">
-                <p className="text-sm font-medium truncate">{c.full_name}</p>
+                <p className="text-sm font-medium flex items-center gap-1.5 min-w-0">
+                  <span className="truncate">{c.full_name}</span>
+                  {!c.reviewed_at && (
+                    <span className="shrink-0 text-[10px] px-1.5 py-px rounded-full bg-accent/15 text-accent font-normal">
+                      New
+                    </span>
+                  )}
+                  {c.source === "manual" && (
+                    <span
+                      title="Added in PingPath"
+                      className="shrink-0 text-[10px] px-1.5 py-px rounded-full border border-line text-muted font-normal"
+                    >
+                      Manual
+                    </span>
+                  )}
+                  {c.not_in_latest_list && (
+                    <span
+                      title="Not in the last file you imported"
+                      className="shrink-0 text-[10px] px-1.5 py-px rounded-full bg-rust/10 text-rust font-normal"
+                    >
+                      Not in list
+                    </span>
+                  )}
+                </p>
                 <p className="text-xs text-muted truncate">
                   {c.phone || c.instagram_handle || c.email || "No contact info"}
+                  {(c.phones?.length ?? 0) > 1 && ` · +${c.phones.length - 1} more`}
                 </p>
               </div>
               <div className="hidden sm:flex gap-1 ml-auto">

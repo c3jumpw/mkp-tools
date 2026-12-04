@@ -35,9 +35,17 @@ export function buildFixtures(now: Date) {
 
   const person = (p: Partial<Contact> & { id: string; full_name: string }): Contact => ({
     nickname: null,
+    phones: [
+      ...(p.phone ? [{ label: "Mobile", number: p.phone }] : []),
+      ...(p.phone2 ? [{ label: p.phone2_label ?? "", number: p.phone2 }] : []),
+    ],
     phone: null,
     phone2: null,
     phone2_label: null,
+    source: "import",
+    reviewed_at: ago(250),
+    review_ok: [],
+    not_in_latest_list: false,
     instagram_handle: null,
     tiktok_handle: null,
     email: null,
@@ -52,6 +60,18 @@ export function buildFixtures(now: Date) {
 
   const contacts: Contact[] = [
     person({ id: "c-aisha", full_name: "Aisha Bello", phone: "(555) 905-3318", email: "aisha@example.com", tags: [tag("t-church")] }),
+    // From the latest import, not looked at yet.
+    person({
+      id: "c-alicia",
+      full_name: "Alicia Grant",
+      phone: "(555) 302-1189",
+      phones: [
+        { label: "", number: "(555) 302-1189" },
+        { label: "", number: "(555) 302-7720" },
+      ],
+      reviewed_at: null,
+      created_at: ago(1),
+    }),
     person({ id: "c-bethany", full_name: "Bethany Cole", phone: "(555) 318-4402", tags: [tag("t-church")] }),
     person({ id: "c-dana", full_name: "Dana Whitfield", phone: "(555) 640-2207", visible: false }),
     person({ id: "c-daniel", full_name: "Daniel Osei", phone: "(555) 822-1940", tags: [tag("t-church"), tag("t-vol")] }),
@@ -67,6 +87,7 @@ export function buildFixtures(now: Date) {
       instagram_handle: "jordanellis",
       notes: "Met at the spring fundraiser. Prefers texts after 5pm.",
       tags: [tag("t-church"), tag("t-vol")],
+      source: "manual",
     }),
     person({ id: "c-kevin", full_name: "Kevin Brown", phone: "(555) 776-0091", status: "do_not_contact" }),
     person({ id: "c-leo", full_name: "Leo Park", email: "leo.park@example.com", tags: [tag("t-warm")] }),
@@ -76,6 +97,9 @@ export function buildFixtures(now: Date) {
     person({ id: "c-rose", full_name: "Rose Ellis", nickname: "Grandma Rose", phone: "(555) 210-7764", tags: [tag("t-family")] }),
     person({ id: "c-sam", full_name: "Sam Ortiz", instagram_handle: "samortiz", status: "invalid", tags: [tag("t-warm")] }),
     person({ id: "c-tom", full_name: "Tom Avery", phone: "(555) 517-6623", tags: [tag("t-church"), tag("t-warm")] }),
+    person({ id: "c-tasha", full_name: "Tasha", phone: "(555) 870-4432", reviewed_at: null, created_at: ago(1) }),
+    // Added by hand, and not in the latest import file.
+    person({ id: "c-nia", full_name: "Nia Brooks", phone: "(555) 419-0083", source: "manual", not_in_latest_list: true }),
   ];
   const who = (id: string) => contacts.find((c) => c.id === id)!;
 
@@ -218,6 +242,16 @@ export function buildFixtures(now: Date) {
     count: contacts.filter((c) => c.tags?.some((x) => x.id === t.id)).length,
   }));
 
+  // The Review screen also has a second Marcus Hill (same name, other number).
+  const reviewContacts: Contact[] = [
+    ...contacts,
+    person({ id: "c-marcus-2", full_name: "Marcus Hill", phone: "(555) 781-0004", created_at: ago(1), reviewed_at: null }),
+  ].sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const reviewUsage = {
+    "c-marcus": { tags: 1, blasts: 1, dates: 1 },
+    "c-nia": { tags: 0, blasts: 1, dates: 0 },
+  };
+
   const duplicateContacts: Contact[] = [
     ...contacts,
     person({ id: "c-maya-2", full_name: "Maya Rodriguez", phone: "555-612-0937", created_at: ago(20) }),
@@ -253,11 +287,13 @@ export function buildFixtures(now: Date) {
     birthdays,
     tagCounts,
     duplicateContacts,
+    reviewContacts,
+    reviewUsage,
   };
 }
 
-/** A small CSV the import screen is filled with. */
-export const SAMPLE_CSV = `Name,Mobile,Work phone,E-mail,Birthday
-Tasha Green,(555) 302-1189,,tasha@example.com,1990-11-27
-Ray Douglas,(555) 870-4432,(555) 870-0000,,
-Ana Lucia Reyes,(555) 228-9051,,ana@example.com,`;
+/** A small CSV the import screen is filled with (the shape an iPhone export has). */
+export const SAMPLE_CSV = `Name,Main phone label,Main phone,Phone 2 label,Phone 2,E-mail
+Tasha Green,Mobile,(555) 302-1189,No label,(555) 302-7720,tasha@example.com
+Ray Douglas,Mobile,(555) 870-4432,Work,(555) 870-0000,
+Ana Lucia Reyes,iPhone,(555) 228-9051,,,ana@example.com`;

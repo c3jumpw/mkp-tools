@@ -6,6 +6,7 @@ import HomeClient from "@/components/home/HomeClient";
 import ContactsClient from "@/components/contacts/ContactsClient";
 import ContactDetailClient from "@/components/contacts/ContactDetailClient";
 import DuplicatesClient from "@/components/contacts/DuplicatesClient";
+import ReviewClient from "@/components/contacts/ReviewClient";
 import TagsClient from "@/components/contacts/TagsClient";
 import TagDetailClient from "@/components/contacts/TagDetailClient";
 import EventsClient from "@/components/events/EventsClient";
@@ -230,6 +231,8 @@ function Screen({ id, now }: { id: ScreenId; now: Date }) {
         return <ImportPage />;
       case "contacts/duplicates":
         return <DuplicatesClient contacts={f.duplicateContacts} />;
+      case "contacts/review":
+        return <ReviewClient contacts={f.reviewContacts} usage={f.reviewUsage} />;
       case "tags/list":
         return <TagsClient initialTags={f.tagCounts} />;
       case "tags/detail":

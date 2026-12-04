@@ -14,8 +14,8 @@ import type {
   Tag,
 } from "@/lib/types";
 import ContactOccasions from "@/components/contacts/ContactOccasions";
-import PhoneLabelInput from "@/components/PhoneLabelInput";
-import { STATUS_LABEL } from "@/lib/types";
+import PhonesEditor from "@/components/contacts/PhonesEditor";
+import { SOURCE_LABEL, STATUS_LABEL, type PhoneEntry } from "@/lib/types";
 import { openInstagramProfile, openTiktokProfile } from "@/lib/links";
 import { StatusBadge, TagPill, SequenceDots } from "@/components/ui";
 import StepAction from "@/components/events/StepAction";
@@ -26,6 +26,7 @@ import {
   setContactTags,
   deleteContact,
 } from "@/app/(app)/contacts/actions";
+import { markReviewed } from "@/app/(app)/contacts/review/actions";
 import { toggleResponded } from "@/app/(app)/blasts/actions";
 
 type Membership = EventContact & { event: EventRow & { sequences: Sequence[] } };
@@ -48,22 +49,25 @@ export default function ContactDetailClient({
   const [fields, setFields] = useState({
     full_name: contact.full_name,
     nickname: contact.nickname || "",
-    phone: contact.phone || "",
-    phone2: contact.phone2 || "",
-    phone2_label: contact.phone2_label || "",
     instagram_handle: contact.instagram_handle || "",
     tiktok_handle: contact.tiktok_handle || "",
     email: contact.email || "",
     notes: contact.notes || "",
   });
+  const [phones, setPhones] = useState<PhoneEntry[]>(() => startingPhones(contact));
   const [dirty, setDirty] = useState(false);
 
   function save() {
     startTransition(async () => {
-      await updateContact(contact.id, fields);
+      await updateContact(contact.id, { ...fields, phones: phones.filter((p) => p.number.trim()) });
       setDirty(false);
       router.refresh();
     });
+  }
+
+  function handlePhones(next: PhoneEntry[]) {
+    setPhones(next);
+    setDirty(true);
   }
 
   function handleField(key: keyof typeof fields, value: string) {
@@ -104,6 +108,34 @@ export default function ContactDetailClient({
         <StatusBadge status={contact.status} />
       </div>
 
+      <div className="flex flex-wrap items-center gap-1.5 -mt-4 mb-6 text-xs">
+        <span className="px-2 py-0.5 rounded-full border border-line text-muted whitespace-nowrap">
+          {SOURCE_LABEL[contact.source] ?? "Added in PingPath"} · {new Date(contact.created_at).toLocaleDateString()}
+        </span>
+        {!contact.reviewed_at && (
+          <span className="px-2 py-0.5 rounded-full bg-accent/15 text-accent whitespace-nowrap">New</span>
+        )}
+        {contact.not_in_latest_list && (
+          <span className="px-2 py-0.5 rounded-full bg-rust/10 text-rust whitespace-nowrap">Not in latest list</span>
+        )}
+        {(!contact.reviewed_at || contact.not_in_latest_list) && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              startTransition(async () => {
+                await markReviewed(contact.id, { keep: true });
+                router.refresh();
+              })
+            }
+            style={{ minHeight: 26 }}
+            className="px-2 py-0.5 rounded-full border border-line text-muted hover:text-ink whitespace-nowrap"
+          >
+            {contact.not_in_latest_list ? "Keep them" : "Mark as reviewed"}
+          </button>
+        )}
+      </div>
+
       <section className="space-y-3 mb-6">
         <div className="grid grid-cols-2 gap-3">
           <LabeledInput
@@ -113,37 +145,18 @@ export default function ContactDetailClient({
             placeholder="What you actually call them"
           />
           <LabeledInput
-            label="Phone"
-            value={fields.phone}
-            onChange={(v) => handleField("phone", v)}
-            type="tel"
+            label="Email"
+            value={fields.email}
+            onChange={(v) => handleField("email", v)}
+            type="email"
           />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <LabeledInput
-            label={fields.phone2_label.trim() ? `Phone 2 · ${fields.phone2_label.trim()}` : "Phone 2"}
-            value={fields.phone2}
-            onChange={(v) => handleField("phone2", v)}
-            type="tel"
-          />
-          <div>
-            <label htmlFor="contact-phone2-label" className="block text-xs text-muted mb-1">
-              Phone 2 label
-            </label>
-            <PhoneLabelInput
-              id="contact-phone2-label"
-              value={fields.phone2_label}
-              onChange={(v) => handleField("phone2_label", v)}
-              inputClassName="w-full rounded-lg bg-surface border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/50"
-            />
-          </div>
+        <div>
+          <label htmlFor="contact-phones-number-0" className="block text-xs text-muted mb-1">
+            Phone numbers
+          </label>
+          <PhonesEditor id="contact-phones" phones={phones} onChange={handlePhones} />
         </div>
-        <LabeledInput
-          label="Email"
-          value={fields.email}
-          onChange={(v) => handleField("email", v)}
-          type="email"
-        />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <LabeledInput
@@ -349,6 +362,15 @@ export default function ContactDetailClient({
       </section>
     </div>
   );
+}
+
+/** Their numbers, from the list or (for older rows) the two phone fields. */
+function startingPhones(c: Contact): PhoneEntry[] {
+  if (c.phones?.length) return c.phones.map((p) => ({ label: p.label ?? "", number: p.number }));
+  return [
+    ...(c.phone ? [{ label: "", number: c.phone }] : []),
+    ...(c.phone2 ? [{ label: c.phone2_label ?? "", number: c.phone2 }] : []),
+  ];
 }
 
 function LabeledInput({

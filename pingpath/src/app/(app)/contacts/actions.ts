@@ -2,8 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { fetchAllRows } from "@/lib/supabase/fetchAllRows";
-import type { ContactStatus } from "@/lib/types";
+import type { ContactStatus, PhoneEntry } from "@/lib/types";
+
+/** Trimmed numbers with their labels; empty rows dropped. */
+function cleanPhones(phones: PhoneEntry[]): PhoneEntry[] {
+  return phones
+    .map((p) => ({ label: String(p.label ?? "").trim().slice(0, 30), number: String(p.number ?? "").trim() }))
+    .filter((p) => p.number);
+}
 
 export async function createContact(input: {
   full_name: string;
@@ -11,6 +17,7 @@ export async function createContact(input: {
   phone?: string;
   phone2?: string;
   phone2_label?: string;
+  phones?: PhoneEntry[];
   instagram_handle?: string;
   tiktok_handle?: string;
   email?: string;
@@ -32,10 +39,14 @@ export async function createContact(input: {
       phone: input.phone || null,
       phone2: input.phone2 || null,
       phone2_label: input.phone2 && input.phone2_label?.trim() ? input.phone2_label.trim() : null,
+      ...(input.phones ? { phones: cleanPhones(input.phones) } : {}),
       instagram_handle: input.instagram_handle || null,
       tiktok_handle: input.tiktok_handle || null,
       email: input.email || null,
       notes: input.notes || "",
+      // You added them yourself, so they don't need reviewing.
+      source: "manual",
+      reviewed_at: new Date().toISOString(),
     })
     .select()
     .single();
@@ -64,11 +75,19 @@ export async function updateContact(
     tiktok_handle: string | null;
     email: string | null;
     notes: string;
+    phones: PhoneEntry[];
   }>
 ) {
   const supabase = await createClient();
   const clean = { ...fields };
   if ("phone2_label" in clean) clean.phone2_label = clean.phone2_label?.trim() || null;
+  if (clean.phones) {
+    // The database fills phone/phone2 from the list.
+    clean.phones = cleanPhones(clean.phones);
+    delete clean.phone;
+    delete clean.phone2;
+    delete clean.phone2_label;
+  }
   const { error } = await supabase.from("pingpath_contacts").update(clean).eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/contacts");
@@ -184,73 +203,4 @@ export async function setContactTags(contactId: string, tagIds: string[]) {
   }
   revalidatePath("/contacts");
   revalidatePath(`/contacts/${contactId}`);
-}
-
-export type ImportRow = {
-  full_name: string;
-  nickname?: string;
-  phone?: string;
-  phone2?: string;
-  instagram_handle?: string;
-  tiktok_handle?: string;
-  email?: string;
-  notes?: string;
-};
-
-function normalizePhone(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "");
-  const trimmed = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
-  return trimmed.length >= 7 ? trimmed : null;
-}
-
-/** Bulk import with de-dup on phone number (normalized, so formatting differences don't slip through). */
-export async function bulkImportContacts(rows: ImportRow[]) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not signed in");
-
-  const existingRows = await fetchAllRows<{ phone: string | null }>((from, to) =>
-    supabase
-      .from("pingpath_contacts")
-      .select("phone")
-      .not("phone", "is", null)
-      .order("id")
-      .range(from, to)
-  );
-  const existingPhones = new Set(
-    existingRows.map((c) => (c.phone ? normalizePhone(c.phone) : null)).filter(Boolean)
-  );
-
-  const clean = rows.filter((r) => r.full_name?.trim());
-  const seenInBatch = new Set<string>();
-  const toInsert = clean.filter((r) => {
-    const norm = r.phone ? normalizePhone(r.phone) : null;
-    if (!norm) return true;
-    if (existingPhones.has(norm) || seenInBatch.has(norm)) return false;
-    seenInBatch.add(norm);
-    return true;
-  });
-  const skipped = clean.length - toInsert.length;
-
-  if (toInsert.length) {
-    const { error } = await supabase.from("pingpath_contacts").insert(
-      toInsert.map((r) => ({
-        user_id: user.id,
-        full_name: r.full_name.trim(),
-        nickname: r.nickname || null,
-        phone: r.phone || null,
-        phone2: r.phone2 || null,
-        instagram_handle: r.instagram_handle || null,
-        tiktok_handle: r.tiktok_handle || null,
-        email: r.email || null,
-        notes: r.notes || "",
-      }))
-    );
-    if (error) throw new Error(error.message);
-  }
-
-  revalidatePath("/contacts");
-  return { imported: toInsert.length, skipped };
 }

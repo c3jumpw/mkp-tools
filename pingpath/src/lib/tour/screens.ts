@@ -14,6 +14,7 @@ export const SCREEN_IDS = [
   "contacts/add",
   "contacts/detail",
   "contacts/import",
+  "contacts/review",
   "contacts/duplicates",
   "tags/list",
   "tags/detail",

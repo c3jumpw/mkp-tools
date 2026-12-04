@@ -7,7 +7,8 @@ const ROWS = [
   { href: "/tour?track=whatsnew", title: "What's new", sub: `Version ${CURRENT_RELEASE.version} · ${CURRENT_RELEASE.date}` },
   { href: "/guide", title: "How to use PingPath", sub: "Illustrated guide to every screen, plus setup notes for the owner" },
   { href: "/settings/calendar", title: "Calendar sync", sub: "Bring in birthdays & anniversaries from Google Calendar" },
-  { href: "/contacts/import", title: "Import contacts", sub: "Add a list from a CSV file or pasted text" },
+  { href: "/contacts/import", title: "Import contacts", sub: "Add or update people from a CSV file, like your iPhone export" },
+  { href: "/contacts/review", title: "Review contacts", sub: "New people, missing details and possible duplicates" },
   { href: "/contacts/duplicates", title: "Find duplicates", sub: "Review contacts that share a phone, email, or name" },
 ];
 
