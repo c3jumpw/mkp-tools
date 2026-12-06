@@ -428,7 +428,7 @@ export default function ContactsClient({
                   )}
                   {c.not_in_latest_list && (
                     <span
-                      title="Not in the last file you imported"
+                      title="Not in your last import, or deleted from your iPhone"
                       className="shrink-0 text-[10px] px-1.5 py-px rounded-full bg-rust/10 text-rust font-normal"
                     >
                       Not in list

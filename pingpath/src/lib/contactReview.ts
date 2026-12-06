@@ -13,7 +13,7 @@ export type ReviewQueue = "new" | "details" | "duplicates" | "missing" | "firstn
 
 /** In order; all but the last count towards the Review badge. */
 export const QUEUES: { id: ReviewQueue; title: string; blurb: string; flags: ReviewFlag[]; quiet?: boolean }[] = [
-  { id: "new", title: "New", blurb: "Added by an import and not looked at yet.", flags: ["new"] },
+  { id: "new", title: "New", blurb: "New from an import or from your iPhone, and not looked at yet.", flags: ["new"] },
   {
     id: "details",
     title: "Needs details",
@@ -29,7 +29,7 @@ export const QUEUES: { id: ReviewQueue; title: string; blurb: string; flags: Rev
   {
     id: "missing",
     title: "Not in latest list",
-    blurb: "In PingPath but not in the last file you imported.",
+    blurb: "In PingPath but not in the last file you imported, or deleted from your iPhone.",
     flags: ["missing"],
   },
   {
@@ -42,8 +42,8 @@ export const QUEUES: { id: ReviewQueue; title: string; blurb: string; flags: Rev
 ];
 
 export const FLAG_TEXT: Record<ReviewFlag, string> = {
-  new: "New from your last import",
-  missing: "Not in the last file you imported",
+  new: "New from an import or your iPhone",
+  missing: "Not in your last import, or deleted from your iPhone",
   name: "The name has a ? where a character (often an emoji) was lost",
   firstname: "Only a first name",
   labels: "More than one number, not all labelled",

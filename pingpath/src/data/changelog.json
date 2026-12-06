@@ -2,10 +2,49 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.7.0",
+      "date": "2026-12-05",
+      "title": "Your iPhone contacts, synced",
+      "summary": "Connect iCloud once and new people on your iPhone come into PingPath on their own, marked New. It's one way: PingPath reads your iPhone and never changes it.",
+      "slides": ["settings-iphone"],
+      "changes": [
+        {
+          "kind": "new",
+          "area": "Settings",
+          "audience": "everyone",
+          "title": "iPhone contacts sync",
+          "detail": "Settings › iPhone contacts connects your iCloud contacts with an app-specific password. The first sync matches iPhone contacts to the people already in PingPath by number without changing anyone; the ones that match no one wait for you to Add or Ignore. After that, new iPhone contacts arrive marked New, and it syncs on its own when you open PingPath or when you tap Sync now.",
+          "slide": "settings-iphone"
+        },
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Changes on your iPhone flow in",
+          "detail": "A new number or a fixed name on your iPhone updates the PingPath contact, unless you changed that same detail in PingPath (your edits win). Someone deleted from your iPhone stays in PingPath and is flagged Not in latest list in Review."
+        },
+        {
+          "kind": "improved",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Review covers your iPhone too",
+          "detail": "The New and Not in latest list lists in Review now include people from your iPhone, not just imports."
+        },
+        {
+          "kind": "behind-the-scenes",
+          "area": "Settings",
+          "audience": "admin",
+          "title": "iCloud link and card mirror",
+          "detail": "New tables pingpath_icloud_links (Apple ID and app password; the password column can be written but not read through the API, only by pingpath_icloud_password() for the server) and pingpath_icloud_cards (name and numbers of each iPhone card, its link to a contact, and a snapshot for three-way merges). Sync runs at /api/icloud/sync in resumable 40-second rounds and only talks to icloud.com."
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-04",
       "title": "Contacts: every number, a smarter import, and Review",
       "summary": "Contacts can have as many labelled numbers as they need. Importing your phone's list now updates the people already in PingPath instead of skipping them, and a new Review screen walks you through anyone new or messy.",
+      "deployments": ["dpl_FnfeFaRnYdfCX8LnVAKnQrFXGmEq"],
       "slides": ["contacts-review", "settings-import", "contact-details"],
       "changes": [
         {

@@ -46,7 +46,7 @@ const MAP = [
   { name: "Contacts", what: "Everyone you reach out to: numbers, birthdays, tags, history.", href: "#contacts" },
   { name: "Blasts", what: "A list of people plus the messages you send them, step by step.", href: "#blasts" },
   { name: "Tags", what: "Groups of people. Tap one to edit everyone in it.", href: "#tags" },
-  { name: "Settings", what: "Calendar sync, importing, duplicates, sign out, and this guide.", href: "#settings" },
+  { name: "Settings", what: "Calendar sync, iPhone contacts, importing, duplicates, sign out, and this guide.", href: "#settings" },
 ];
 
 export default function GuidePage() {
@@ -145,7 +145,7 @@ export default function GuidePage() {
             items={[
               { title: "PingPath logo", body: "Takes you back to Home from anywhere." },
               { title: "? Guide", body: "Opens this guide. It's also in Settings." },
-              { title: "Settings", body: "Calendar sync, importing contacts, finding duplicates, signing out." },
+              { title: "Settings", body: "Calendar sync, iPhone contacts, importing contacts, finding duplicates, signing out." },
               {
                 title: "Bottom menu",
                 body: "The five main areas. The gold one is where you are. It sits above the iPhone home bar so it's easy to tap.",
@@ -793,6 +793,7 @@ export default function GuidePage() {
                 </Mark>
                 <Mark n={4}>
                   <Row title="Calendar sync" sub="Birthdays & anniversaries from Google" right={<span className="text-muted">→</span>} />
+                  <Row title="iPhone contacts" sub="New iPhone contacts come in on their own" right={<span className="text-muted">→</span>} />
                 </Mark>
                 <Mark n={5}>
                   <Row title="Import contacts" sub="Add or update people from a CSV file" right={<span className="text-muted">→</span>} />
@@ -813,7 +814,7 @@ export default function GuidePage() {
               { title: "Getting started tour", body: "The step-by-step tour on the real screens." },
               { title: "What's new", body: "Notes from every update." },
               { title: "How to use PingPath", body: "This guide." },
-              { title: "Calendar sync", body: "Connects your Google birthdays calendar. Steps below." },
+              { title: "Calendar sync and iPhone contacts", body: "Connect your Google birthdays calendar, and your iPhone contacts through iCloud. Steps below." },
               { title: "Import and review", body: "Bring in or update people from a list exported from your phone, iCloud or Google Contacts, then sort out anyone who needs it in Review." },
               { title: "Find duplicates", body: "Groups people who share a phone, email or exact name so you can clean up." },
               { title: "Sign out", body: "Ends your session on this device." },
@@ -839,6 +840,41 @@ export default function GuidePage() {
               <li>Names that exactly match a contact are linked automatically. The rest wait on Home under “From your calendar, not linked yet”.</li>
               <li>It re-syncs on its own when you open Home (every 6 hours at most), or tap Sync now.</li>
               <li>PingPath only reads the calendar. It never changes it.</li>
+            </ul>
+          </div>
+
+          <div>
+            <H3>Connect your iPhone contacts</H3>
+            <p className="text-sm text-muted mt-1 mb-3">
+              Your iPhone keeps contacts in iCloud. PingPath reads them with an app-specific password, a separate
+              password Apple makes just for one app.
+            </p>
+            <Flow
+              steps={[
+                "iPhone: Settings › your name › iCloud › Contacts on",
+                "account.apple.com › Sign-In and Security",
+                "App-Specific Passwords › make one called PingPath",
+                "PingPath › Settings › iPhone contacts",
+                "Apple ID email + that password › Connect and sync",
+              ]}
+            />
+            <ul className="text-sm text-muted mt-3 space-y-1.5 list-disc pl-5">
+              <li>
+                The first sync matches your iPhone contacts to the people already in PingPath by their numbers, without
+                changing anyone. iPhone contacts that match no one wait under “On your iPhone, not in PingPath”: Add the
+                ones you want and Ignore the rest, so people you cleaned out of your list don&apos;t come back.
+              </li>
+              <li>After that, someone new on your iPhone comes into PingPath marked New, ready in Review.</li>
+              <li>
+                A change on your iPhone (a new number, a fixed name) updates PingPath, unless you changed that same detail
+                in PingPath. Your PingPath edits always win.
+              </li>
+              <li>Someone deleted from your iPhone stays in PingPath, flagged “Not in latest list” in Review.</li>
+              <li>It syncs on its own when you open PingPath (every 4 hours at most), or tap Sync now.</li>
+              <li>
+                It&apos;s one way. PingPath never changes your iPhone. To stop, tap Disconnect, or revoke the password on
+                account.apple.com.
+              </li>
             </ul>
           </div>
 
@@ -964,6 +1000,10 @@ export default function GuidePage() {
                 ],
                 ["Fix “paused” or “payment required”", "Vercel › team settings › Billing. The app and data are fine; hosting is on hold."],
                 [
+                  "Stop the iPhone sync or replace its password",
+                  "account.apple.com › Sign-In and Security › App-Specific Passwords › revoke PingPath. Then make a new one and use Change password in Settings › iPhone contacts, or Disconnect there.",
+                ],
+                [
                   "Replace a leaked calendar link",
                   "Google Calendar › the calendar's settings › reset the secret address, then remove and re-add it in Calendar sync.",
                 ],
@@ -978,6 +1018,7 @@ export default function GuidePage() {
             <Place name="The app" where="Vercel" what="Hosts the website at your PingPath link." />
             <Place name="Data and logins" where="Supabase" what="Contacts, blasts, dates and accounts. Each board can only be read by its own login." />
             <Place name="Birthdays calendar" where="Google Calendar" what="Read through its secret link. The link is kept on the server and never shown in full." />
+            <Place name="iPhone contacts" where="iCloud" what="Read with an app-specific password, kept on the server and never shown again." />
           </div>
         </div>
       </Section>
@@ -1028,6 +1069,14 @@ const FAQ = [
   {
     q: "Calendar sync shows an error",
     a: "The secret address was probably reset in Google. Copy a fresh one, then in Settings › Calendar sync remove the old calendar and connect the new link.",
+  },
+  {
+    q: "iPhone contacts shows an error",
+    a: "If it says Apple didn't accept the password, the app-specific password was revoked or your Apple ID password changed (which revokes them all). Make a new one on account.apple.com and use Change password in Settings › iPhone contacts.",
+  },
+  {
+    q: "Someone I added on my iPhone isn't in PingPath",
+    a: "Open Settings › iPhone contacts and tap Sync now. If they were already on your iPhone when you connected, look in the “On your iPhone, not in PingPath” list (or Ignored) and tap Add.",
   },
   {
     q: "I marked something as sent by mistake",

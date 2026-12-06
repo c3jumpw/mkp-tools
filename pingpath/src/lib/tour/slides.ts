@@ -197,7 +197,7 @@ export const SLIDES: Slide[] = [
     top: true,
     callouts: [
       { label: "The lists", note: "New, Needs details, Possible duplicates, Not in latest list, and First name only (no rush).", at: { sel: '[role="tablist"]' } },
-      { label: "Why they're here", at: { sel: "li", text: "New from your last import", up: "ul" } },
+      { label: "Why they're here", at: { sel: "li", text: "New from an import or your iPhone", up: "ul" } },
       { label: "Label each number", note: "Tap a suggestion or type your own. Make main picks the number texts go to.", at: { sel: "#review-phones" } },
       { label: "Looks good", note: "Saves your fixes and moves on. Skip leaves them for later.", at: { sel: "button", text: "Looks good" } },
     ],
@@ -440,6 +440,21 @@ export const SLIDES: Slide[] = [
       { label: "Paste it here", note: "Treat it like a password. PingPath keeps it on the server and only shows it masked.", at: { sel: "#feed-url" } },
     ],
     covers: ["/settings/calendar"],
+  },
+  {
+    id: "settings-iphone",
+    track: "everyone",
+    chapter: "Settings",
+    title: "iPhone contacts",
+    body: "Connect iCloud once and new people on your iPhone come into PingPath on their own, marked New. It's one way: PingPath reads your iPhone and never changes it.",
+    screen: "settings/iphone",
+    callouts: [
+      { label: "Connected", note: "Last sync, how many iPhone contacts matched, Sync now, and Disconnect.", at: { sel: "#icloud-status" } },
+      { label: "How it works", note: "Changes on your iPhone update PingPath unless you changed that detail in PingPath; your edits win.", at: { sel: "p", text: "How it works", up: "section" } },
+      { label: "Add or ignore", note: "iPhone contacts that weren't in PingPath when you connected wait here, so people you cleaned out don't come back.", at: { sel: "#icloud-waiting h2" } },
+    ],
+    tip: "It needs an app-specific password from account.apple.com (Sign-In and Security › App-Specific Passwords), not your Apple ID password. PingPath keeps it on the server and never shows it again.",
+    covers: ["/settings/iphone"],
   },
   {
     id: "settings-import",

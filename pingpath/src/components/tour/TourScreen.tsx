@@ -14,6 +14,7 @@ import EventDetailClient from "@/components/events/EventDetailClient";
 import BlastDeckButton from "@/components/events/BlastDeckButton";
 import DeckClient from "@/components/events/DeckClient";
 import CalendarSettingsClient from "@/components/home/CalendarSettingsClient";
+import ICloudSettingsClient from "@/components/settings/ICloudSettingsClient";
 import WhatsNew from "@/components/updates/WhatsNew";
 import AdminChangeLog from "@/components/updates/AdminChangeLog";
 import SettingsMenu from "@/components/SettingsMenu";
@@ -257,6 +258,8 @@ function Screen({ id, now }: { id: ScreenId; now: Date }) {
         return <SettingsMenu isAdmin={false} />;
       case "settings/calendar":
         return <CalendarSettingsClient feeds={f.feedViews} />;
+      case "settings/iphone":
+        return <ICloudSettingsClient link={f.icloudLink} waiting={f.icloudWaiting} ignored={[]} />;
       case "settings/changelog":
         return <AdminChangeLog releases={RELEASES} />;
       case "signup/form":
