@@ -49,6 +49,9 @@
     v13  2026-11-20  Guide, What's new and a new address. A built-in guide,
                      update notes like these, and a new home at
                      mypd.mkcworkspace.com.
+    v14  2026-12-07  System map for technical admins. With Organize on, a
+                     System map button opens system.html: how the hosting,
+                     relay, library, Vault and AI connect, with live checks.
 -->
 <html lang="en">
 <head>
@@ -111,6 +114,8 @@
   .header-side{display:flex; flex-direction:column; align-items:flex-end; gap:10px; flex-shrink:0;}
   .guide-btn{display:inline-flex; align-items:center; gap:5px; font-family:var(--sans); font-size:11.5px; font-weight:700; color:var(--brass); background:var(--brass-soft); border:1px solid var(--brass-dim); border-radius:20px; padding:6px 12px; cursor:pointer;}
   .guide-btn:hover, .guide-btn:focus-visible{border-color:var(--brass);}
+  .header-links{display:flex; flex-direction:column; align-items:flex-end; gap:6px;}
+  .guide-btn[hidden]{display:none;}
   /* in-app guide: guide.html in a full-screen sheet, under the passcode lock */
   .guide-overlay{position:fixed; inset:0; z-index:90; display:none; flex-direction:column; background:var(--bg);}
   .guide-overlay.show{display:flex;}
@@ -118,7 +123,7 @@
   .guide-bar-title{flex:1; font-family:var(--serif); font-size:17px;}
   .guide-bar-tab{font-size:12px; font-weight:600; color:var(--text-dim); text-decoration:none;}
   .guide-close{background:none; border:none; color:var(--text-dim); font-size:18px; cursor:pointer; padding:4px;}
-  #guideFrame{flex:1; width:100%; border:0; background:var(--bg);}
+  #guideFrame, #systemFrame{flex:1; width:100%; border:0; background:var(--bg);}
   /* What's new: shown once per update, filtered to what applies to this person */
   .wn-overlay{position:fixed; inset:0; z-index:85; display:none; align-items:flex-end; justify-content:center; background:rgba(10,8,6,0.72); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);}
   .wn-overlay.show{display:flex;}
@@ -756,7 +761,10 @@
           </label>
         </div>
       </div>
-      <button class="guide-btn" id="guideBtn" type="button" aria-haspopup="dialog">📖 Guide</button>
+      <div class="header-links">
+        <button class="guide-btn" id="guideBtn" type="button" aria-haspopup="dialog">📖 Guide</button>
+        <button class="guide-btn" id="systemBtn" type="button" aria-haspopup="dialog" hidden>🛠 System map</button>
+      </div>
     </div>
   </header>
 
@@ -1109,6 +1117,15 @@
     <button class="guide-close" id="guideClose" type="button" aria-label="Close guide">✕</button>
   </div>
   <iframe id="guideFrame" title="My PD guide"></iframe>
+</div>
+
+<div class="guide-overlay" id="systemOverlay" role="dialog" aria-modal="true" aria-label="My PD system map">
+  <div class="guide-bar">
+    <div class="guide-bar-title">System map</div>
+    <a class="guide-bar-tab" id="systemOpenTab" href="system.html" target="_blank" rel="noopener">Open in new tab ↗</a>
+    <button class="guide-close" id="systemClose" type="button" aria-label="Close system map">✕</button>
+  </div>
+  <iframe id="systemFrame" title="My PD system map"></iframe>
 </div>
 
 <div class="wn-overlay" id="wnOverlay" role="dialog" aria-modal="true" aria-labelledby="wnTitle">
@@ -5414,6 +5431,38 @@
     el("guideClose").addEventListener("click", closeGuide);
     document.addEventListener("keydown", e => {
       if (e.key === "Escape" && overlay.classList.contains("show")) closeGuide();
+    });
+  })();
+
+  // ---------- system map (technical admins) ----------
+  // system.html, beside this file, draws system-map.json: how the hosting, relay, library,
+  // Vault and AI connect, with live checks. The button only shows with Organize on, and the
+  // page itself asks once per device for the technical-admin code. Both are soft locks:
+  // the site is public, so the map holds names and routes, never secrets.
+  (function setupSystemMap(){
+    const overlay = el("systemOverlay"), frame = el("systemFrame"), btn = el("systemBtn");
+    /** Shows the button only while Organize is on. */
+    function syncButton(){ btn.hidden = !el("organizeToggle").checked; }
+    /** Opens the map in a full-screen sheet; loads it the first time, keeps it after that. */
+    function openSystemMap(){
+      const theme = document.body.dataset.theme === "light" ? "light" : "dark";
+      el("systemOpenTab").href = `system.html?theme=${theme}`;
+      overlay.classList.add("show");
+      document.body.style.overflow = "hidden";
+      if (!frame.getAttribute("src")) frame.setAttribute("src", `system.html?embed=1&theme=${theme}`);
+      else { try{ frame.contentDocument.documentElement.dataset.theme = theme; } catch(e){} }
+    }
+    /** Closes the sheet; the page stays loaded so reopening is instant. */
+    function closeSystemMap(){
+      overlay.classList.remove("show");
+      document.body.style.overflow = "";
+    }
+    el("organizeToggle").addEventListener("change", syncButton);
+    syncButton();
+    btn.addEventListener("click", openSystemMap);
+    el("systemClose").addEventListener("click", closeSystemMap);
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && overlay.classList.contains("show")) closeSystemMap();
     });
   })();
 

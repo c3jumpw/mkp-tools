@@ -3,13 +3,15 @@
   VERSION HISTORY
     v1  2026-11-22  Created when the app moved to c3jumpw/mkp-tools: what lives where,
                     hosting on Vercel, updating, the change log, rebuilding the guide.
+    v2  2026-12-07  System map for technical admins (system.html, system-map.json) and
+                    the technical-admin code.
 -->
 
 # My PD — Personal Development Library
 
 A private, phone-first library of personal development audio, video and documents.
-It also has a Vault for words, topics and ideas, a built-in picture guide, and
-What's new notes shown by role.
+It also has a Vault for words, topics and ideas, a built-in picture guide,
+What's new notes shown by role, and a System map for technical admins.
 
 **Address:** https://mypd.mkcworkspace.com
 
@@ -18,6 +20,7 @@ What's new notes shown by role.
 | Thing | Where |
 |---|---|
 | The app (`index.html`), the guide (`guide.html`), the change log (`changelog.json`) | this folder, `c3jumpw/mkp-tools/pdl` |
+| The System map page (`system.html`) and its data (`system-map.json`) | this folder |
 | The library: media, covers, summaries, transcripts, collections, Trash | `c1jumpw/mkp-tools/pdl/media` (stays there) |
 | Saves, uploads, large-file streaming, Vault and AI calls | Cloudflare Worker `pdl-relay`; holds the GitHub token and the Supabase and Gemini keys |
 | Vault entries and attachments | Supabase, reached only through the relay |
@@ -47,6 +50,32 @@ The app reads the library straight from GitHub (API, raw and jsDelivr) with no k
 Releases are kept oldest first. Each release has a `version` (YYYY.MM.DD, `-2` for a second release that day), a `date`, a `title`, a `summary`, `versions` (file versions), `repo` and `commits`, plus items. Each item has a `type` (new, improved, fixed or changed), an `audience` (everyone or admin), a `title`, a `text` and an optional guide `link`.
 
 Releases up to 2026.10.10 were rebuilt from the history of `pdl/index.html` in `c1jumpw/mkp-tools`.
+
+## System map (technical admins)
+
+`system.html` draws `system-map.json`: every part of My PD (hosting, the app, the relay's
+routes, the library, Supabase, Gemini) and how they connect, with live checks that colour
+each part. Open it in the app with Organize on (🛠 System map, under 📖 Guide) or at
+https://mypd.mkcworkspace.com/system.html.
+
+- **Technical-admin code.** The page asks for it once per device. It's a soft lock like
+  the passcode: the site is public, so the map holds names and routes, never secrets.
+  Only a salted SHA-256 of the code is stored (`TECH_HASH` in `system.html`). To change
+  the code, run
+  `python3 -c "import hashlib;print(hashlib.sha256(b'mypd-tech-v1:NEWCODE').hexdigest())"`,
+  put the result in `TECH_HASH`, and add a change log release. Every device then asks again.
+- **Live checks** only read: the site's change log, the old address, the relay's
+  `/health` (owner, repo, branch, allowed folders, Vault and AI settings), the Vault
+  through the relay, jsDelivr and the GitHub API. The relay address, app key and library
+  location come from `index.html`, so they're set in one place.
+- **Updating the map.** Edit `system-map.json` (its `schema` field explains each field)
+  whenever a service, route, setting, table or host changes. The page's **Update this
+  map with AI** section gives a copy-and-paste prompt for an assistant, and can preview
+  a pasted map and download it as `system-map.json`.
+- **Exports.** Download HTML (map, checks, parts, notes, prompt and the map's data in one
+  file) or Download PDF (the map on page one, then the details).
+- **Test.** `guide-src/systemmap_test.py` runs the page and the app's button offline:
+  `python3 guide-src/systemmap_test.py . /tmp/pd-sm` (add `TECH_CODE=…` to test the gate).
 
 ## Rebuilding the guide
 

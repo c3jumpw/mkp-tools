@@ -9,6 +9,7 @@ VERSION HISTORY
   v2  2026-11-20  Built-in change log; header comment; WebP fallback for pin placement.
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src. Pin spots are remembered in
                   shots/pins.json, so a rebuild from the WebP screenshots matches.
+  v4  2026-12-07  guide.html v3 in the page header (System map chapter).
 """
 import base64, html, json, math, os, re, sys
 
@@ -233,6 +234,7 @@ HEADER = """<!--
     v1  2026-10-30  First guide: everyday use, admin, setup and help; Guide button.
     v2  2026-11-20  What's new, Change log chapter, new address mypd.mkcworkspace.com,
                     app files in c3jumpw/mkp-tools (setup chapter rewritten).
+    v3  2026-12-07  System map chapter for technical admins.
 -->
 """
 full = ("<!DOCTYPE html>\n" + HEADER + "<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"

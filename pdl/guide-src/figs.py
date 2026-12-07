@@ -7,6 +7,7 @@ VERSION HISTORY
   v1  2026-10-30  Pins and keys for every screen.
   v2  2026-11-20  What's new figure.
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src.
+  v4  2026-12-07  System map figures; the System map button on the Organize figure.
 """
 
 FIGS = {
@@ -184,6 +185,31 @@ FIGS = {
         ],
     },
     # ---------------- admin ----------------
+    "system-map": {
+        "shots": ["system-map-top", "system-map-map"],
+        "caps": ["Live checks", "The map"],
+        "alt": {"system-map-top": "The System map page: a verdict line and a list of live checks, all green.",
+                "system-map-map": "The map of My PD's parts with the app selected and its details below."},
+        "items": [
+            ("system-map-top:verdict", "Verdict", "All checks pass, or how many need a look, and when they last ran."),
+            ("system-map-top:check", "Each check", "Green is fine, amber needs a look, red is failing, with what to change."),
+            ("system-map-top:run", "Run checks", "Runs them again. They only read; nothing is changed."),
+            ("system-map-top:exports", "Download PDF or HTML", "The map, the check results and every part's details, to keep or share."),
+            ("system-map-map:zoom", "Zoom", "Fit shows the whole map; − and + zoom in and out. Drag to move around."),
+            ("system-map-map:node", "Tap a part", "Highlights it and everything it connects to. Its dot is its live check."),
+            ("system-map-map:detail", "Details", "What it is, where it's set, what connects to it, and a link to its dashboard."),
+        ],
+    },
+    "system-map-ai": {
+        "shots": ["system-map-ai"],
+        "alt": "The Update this map with AI section: two prompt choices, the prompt, Copy prompt and the preview box.",
+        "items": [
+            ("tabs", "Which assistant", "One that can open the repos and services, or a plain chat."),
+            ("prompt", "The prompt", "Says where everything lives, what to re-check and when the map was last checked."),
+            ("copy", "Copy prompt", ""),
+            ("preview", "Preview a map", "Paste the JSON a chat assistant sends back; it's checked and drawn before you commit it."),
+        ],
+    },
     "organize": {
         "shots": ["organize-top", "organize"],
         "caps": ["Switch on", "Tools appear"],
@@ -191,6 +217,7 @@ FIGS = {
                 "organize": "Browse list in Organize mode: + New folder beside + Upload, and five tool buttons on every file."},
         "items": [
             ("organize-top:organize", "Organize switch", "Turns the tools on and off. Nothing changes until you use a tool."),
+            ("organize-top:system", "🛠 System map", "For technical admins: how My PD is connected, with live checks. See System map."),
             ("organize:upload", "+ Upload", "Always available, with or without Organize."),
             ("organize:newfolder", "+ New folder", "Creates a folder inside the one you're in."),
             ("organize:summary", "📝 Summary", "Opens the summary ready to edit."),

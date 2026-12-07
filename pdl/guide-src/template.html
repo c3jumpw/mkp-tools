@@ -425,6 +425,7 @@
           <li>Uploads, covers and collections</li>
           <li>Transcripts and summaries</li>
           <li>Passcode, relay and keys</li>
+          <li>System map (technical admins)</li>
         </ul>
         <a href="#admin">Go to admin →</a>
       </div>
@@ -445,6 +446,7 @@
     <a href="#upload" class="admin">Uploads</a>
     <a href="#trash" class="admin">Trash</a>
     <a href="#setup" class="admin">Setup</a>
+    <a href="#system-map" class="admin">System map</a>
     <a href="#changelog" class="admin">Change log</a>
     <span class="sep" aria-hidden="true"></span>
     <a href="#help">Help</a>
@@ -535,6 +537,8 @@
           <tr class="group"><td colspan="3">Outside the app</td></tr>
           <tr><td>Change the passcode, relay address or keys (in the setup files)</td><td class="no">—</td><td class="yes admin">✓</td></tr>
           <tr><td>Add entries to the change log</td><td class="no">—</td><td class="yes admin">✓</td></tr>
+          <tr class="group"><td colspan="3">Technical admins</td></tr>
+          <tr><td>Open the System map (needs the technical-admin code)</td><td class="no">—</td><td class="yes admin">✓</td></tr>
         </tbody>
       </table>
     </div>
@@ -840,7 +844,7 @@
         <div class="box"><span class="eyebrow">AI</span><b>Gemini</b><span>Look it up, explanations, follow-ups and summaries</span></div>
       </div>
     </div>
-    <div class="prose"><p class="dim">Reading needs no keys: the app lists folders and plays most files straight from GitHub (through the jsDelivr CDN for speed). Only changes, large files, the Vault and AI go through the relay.</p></div>
+    <div class="prose"><p class="dim">Reading needs no keys: the app lists folders and plays most files straight from GitHub (through the jsDelivr CDN for speed). Only changes, large files, the Vault and AI go through the relay.</p><p class="dim">For the full picture with live checks, technical admins can open the <a href="#system-map">System map</a>.</p></div>
 
     <h3>Where each setting lives</h3>
     <div class="table-scroll">
@@ -945,6 +949,26 @@
     </div>
   </section>
 
+  <section id="system-map">
+    <div class="sec-head">
+      <span class="who admin">Technical admin · Organize on</span>
+      <h2>System map</h2>
+    </div>
+    <div class="prose">
+      <p>For whoever develops or fixes My PD. With Organize on, tap <b>🛠 System map</b> under 📖 Guide. It asks once on each device for the technical-admin code, then shows every part of My PD and how they connect: where the files are published, the app, the relay's routes, the library, the Vault and AI.</p>
+      <p>Live checks run as it opens and colour each part: the site and change log, the old address, the relay (including which folders it may write to), the Vault, AI, the CDN and GitHub. They only read; nothing is changed.</p>
+    </div>
+    {{FIG:system-map}}
+    <h3>Keeping the map up to date</h3>
+    <div class="prose"><p>The map is data, not a picture: <code>pdl/system-map.json</code> in c3jumpw/mkp-tools. Whenever a change adds or rewires a service, route, setting or table, the same commit updates the map (see <code>pdl/CLAUDE.md</code>). The quickest way is an AI assistant.</p></div>
+    {{FIG:system-map-ai}}
+    <ol class="do">
+      <li><b>Assistant with repo access</b>: for an assistant that can open c3jumpw/mkp-tools and the services. It re-checks everything, edits the map and commits it with a change log entry.</li>
+      <li><b>Plain chat</b>: the prompt carries the current map. Paste the JSON it sends back into <b>Preview a map an assistant gave you</b>, check the drawing, then download <code>system-map.json</code> and commit it to <code>pdl/</code>.</li>
+    </ol>
+    <div class="note admin"><b>A soft lock, like the passcode.</b> The technical-admin code keeps the map out of everyday view, but the site is public, so the map holds names and routes, never secret values. To change the code, see <code>pdl/README.md</code>.</div>
+  </section>
+
   <section id="changelog">
     <div class="sec-head">
       <span class="who admin">Admin</span>
@@ -995,6 +1019,7 @@
     <details class="faq"><summary>An upload stopped partway</summary><p>The screen locked or the signal dropped. Nothing half-finished is saved, so upload the file again and keep the screen on until it says Done.</p></details>
     <details class="faq"><summary>The Vault shows an error instead of my entries</summary><p>The Vault is reached through the relay. Check the relay is running (see <a href="#setup">Setup</a>), then check <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_KEY</code> in the Worker.</p></details>
     <details class="faq"><summary>Look it up, Explain or Summarize doesn't work</summary><p>These use Gemini through the relay. Check that <code>GEMINI_API_KEY</code> is set in the Worker and that the key still has quota.</p></details>
+    <details class="faq"><summary>Something's broken and I don't know which part</summary><p>Technical admins: turn on Organize, open <a href="#system-map">System map</a> and look at the live checks. A red or amber check names the part that's failing and what to change.</p></details>
     <details class="faq"><summary>A new cover isn't showing on my other phone</summary><p>Covers can take a few minutes to reach other devices. The device you saved on shows it straight away.</p></details>
     <details class="faq"><summary>Video sound carries on after I lock the screen</summary><p>That's on purpose, so you can keep listening. Use the lock-screen controls, or close the video to stop it.</p></details>
     <details class="faq"><summary>Today's Practice is the same track all day</summary><p>That's on purpose. It changes at midnight and only picks audio, never anything in Trash.</p></details>
@@ -1129,7 +1154,7 @@
     links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
     var order = ["start", "roles", "home", "browse", "listen", "summaries", "collections", "vault", "preferences",
                  "admin", "organize", "upload", "rename-move", "trash", "manage-collections", "covers",
-                 "transcripts", "write-summaries", "setup", "changelog", "help"];
+                 "transcripts", "write-summaries", "setup", "system-map", "changelog", "help"];
     var navFor = { browse: "home", summaries: "listen", preferences: "vault", organize: "admin",
                    "rename-move": "upload", "manage-collections": "trash", covers: "trash",
                    transcripts: "trash", "write-summaries": "trash" };

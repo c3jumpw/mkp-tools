@@ -4,6 +4,8 @@
     v1  2026-11-22  Created with the move to c3jumpw/mkp-tools: change log rule,
                     roles, hosting, the library staying in c1, guide rebuilds,
                     commenting and versioning, security.
+    v2  2026-12-07  System map rule (section 8); the technical-admin code in Security;
+                    the System map test before pushing.
 -->
 
 # Working on My PD
@@ -31,7 +33,7 @@ A device that has never seen What's new (a new phone, or every device after an a
 
 ## 2. Roles
 
-There are no accounts. The passcode gets everyone in, and **Organize** shows the admin tools. The app remembers per device that Organize has been used, and that decides who sees admin items in What's new. Hiding a button is not security. The passcode is a soft lock that ships in `index.html`.
+There are no accounts. The passcode gets everyone in, and **Organize** shows the admin tools. Technical admins also have the technical-admin code, which opens the System map (`system.html`). The app remembers per device that Organize has been used, and that decides who sees admin items in What's new. Hiding a button is not security. The passcode is a soft lock that ships in `index.html`.
 
 ## 3. The library stays in c1jumpw/mkp-tools
 
@@ -50,9 +52,16 @@ Media, covers, summaries, transcripts, collections and Trash live in `c1jumpw/mk
 
 - Never put relay secrets (`GITHUB_TOKEN`, `SUPABASE_SERVICE_KEY`, `GEMINI_API_KEY`, `UPLOAD_APP_KEY`) anywhere in this repo or in chat. `CONFIG.APP_KEY` and `CONFIG.WORKER_URL` are public by design.
 - Never put the passcode into `guide.html`, `changelog.json` or a README.
+- Never write the technical-admin code anywhere. Only its salted hash lives in `system.html` (`TECH_HASH`).
+- `system-map.json` is public: names of secrets and routes are fine, values never are.
 
 ## 7. Before pushing
 
 - `index.html` script parses: `node -e "new Function(require('fs').readFileSync('pdl/index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1])"`.
 - Open the app with the sample library (`guide-src/whatsnew_test.py`) if What's new or roles changed.
+- Run `guide-src/systemmap_test.py` if `system.html` or `system-map.json` changed.
 - After pushing, check https://mypd.mkcworkspace.com, `/changelog.json` and `/guide.html`.
+
+## 8. Keep the System map true
+
+`system-map.json` is what technical admins use to develop and diagnose My PD, so it must match the code and the live setup. When a change adds, removes or rewires a service, relay route, setting, table, bucket or host, update `system-map.json` in the same commit: bump its `version`, set `mappedOn`, update `sources`, and keep node ids stable (put new nodes on free `col`/`row` cells). Add a change log release with an admin item. The prompt in `system.html` (Update this map with AI) walks an assistant through a full re-check.

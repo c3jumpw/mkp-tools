@@ -1,7 +1,7 @@
 {
   "app": "My PD - Personal Development Library",
   "address": "https://mypd.mkcworkspace.com/",
-  "updated": "2026-11-24",
+  "updated": "2026-12-07",
   "announceSince": "2026.11.20",
   "about": "Every update to My PD, oldest first. The app's files live in c3jumpw/mkp-tools (folder pdl) and Vercel publishes them to mypd.mkcworkspace.com on every push. The library itself (media, covers, summaries, transcripts, collections, Trash) stays in c1jumpw/mkp-tools/pdl/media. Releases up to 2026.10.10 were rebuilt from the commit history of pdl/index.html in c1jumpw/mkp-tools; the commits listed there are the uploads that make up each release. The app reads this file to show What's new: items for everyone after unlocking, admin items on devices that use Organize. A device that has never seen What's new (a new phone, or any device at a new address) is shown only the newest release. Releases older than announceSince are history only and are never announced.",
   "fields": {
@@ -567,6 +567,38 @@
           "title": "App files moved to c3jumpw/mkp-tools",
           "text": "index.html, guide.html and changelog.json now live in c3jumpw/mkp-tools, folder pdl, and Vercel publishes them to mypd.mkcworkspace.com on every push. The library's media stays in c1jumpw/mkp-tools/pdl/media, so uploads, renames and Trash work as before.",
           "link": "#setup"
+        }
+      ]
+    },
+    {
+      "version": "2026.12.07",
+      "date": "2026-12-07",
+      "title": "System map for technical admins",
+      "summary": "A live map of how My PD is built and connected, for development and for fixing problems.",
+      "versions": "index.html v14 · system.html v1 · system-map.json v1 · guide.html v3",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "new",
+          "audience": "admin",
+          "title": "🛠 System map",
+          "text": "With Organize on, System map under the Guide button shows how the hosting, relay, library, Vault and AI connect, with a live check on each part. It asks for the technical-admin code once on each device.",
+          "link": "#system-map"
+        },
+        {
+          "type": "new",
+          "audience": "admin",
+          "title": "Update the map with AI",
+          "text": "Copy a ready-made prompt so an AI assistant can re-check the code and services and update the map. Paste its answer back to preview it before it's committed.",
+          "link": "#system-map"
+        },
+        {
+          "type": "new",
+          "audience": "admin",
+          "title": "Download as HTML or PDF",
+          "text": "Save the map with the check results and every part's details as one HTML file or a PDF.",
+          "link": "#system-map"
         }
       ]
     }

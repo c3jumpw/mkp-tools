@@ -10,6 +10,7 @@ VERSION HISTORY
   v1  2026-10-30  First capture of every screen for the guide.
   v2  2026-11-20  What's new shots; suppresses What's new elsewhere; range requests for media.
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src.
+  v4  2026-12-07  System map shots (system.html with healthy live checks) and its header button.
 """
 import json, os, sys, datetime
 from urllib.parse import urlparse, unquote, parse_qs
@@ -27,6 +28,9 @@ COVER_DIR = os.path.join(ASSETS, "covers")
 MP3 = open(os.path.join(ASSETS, "silence.mp3"), "rb").read()
 WEBM = open(os.path.join(ASSETS, "sunrise.webm"), "rb").read()
 APP_SRC = open(APP_HTML, "rb").read()
+APP_DIR = os.path.dirname(os.path.abspath(APP_HTML))
+SYSTEM_FILES = {"/pdl/system.html": "text/html; charset=utf-8", "/pdl/system-map.json": "application/json"}
+TECH_HASH = __import__("re").search(rb'TECH_HASH = "([0-9a-f]{64})"', open(os.path.join(APP_DIR, "system.html"), "rb").read()).group(1).decode()
 GUIDE_SRC = None
 CHANGELOG_SRC = open(os.environ["CHANGELOG_JSON"], "rb").read() if os.environ.get("CHANGELOG_JSON") else None
 W, H = 390, 844
@@ -71,9 +75,18 @@ def handler(route, request):
             return route.fulfill(status=200, headers={"Content-Type": "text/html; charset=utf-8"}, body=APP_SRC)
         if u.path == "/pdl/changelog.json" and CHANGELOG_SRC:
             return route.fulfill(status=200, headers={"Content-Type": "application/json"}, body=CHANGELOG_SRC)
+        if u.path in SYSTEM_FILES:
+            return route.fulfill(status=200, headers={"Content-Type": SYSTEM_FILES[u.path]},
+                                 body=open(os.path.join(APP_DIR, u.path.split("/")[-1]), "rb").read())
         if u.path == "/pdl/guide.html" and GUIDE_SRC:
             return route.fulfill(status=200, headers={"Content-Type": "text/html; charset=utf-8"}, body=GUIDE_SRC)
         return route.fulfill(status=404, body="nope")
+    if host == "api.github.com" and u.path == "/repos/c1jumpw/mkp-tools":
+        return route.fulfill(status=200, headers=dict(CORS, **{"Content-Type": "application/json", "x-ratelimit-remaining": "57",
+                                                             "Access-Control-Expose-Headers": "x-ratelimit-remaining"}),
+                             body=json.dumps({"full_name": "c1jumpw/mkp-tools"}))
+    if host == "c1jumpw.github.io":
+        return route.fulfill(status=200, headers=dict(CORS, **{"Content-Type": "text/html"}), body="<title>My PD has moved</title>My PD has moved")
     if host == "api.github.com":
         p = unquote(u.path[len("/repos/c1jumpw/mkp-tools/contents/"):])
         if p in M.FOLDERS:
@@ -96,6 +109,8 @@ def handler(route, request):
                 return fulfill_json(route, {"text": M.SUMMARIES[base]})
         if p.endswith(".transcript.json") and name.startswith("B. The_High"):
             return fulfill_json(route, M.TRANSCRIPT_B)
+        if p.endswith(".collections.json"):
+            return fulfill_json(route, M.COLLECTIONS)
         if p.endswith(".md"):
             return route.fulfill(status=200, headers=dict(CORS, **{"Content-Type": "text/plain"}), body=M.MARKDOWN_DOC)
         return route.fulfill(status=404, headers=CORS, body="404")
@@ -105,12 +120,17 @@ def handler(route, request):
             return media(route, request, WEBM, "video/webm")
         if p.endswith((".m4a", ".mp3")):
             return media(route, request, MP3, "audio/mpeg")
+        if p.endswith(".collections.json"):
+            return fulfill_json(route, M.COLLECTIONS)
         return route.fulfill(status=404, headers=CORS, body="404")
     if host == "purge.jsdelivr.net":
         return fulfill_json(route, {})
     if host == "pdl-relay.c1-jumpw.workers.dev":
         p = unquote(u.path)
         q = parse_qs(u.query)
+        if method == "GET" and p == "/health":
+            return fulfill_json(route, {"ok": True, "owner": "c1jumpw", "repo": "mkp-tools", "branch": "main",
+                                        "allowed": ["pdl/media"], "vaultConfigured": True, "definitionsConfigured": True})
         if method == "GET" and p == "/contents/pdl/media/.collections.json":
             return fulfill_json(route, {"content": M.b64json(M.COLLECTIONS), "sha": "c0ffee"})
         if method == "GET" and p == "/contents/pdl/media/trash/.trash-meta.json":
@@ -144,6 +164,8 @@ INIT = """
     localStorage.setItem("pdl_practice_cache_v1", JSON.stringify({date: today, paths: ["pdl/media/B. The_High_Achiever_Operating_System.m4a"]}));
     // What's new would cover every other screenshot; it gets its own shots below.
     if (!o.whatsnew) localStorage.setItem("pdl_whatsnew_v1", JSON.stringify({everyone: "9999", admin: "9999"}));
+    // The System map's technical-admin gate is passed by storing the code's hash, as a device that entered it would.
+    if (o.tech) localStorage.setItem("pdl_techadmin_v1", o.tech);
   } catch (e) {}
   // Native dialogs can't be photographed and would block; accept them silently.
   window.alert = () => {};
@@ -162,7 +184,7 @@ def new_page(browser, theme="dark", layout="list", unlocked=True, whatsnew=False
     ctx.route("**/*", handler)
     page = ctx.new_page()
     page.clock.set_fixed_time(datetime.datetime(2026, 10, 30, 8, 12, tzinfo=datetime.timezone(datetime.timedelta(hours=-4))))
-    page.add_init_script(INIT % json.dumps({"theme": theme, "layout": layout, "unlocked": unlocked, "whatsnew": whatsnew}))
+    page.add_init_script(INIT % json.dumps({"theme": theme, "layout": layout, "unlocked": unlocked, "whatsnew": whatsnew, "tech": TECH_HASH}))
     page.goto("http://app.local/pdl/")
     page.wait_for_timeout(400)
     return page
@@ -423,7 +445,7 @@ def run(browser):
     ready(page)
     page.locator(".organize-toggle .slider").click()
     page.wait_for_selector(".organize-controls")
-    cap(page, "organize-top", [("organize", ".organize-toggle .switch")])
+    cap(page, "organize-top", [("organize", ".organize-toggle .switch"), ("system", "#systemBtn")])
     scroll_to(page, "#crumbs")
     first_file = '.item:not(.folder) .organize-controls'
     cap(page, "organize", [
@@ -543,6 +565,28 @@ def run(browser):
         page.wait_for_timeout(700)
         cap(page, "whatsnew-admin", [("kicker", "#wnKicker", "!R"), ("item", ".wn-tag", "!B", 0)])
         page.context.close()
+
+    # System map (technical admins): the page on its own, as the app's sheet shows it
+    page = new_page(browser)
+    page.goto("http://app.local/pdl/system.html?embed=1&theme=dark")
+    page.wait_for_selector("#verdict .dot.ok", timeout=10000)
+    page.wait_for_timeout(400)
+    cap(page, "system-map-top", [("verdict", "#verdict", "l"), ("check", "#checks li", "l", 2),
+                                 ("run", "#runChecks", "!badge"), ("exports", "#exportPdf")])
+    page.locator('#canvas [data-node="app"]').click()
+    page.wait_for_timeout(300)
+    # Bring the selected part and the relay beside it into the frame, as someone would by dragging.
+    page.evaluate("""() => { const c = document.getElementById('canvas'), r = c.getBoundingClientRect(),
+      g = c.querySelector('[data-node="app"]').getBoundingClientRect();
+      c.scrollLeft += g.left - r.left - 24; c.scrollTop += g.top - r.top - 250; }""")
+    page.wait_for_timeout(200)
+    scroll_to(page, ".map-bar", 8)
+    cap(page, "system-map-map", [("zoom", "#zoomFit"), ("node", '#canvas [data-node="app"]', "!T"),
+                                 ("detail", "#detail h3", "l")])
+    scroll_to(page, "#update", 8)
+    cap(page, "system-map-ai", [("tabs", ".tabs", "l"), ("prompt", "#prompt", "tl"), ("copy", "#copyPrompt"),
+                                ("preview", "#previewBox summary", "l")])
+    page.context.close()
 
     # light theme
     page = new_page(browser, theme="light")

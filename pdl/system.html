@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<!--
+  system.html — My PD's System map, for technical admins.
+
+  PURPOSE
+    Shows how My PD's hosting, app, relay, library, Vault and AI connect, drawn from
+    system-map.json beside this file, with live checks that colour each part. Built for
+    future development and for diagnosing problems.
+
+  WHAT IT DOES
+    - Asks once per device for the technical-admin code (a soft lock, like the passcode).
+    - Draws the map as SVG from system-map.json; tap a part for its details and links.
+    - Runs live checks against the real site, relay, CDN and GitHub (read-only calls).
+    - Gives a copy-and-paste prompt so an AI assistant can re-map the code and update
+      system-map.json, and previews a pasted map before it's committed.
+    - Exports the map as a standalone HTML file or a PDF.
+
+  ASSUMPTIONS AND EDGE CASES
+    - The relay address, app key and library location are read from index.html beside
+      this file, so they live in one place. The app key is public by design.
+    - Only a salted SHA-256 of the technical-admin code is stored here. It keeps the page
+      out of everyday view; it does not protect anything, because the site is public.
+    - Checks never write. The GitHub check spends one of the hour's 60 keyless requests.
+    - The app opens this page in a full-screen sheet (index.html, setupSystemMap) with
+      ?embed=1&theme=dark|light; it also works on its own.
+
+  VERSION HISTORY
+    v1  2026-12-07  First System map: diagram, live checks, AI update prompt, preview,
+                    HTML and PDF export, technical-admin code.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>My PD · System map</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23221d18'/%3E%3Cg fill='none' stroke='%23c9a15e' stroke-width='6.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M90 54 Q66 40 38 44 L38 124 Q66 120 90 135 Q114 120 142 124 L142 44 Q114 40 90 54 Z'/%3E%3Cpath d='M90 54 L90 133'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#171310; --bg-2:#1e1a15; --panel:#221d18; --line:#332b22; --text:#ece5d8; --text-dim:#9c9082;
+    --brass:#c9a15e; --brass-dim:#4a3d28; --brass-soft:rgba(201,161,94,0.12);
+    --ok:#6fbf8e; --warn:#d9a441; --bad:#e0684c; --idle:#6b6157; --deploy:#7d7264;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  :root[data-theme="light"]{
+    --bg:#faf6ee; --bg-2:#f1e9d8; --panel:#ffffff; --line:#e4d9c0; --text:#2b2419; --text-dim:#7c6f57;
+    --brass:#9c7226; --brass-dim:#ecdcb4; --brass-soft:rgba(156,114,38,0.16);
+    --ok:#2f8a57; --warn:#b7791f; --bad:#c14a30; --idle:#b9ad96; --deploy:#8a7d66;
+  }
+  *{box-sizing:border-box; min-width:0;}
+  html,body{margin:0;}
+  body{background:var(--bg); color:var(--text); font:15px/1.5 var(--sans); -webkit-font-smoothing:antialiased; overflow-x:clip;}
+  a{color:var(--brass);}
+  button{font:inherit;}
+  [hidden]{display:none !important;}
+  .wrap{max-width:1180px; margin:0 auto; padding:22px max(16px, env(safe-area-inset-left, 0px)) 60px max(16px, env(safe-area-inset-right, 0px));}
+
+  /* gate */
+  .gate{min-height:100svh; display:grid; place-items:center; padding:24px 16px;}
+  .gate-card{width:100%; max-width:360px; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:26px 22px; text-align:center;}
+  .gate-card h1{font-family:var(--serif); font-weight:500; font-size:24px; margin:6px 0 6px;}
+  .gate-card p{color:var(--text-dim); font-size:13.5px; margin:0 0 16px;}
+  .gate-card input{width:100%; font-size:22px; letter-spacing:.3em; text-align:center; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text);}
+  .gate-card .btn{width:100%; margin-top:10px; justify-content:center;}
+  .gate-err{color:var(--bad); font-size:13px; min-height:20px; margin-top:8px;}
+  .gate-fine{font-size:12px; color:var(--text-dim); margin-top:10px;}
+
+  /* header */
+  .eyebrow{font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--brass); font-weight:600;}
+  .top{display:flex; flex-wrap:wrap; gap:14px 24px; align-items:flex-end; justify-content:space-between; margin-bottom:14px;}
+  .top h1{font-family:var(--serif); font-weight:500; font-size:clamp(28px, 4vw, 38px); line-height:1.08; margin:4px 0 6px;}
+  .lede{color:var(--text-dim); max-width:720px; margin:0;}
+  .meta{font-size:12.5px; color:var(--text-dim); margin-top:6px;}
+  .actions{display:flex; flex-wrap:wrap; gap:8px;}
+  .btn{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--brass-dim); background:var(--brass-soft); color:var(--brass); font-weight:700; font-size:13px; border-radius:20px; padding:8px 14px; cursor:pointer; min-height:36px;}
+  .btn:hover,.btn:focus-visible{border-color:var(--brass);}
+  .btn.plain{background:var(--panel); color:var(--text); border-color:var(--line);}
+  .btn:disabled{opacity:.55; cursor:progress;}
+
+  /* verdict + checks */
+  .verdict{display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:12px; background:var(--panel); border:1px solid var(--line); margin:10px 0 18px; font-weight:600;}
+  .verdict.bad{border-color:var(--bad);} .verdict.warn{border-color:var(--warn);}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--idle); flex:none; display:inline-block;}
+  .dot.ok{background:var(--ok);} .dot.warn{background:var(--warn);} .dot.bad{background:var(--bad);} .dot.run{background:var(--brass); animation:pulse 1s infinite alternate;}
+  @keyframes pulse{to{opacity:.35;}}
+  @media (prefers-reduced-motion: reduce){ .dot.run{animation:none;} }
+  .checks{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:8px; margin:0 0 22px; padding:0; list-style:none;}
+  .checks li{display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px; align-items:start; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px;}
+  .checks .dot{margin-top:6px;}
+  .checks b{font-size:13.5px;}
+  .checks .dot{grid-row:1 / span 2;}
+  .checks span:not(.dot){grid-column:2; font-size:12.5px; color:var(--text-dim);}
+  .checks li.bad span:not(.dot){color:var(--text);}
+
+  h2{font-family:var(--serif); font-weight:500; font-size:22px; margin:30px 0 10px;}
+  h2 small{font-family:var(--sans); font-size:12.5px; color:var(--text-dim); font-weight:400; margin-left:8px;}
+
+  /* diagram */
+  .map-bar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:space-between; margin-bottom:8px;}
+  .zoom{display:flex; gap:6px;}
+  .zoom button{width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; font-weight:700;}
+  .zoom button.fit{width:auto; padding:0 12px; font-size:12.5px;}
+  .legend{display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--text-dim); align-items:center;}
+  .legend i{display:inline-block; width:26px; height:0; border-top:2px solid var(--brass); vertical-align:middle; margin-right:6px;}
+  .legend i.public{border-top:2px dashed var(--text-dim);} .legend i.deploy{border-top-color:var(--deploy);}
+  .legend .cyl{display:inline-block; width:14px; height:12px; border:1.5px solid var(--text-dim); border-radius:7px/3px; margin-right:6px; vertical-align:middle;}
+  .canvas{overflow:auto; border:1px solid var(--line); border-radius:14px; background:var(--bg-2); -webkit-overflow-scrolling:touch; max-height:78vh;}
+  .canvas svg{display:block;}
+  .canvas [data-node]{cursor:pointer;}
+  .preview-banner{background:var(--warn); color:#1b1611; border-radius:10px; padding:8px 12px; font-weight:600; font-size:13px; margin-bottom:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;}
+
+  /* detail + components */
+  .detail{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-top:10px;}
+  .detail h3{margin:0 0 2px; font-size:17px;}
+  .detail .kind{font-size:12px; color:var(--text-dim);}
+  .detail p{margin:8px 0 0;}
+  .detail .links{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;}
+  .detail .links a{font-size:13px; font-weight:600; text-decoration:none; border:1px solid var(--brass-dim); border-radius:16px; padding:4px 10px;}
+  .detail .conn{font-size:13px; color:var(--text-dim); margin-top:8px;}
+  .groups{display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:14px;}
+  .group h3{font-size:13px; color:var(--text-dim); font-weight:600; margin:0 0 6px;}
+  .card{display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; color:var(--text); cursor:pointer;}
+  .card .dot{margin-top:6px;}
+  .card .dot{grid-row:1 / span 2;}
+  .card b{font-size:13.5px;} .card span:not(.dot){grid-column:2; font-size:12.5px; color:var(--text-dim);}
+  .card.sel{border-color:var(--brass);}
+  .notes{display:grid; gap:8px;}
+  .note{border-left:3px solid var(--line); background:var(--panel); border-radius:0 12px 12px 0; padding:10px 14px;}
+  .note.warn{border-left-color:var(--warn);} .note.bad{border-left-color:var(--bad);}
+  .note b{display:block; margin-bottom:2px;}
+  .note span{font-size:13.5px; color:var(--text-dim);}
+
+  /* AI prompt */
+  .tabs{display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;}
+  .tabs button{border:1px solid var(--line); background:var(--panel); color:var(--text-dim); border-radius:18px; padding:6px 12px; font-size:13px; font-weight:600; cursor:pointer;}
+  .tabs button[aria-pressed="true"]{color:var(--brass); border-color:var(--brass);}
+  textarea{width:100%; min-height:260px; font:12.5px/1.5 var(--mono); color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; resize:vertical;}
+  .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px;}
+  .say{font-size:13px; color:var(--text-dim);}
+  .say.bad{color:var(--bad);}
+  details.preview{margin-top:14px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px;}
+  details.preview summary{cursor:pointer; font-weight:600;}
+  footer{margin-top:36px; padding-top:16px; border-top:1px solid var(--line); font-size:12.5px; color:var(--text-dim);}
+  code{font-family:var(--mono); font-size:.92em;}
+</style>
+<script>
+  // Theme first, so the page never flashes the wrong colours: ?theme= from the app, else the app's saved choice.
+  (function(){
+    var t = new URLSearchParams(location.search).get("theme");
+    if (t !== "light" && t !== "dark"){ try{ t = localStorage.getItem("pdl_theme_v1"); }catch(e){} }
+    document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+  })();
+</script>
+</head>
+<body>
+
+<section class="gate" id="gate" hidden>
+  <form class="gate-card" id="gateForm" autocomplete="off">
+    <div class="eyebrow">My PD · technical admins</div>
+    <h1>System map</h1>
+    <p>Enter the technical-admin code. This device remembers it.</p>
+    <input id="gateCode" type="password" inputmode="numeric" maxlength="12" aria-label="Technical-admin code" placeholder="••••••">
+    <button class="btn" type="submit">Open the map</button>
+    <div class="gate-err" id="gateErr" role="alert"></div>
+    <div class="gate-fine">A soft lock, like the passcode: it keeps this page out of everyday view.</div>
+  </form>
+</section>
+
+<main class="wrap" id="main" hidden>
+  <div class="top">
+    <div>
+      <div class="eyebrow">My PD · technical admins</div>
+      <h1>System map</h1>
+      <p class="lede" id="summary"></p>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="runChecks" type="button">Run checks</button>
+      <button class="btn plain" id="exportHtml" type="button">Download HTML</button>
+      <button class="btn plain" id="exportPdf" type="button">Download PDF</button>
+    </div>
+  </div>
+  <div class="say" id="exportSay" role="status"></div>
+
+  <div class="verdict" id="verdict"><span class="dot run"></span><span>Running live checks…</span></div>
+  <ul class="checks" id="checks"></ul>
+
+  <div class="map-bar">
+    <div class="legend">
+      <span><i></i>sends a key or token</span>
+      <span><i class="public"></i>public, no key</span>
+      <span><i class="deploy"></i>publishes or serves</span>
+      <span><span class="cyl"></span>stores data</span>
+      <span><span class="dot ok"></span> <span class="dot warn"></span> <span class="dot bad"></span>&nbsp;live check</span>
+    </div>
+    <div class="zoom">
+      <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+      <button type="button" class="fit" id="zoomFit">Fit</button>
+      <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+  <div class="preview-banner" id="previewBanner" hidden>
+    <span>Preview of a pasted map. Nothing is saved until system-map.json is committed.</span>
+    <button class="btn plain" type="button" id="previewExit">Back to the live map</button>
+  </div>
+  <div class="canvas" id="canvas"></div>
+  <div class="detail" id="detail"><span class="say">Tap any part of the map for its details, links and live status.</span></div>
+
+  <h2>Components <small>grouped as on the map</small></h2>
+  <div class="groups" id="groups"></div>
+
+  <h2>Needs attention</h2>
+  <div class="notes" id="notes"></div>
+
+  <h2 id="update">Update this map with AI</h2>
+  <p class="say">Copy the prompt into an AI assistant. With access to the repos and services it re-checks everything and edits <code>system-map.json</code> itself. In a plain chat it returns a new map to paste below and preview.</p>
+  <div class="tabs" role="group" aria-label="Prompt type">
+    <button type="button" data-prompt="agent" aria-pressed="true">Assistant with repo access</button>
+    <button type="button" data-prompt="chat" aria-pressed="false">Plain chat</button>
+  </div>
+  <textarea id="prompt" readonly aria-label="Prompt for an AI assistant"></textarea>
+  <div class="row">
+    <button class="btn" type="button" id="copyPrompt">Copy prompt</button>
+    <span class="say" id="copySay" role="status"></span>
+  </div>
+  <details class="preview" id="previewBox">
+    <summary>Preview a map an assistant gave you</summary>
+    <p class="say">Paste the full JSON. It's checked and drawn here; download it and commit it as <code>pdl/system-map.json</code> to make it live.</p>
+    <textarea id="previewJson" spellcheck="false" aria-label="Map JSON to preview" placeholder='{ "version": 2, "nodes": [ … ] }'></textarea>
+    <div class="row">
+      <button class="btn" type="button" id="previewDraw">Check and draw</button>
+      <button class="btn plain" type="button" id="previewDownload" disabled>Download system-map.json</button>
+      <span class="say" id="previewSay" role="status"></span>
+    </div>
+  </details>
+
+  <footer>
+    Drawn from <a href="system-map.json" target="_blank" rel="noopener">system-map.json</a>. Relay, app key and library settings are read from index.html.
+    To change the technical-admin code, see pdl/README.md.
+  </footer>
+</main>
+
+<script>
+{
+  // ---------- constants ----------
+  const TECH_SALT = "mypd-tech-v1:";
+  const TECH_HASH = "3d9b54c421c4e3a57f6ba7b5f90b79ef427995512ca6fd3d6e9bb5087c665e93";
+  const LS_TECH = "pdl_techadmin_v1";
+  const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  const LIGHT = { bg:"#ffffff", bg2:"#f6f1e6", panel:"#ffffff", line:"#d9cdb2", text:"#2b2419", dim:"#6f634d",
+                  brass:"#9c7226", ok:"#2f8a57", warn:"#b7791f", bad:"#c14a30", idle:"#b9ad96", deploy:"#8a7d66" };
+  const $ = id => document.getElementById(id);
+
+  let map = null;          // the live map from system-map.json
+  let shown = null;        // what is drawn (the live map, or a pasted preview)
+  let cfg = {};            // read from index.html
+  let health = null;       // last /health reply
+  let selected = null;
+  let zoom = 1;
+  const status = {};       // check id → {state: ok|warn|bad|run|idle, msg}
+
+  /** Escapes text for HTML and SVG strings. */
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+  /** Today's local date as YYYY-MM-DD. */
+  function today(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+
+  /** Formats YYYY-MM-DD as "7 Dec 2026". */
+  function niceDate(s){ const [y,m,d] = String(s||"").split("-").map(Number); if (!y) return s || ""; return new Date(y, m-1, d).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"}); }
+
+  /** Colours for drawing: the page's own theme on screen, the light set for exports. */
+  function palette(forExport){
+    if (forExport) return LIGHT;
+    const c = getComputedStyle(document.documentElement), v = n => c.getPropertyValue(n).trim();
+    return { bg:v("--bg"), bg2:v("--bg-2"), panel:v("--panel"), line:v("--line"), text:v("--text"), dim:v("--text-dim"),
+             brass:v("--brass"), ok:v("--ok"), warn:v("--warn"), bad:v("--bad"), idle:v("--idle"), deploy:v("--deploy") };
+  }
+
+  // ---------- technical-admin gate ----------
+  /** SHA-256 of the salted code, as hex. Needs a secure context (https or localhost). */
+  async function hashCode(code){
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(TECH_SALT + code));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  /** True when this device has entered the current code (changing the code locks every device again). */
+  function unlocked(){ try{ return localStorage.getItem(LS_TECH) === TECH_HASH; }catch(e){ return false; } }
+
+  $("gateForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const code = $("gateCode").value.trim();
+    if (!code) return;
+    if (!window.crypto || !crypto.subtle){ $("gateErr").textContent = "Open this page over https to enter the code."; return; }
+    if (await hashCode(code) === TECH_HASH){
+      try{ localStorage.setItem(LS_TECH, TECH_HASH); }catch(err){}
+      start();
+    } else {
+      $("gateErr").textContent = "That code isn't right.";
+      $("gateCode").select();
+    }
+  });
+
+  // ---------- config from index.html ----------
+  /** Reads the relay address, app key and library location from index.html, so they live in one place. */
+  async function readConfig(){
+    try{
+      const src = await (await fetch(`index.html?v=${Date.now()}`, {cache:"no-store"})).text();
+      const pick = re => (src.match(re) || [])[1];
+      return { worker: (pick(/WORKER_URL:\s*"([^"]+)"/) || "").replace(/\/+$/, ""), key: pick(/APP_KEY:\s*"([^"]+)"/),
+               owner: pick(/const OWNER = "([^"]+)"/), repo: pick(/const REPO = "([^"]+)"/),
+               branch: pick(/const BRANCH = "([^"]+)"/), media: pick(/const MEDIA_PATH = "([^"]+)"/) };
+    }catch(e){ return {}; }
+  }
+
+  // ---------- live checks ----------
+  /** fetch with a time limit, so one slow service can't hold up the rest. */
+  async function get(url, opts, ms){
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 12000);
+    try{ return await fetch(url, Object.assign({cache:"no-store", signal:ctl.signal}, opts || {})); }
+    finally{ clearTimeout(t); }
+  }
+  const relayHeaders = () => ({ "X-App-Key": cfg.key || "" });
+
+  /** Each check returns [state, message]. They only read; none of them writes anything. */
+  const CHECKS = {
+    async site(){
+      const r = await get(`changelog.json?v=${Date.now()}`);
+      if (!r.ok) return ["bad", `changelog.json answered ${r.status}.`];
+      const d = await r.json(); const last = (d.releases || []).slice(-1)[0];
+      return last ? ["ok", `Live. Newest release ${last.version}: ${last.title}.`] : ["warn", "changelog.json has no releases."];
+    },
+    async oldAddress(){
+      const r = await get(`https://c1jumpw.github.io/mkp-tools/pdl/?check=${Date.now()}`);
+      const t = await r.text();
+      return /has moved/i.test(t) ? ["ok", "The forwarding page is live."] : ["warn", "The old address doesn't show the forwarding page."];
+    },
+    async relay(){
+      if (!cfg.worker) return ["bad", "Couldn't read the relay address from index.html."];
+      const r = await get(`${cfg.worker}/health`, {headers: relayHeaders()});
+      if (r.status === 401) return ["bad", "The relay refused the app key. APP_KEY in Cloudflare and CONFIG.APP_KEY in index.html must match."];
+      if (!r.ok) return ["bad", `The relay answered ${r.status}.`];
+      health = await r.json();
+      if (cfg.owner && (health.owner !== cfg.owner || health.repo !== cfg.repo))
+        return ["bad", `The relay writes to ${health.owner}/${health.repo}, but the app reads ${cfg.owner}/${cfg.repo}.`];
+      const allowed = health.allowed || [];
+      if (!allowed.length) return ["bad", `ALLOWED_PREFIXES is empty, so the relay can write anywhere in ${health.owner}/${health.repo}. Set it to ${cfg.media || "pdl/media"} in Cloudflare (Workers → pdl-relay → Settings → Variables).`];
+      if (cfg.media && !allowed.some(p => cfg.media === p || cfg.media.startsWith(p.replace(/\/+$/, "") + "/")))
+        return ["warn", `Writes are limited to ${allowed.join(", ")}, which doesn't include ${cfg.media}.`];
+      return ["ok", `Up. Writes ${health.owner}/${health.repo} on ${health.branch}, only inside ${allowed.join(", ")}.`];
+    },
+    async vault(){
+      if (health && health.vaultConfigured === false) return ["bad", "The relay has no Supabase settings."];
+      const r = await get(`${cfg.worker}/vault`, {headers: relayHeaders()});
+      if (!r.ok) return ["bad", `Reading the Vault answered ${r.status}.`];
+      const rows = await r.json();
+      return Array.isArray(rows) ? ["ok", `Reachable: ${rows.length} terms.`] : ["warn", "The Vault answered, but not with a list."];
+    },
+    async ai(){
+      if (!health) return ["warn", "Waiting for the relay check."];
+      return health.definitionsConfigured ? ["ok", "The relay has a Gemini key (Gemini itself isn't called)."] : ["bad", "The relay has no GEMINI_API_KEY."];
+    },
+    async cdn(){
+      const path = `${cfg.media || "pdl/media"}/.collections.json`;
+      const r = await get(`https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${cfg.branch}/${path}`);
+      return r.ok ? ["ok", "jsDelivr is serving the library."] : ["warn", `jsDelivr answered ${r.status}; the app falls back to raw GitHub.`];
+    },
+    async github(){
+      const r = await get(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}`);
+      const left = Number(r.headers.get("x-ratelimit-remaining"));
+      if (r.status === 403 && left === 0) return ["warn", "This network has used its 60 keyless GitHub requests for the hour; folder lists will fail until it resets."];
+      if (!r.ok) return ["bad", `GitHub answered ${r.status}.`];
+      return [Number.isFinite(left) && left < 10 ? "warn" : "ok", `Reachable. ${Number.isFinite(left) ? left : "?"} of 60 keyless requests left this hour.`];
+    }
+  };
+
+  /** Runs every check named in the map, relay first (vault and AI read its reply), and redraws as each lands. */
+  async function runChecks(){
+    $("runChecks").disabled = true;
+    health = null;
+    const ids = (map.checks || []).map(c => c.id).filter(id => CHECKS[id]);
+    ids.forEach(id => status[id] = {state:"run", msg:"Checking…"});
+    paintChecks(); redraw();
+    const one = async id => {
+      try{ const [state, msg] = await CHECKS[id](); status[id] = {state, msg}; }
+      catch(e){ status[id] = {state:"bad", msg: e.name === "AbortError" ? "No answer within 12 seconds." : `Couldn't reach it (${e.message}).`}; }
+      paintChecks(); redraw();
+    };
+    await one("relay");
+    await Promise.all(ids.filter(id => id !== "relay").map(one));
+    status.at = new Date();
+    paintChecks();
+    $("runChecks").disabled = false;
+  }
+
+  /** The check list and the one-line verdict above it. */
+  function paintChecks(){
+    const list = (map.checks || []).filter(c => CHECKS[c.id]);
+    $("checks").innerHTML = list.map(c => {
+      const s = status[c.id] || {state:"idle", msg:c.what};
+      return `<li class="${s.state}"><span class="dot ${s.state}"></span><b>${esc(c.title)}</b><span>${esc(s.msg)}</span></li>`;
+    }).join("");
+    const states = list.map(c => (status[c.id] || {}).state);
+    const v = $("verdict");
+    if (states.includes("run")){ v.className = "verdict"; v.innerHTML = `<span class="dot run"></span><span>Running live checks…</span>`; }
+    else {
+      const bad = states.filter(s => s === "bad").length, warn = states.filter(s => s === "warn").length;
+      const when = status.at ? ` · ${status.at.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}` : "";
+      v.className = "verdict" + (bad ? " bad" : warn ? " warn" : "");
+      v.innerHTML = bad ? `<span class="dot bad"></span><span>${bad} check${bad > 1 ? "s" : ""} failing${warn ? `, ${warn} to look at` : ""}${when}</span>`
+                  : warn ? `<span class="dot warn"></span><span>${warn} check${warn > 1 ? "s" : ""} to look at${when}</span>`
+                  : `<span class="dot ok"></span><span>All ${list.length} live checks pass${when}</span>`;
+    }
+    paintNotes();
+  }
+
+  // ---------- drawing ----------
+  const measure = document.createElement("canvas").getContext("2d");
+  /** Splits text into lines that fit maxW at the given font; the last line gets "…" if cut. */
+  function wrap(text, font, maxW, maxLines){
+    measure.font = font;
+    const words = String(text || "").split(/\s+/).filter(Boolean), lines = [];
+    let cur = "";
+    for (const w of words){
+      const t = cur ? cur + " " + w : w;
+      if (measure.measureText(t).width <= maxW || !cur) cur = t;
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    if (maxLines && lines.length > maxLines){
+      const kept = lines.slice(0, maxLines); let last = kept[maxLines - 1];
+      while (last && measure.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+      kept[maxLines - 1] = last + "…"; return kept;
+    }
+    return lines;
+  }
+
+  /** Works out where every node, group and edge sits. Pure geometry from the map's grid. */
+  function layout(m){
+    const L = Object.assign({colWidth:250, colGap:130, rowHeight:104, rowGap:36}, m.layout || {});
+    const M = 28, TOP = 62;
+    const rects = {};
+    (m.nodes || []).forEach(n => {
+      rects[n.id] = { x: M + n.col * (L.colWidth + L.colGap), y: TOP + n.row * (L.rowHeight + L.rowGap), w: L.colWidth, h: L.rowHeight, node: n };
+    });
+    (m.groups || []).forEach(g => {
+      const mem = (m.nodes || []).filter(n => n.group === g.id).map(n => rects[n.id]);
+      if (!mem.length) return;
+      const x0 = Math.min(...mem.map(r => r.x)) - 14, y0 = Math.min(...mem.map(r => r.y)) - 40;
+      const x1 = Math.max(...mem.map(r => r.x + r.w)) + 14, y1 = Math.max(...mem.map(r => r.y + r.h)) + 14;
+      rects[g.id] = { x:x0, y:y0, w:x1 - x0, h:y1 - y0, group:g };
+    });
+    const all = Object.values(rects);
+    const W = Math.max(...all.map(r => r.x + r.w)) + M, H = Math.max(...all.map(r => r.y + r.h)) + M;
+    return { rects, W, H };
+  }
+
+  /** The point on a side of a box; a group's left or right side lines up with the arrow's start. */
+  function sidePoint(r, side, toward){
+    const cy = r.group && toward ? Math.max(r.y + 46, Math.min(r.y + r.h - 16, toward.y)) : r.y + r.h / 2;
+    const cx = r.group && toward ? Math.max(r.x + 20, Math.min(r.x + r.w - 20, toward.x)) : r.x + r.w / 2;
+    return side === "left" ? {x:r.x, y:cy} : side === "right" ? {x:r.x + r.w, y:cy} : side === "top" ? {x:cx, y:r.y} : {x:cx, y:r.y + r.h};
+  }
+
+  /** Right-angle route between two boxes: straight when they line up, one bend or two otherwise. */
+  function route(e, R){
+    const a = R[e.from], b = R[e.to];
+    if (!a || !b) return null;
+    let s1 = e.fromSide, s2 = e.toSide;
+    if (!s1 || !s2){
+      const dx = (b.x + b.w / 2) - (a.x + a.w / 2), dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+      const across = b.group ? true : Math.abs(dx) >= Math.abs(dy);
+      s1 = s1 || (across ? (dx > 0 ? "right" : "left") : (dy > 0 ? "bottom" : "top"));
+      s2 = s2 || (across ? (dx > 0 ? "left" : "right") : (dy > 0 ? "top" : "bottom"));
+    }
+    const p1 = sidePoint(a, s1, null), p2 = sidePoint(b, s2, p1);
+    const hz = s => s === "left" || s === "right";
+    let pts;
+    if (hz(s1) && hz(s2)) pts = Math.abs(p1.y - p2.y) < 1 ? [p1, p2] : [p1, {x:(p1.x + p2.x) / 2, y:p1.y}, {x:(p1.x + p2.x) / 2, y:p2.y}, p2];
+    else if (!hz(s1) && !hz(s2)) pts = Math.abs(p1.x - p2.x) < 1 ? [p1, p2] : [p1, {x:p1.x, y:(p1.y + p2.y) / 2}, {x:p2.x, y:(p1.y + p2.y) / 2}, p2];
+    else if (!hz(s1)) pts = [p1, {x:p1.x, y:p2.y}, p2];
+    else pts = [p1, {x:p2.x, y:p1.y}, p2];
+    return pts;
+  }
+
+  /** The whole map as SVG markup: groups, edges, then nodes on top. Returns {svg, inner, W, H}. */
+  function buildSvg(m, P, opts){
+    opts = opts || {};
+    const { rects: R, W, H } = layout(m);
+    const sel = opts.selected, out = [];
+    const linked = new Set();
+    if (sel) (m.edges || []).forEach(e => { if (e.from === sel || e.to === sel){ linked.add(e.from); linked.add(e.to); } });
+    // An arrow into a group (the app's X-App-Key into the relay) links every part inside it.
+    (m.groups || []).forEach(g => { if (linked.has(g.id)) (m.nodes || []).forEach(n => { if (n.group === g.id) linked.add(n.id); }); });
+    out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${P.bg2}"/>`);
+    (m.groups || []).forEach(g => {
+      const r = R[g.id]; if (!r) return;
+      out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="16" fill="${P.panel}" fill-opacity="0.45" stroke="${P.line}"/>`,
+               `<text x="${r.x + 14}" y="${r.y + 22}" font-family='${FONT}' font-size="12.5" font-weight="600" fill="${P.dim}">${esc(g.title)}</text>`);
+    });
+    const labels = [];
+    (m.edges || []).forEach(e => {
+      const pts = route(e, R); if (!pts) return;
+      const dim = sel && e.from !== sel && e.to !== sel;
+      const col = e.kind === "key" ? P.brass : e.kind === "deploy" ? P.deploy : P.dim;
+      const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const op = dim ? 0.25 : 1;
+      out.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${e.kind === "key" ? 2 : 1.6}" ${e.kind === "public" ? 'stroke-dasharray="6 5"' : ""} stroke-linejoin="round" opacity="${op}"/>`);
+      const p = pts[pts.length - 1], q = pts[pts.length - 2];
+      const ang = Math.atan2(p.y - q.y, p.x - q.x), s = 8;
+      const h1 = {x:p.x - s * Math.cos(ang - 0.42), y:p.y - s * Math.sin(ang - 0.42)}, h2 = {x:p.x - s * Math.cos(ang + 0.42), y:p.y - s * Math.sin(ang + 0.42)};
+      out.push(`<path d="M${p.x.toFixed(1)},${p.y.toFixed(1)} L${h1.x.toFixed(1)},${h1.y.toFixed(1)} L${h2.x.toFixed(1)},${h2.y.toFixed(1)} Z" fill="${col}" opacity="${op}"/>`);
+      if (e.label){
+        // The label sits on the longest straight run; beside it when that run is upright.
+        let best = 0, bi = 0;
+        for (let i = 1; i < pts.length; i++){ const L2 = Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y); if (L2 > best){ best = L2; bi = i; } }
+        const A = pts[bi - 1], B = pts[bi], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, upright = Math.abs(A.x - B.x) < 1;
+        labels.push(`<text x="${upright ? mx + 8 : mx}" y="${upright ? my + 4 : my - 6}" text-anchor="${upright ? "start" : "middle"}" font-family='${FONT}' font-size="11.5" font-weight="600" fill="${col}" stroke="${P.bg2}" stroke-width="4" paint-order="stroke" opacity="${op}">${esc(e.label)}</text>`);
+      }
+    });
+    (m.nodes || []).forEach(n => {
+      const r = R[n.id], st = n.check ? (opts.status && opts.status[n.check] || {}).state || "idle" : null;
+      const store = n.kind === "store", e2 = 8, isSel = sel === n.id;
+      const faded = sel && !isSel && !linked.has(n.id);
+      const stroke = isSel ? P.brass : P.line, sw = isSel ? 2.4 : 1.2;
+      out.push(`<g data-node="${esc(n.id)}" opacity="${faded ? 0.45 : 1}"><title>${esc(n.title)}</title>`);
+      if (store){
+        out.push(`<path d="M${r.x},${r.y + e2} A${r.w / 2},${e2} 0 0 1 ${r.x + r.w},${r.y + e2} V${r.y + r.h - e2} A${r.w / 2},${e2} 0 0 1 ${r.x},${r.y + r.h - e2} Z" fill="${P.panel}" stroke="${stroke}" stroke-width="${sw}"/>`,
+                 `<path d="M${r.x},${r.y + e2} A${r.w / 2},${e2} 0 0 0 ${r.x + r.w},${r.y + e2}" fill="none" stroke="${stroke}" stroke-width="${sw}"/>`);
+      } else {
+        out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="11" fill="${P.panel}" stroke="${stroke}" stroke-width="${sw}"/>`);
+      }
+      const top = r.y + (store ? 30 : 22), maxW = r.w - (st ? 40 : 26);
+      const tl = wrap(n.title, `700 13px ${FONT}`, maxW, 2);
+      tl.forEach((l, i) => out.push(`<text x="${r.x + 13}" y="${top + i * 16}" font-family='${FONT}' font-size="13" font-weight="700" fill="${P.text}">${esc(l)}</text>`));
+      const room = Math.max(1, Math.floor((r.y + r.h - (store ? 14 : 10) - (top + tl.length * 16)) / 15));
+      wrap(n.text, `12px ${FONT}`, r.w - 26, room).forEach((l, i) =>
+        out.push(`<text x="${r.x + 13}" y="${top + tl.length * 16 + 3 + i * 15}" font-family='${FONT}' font-size="12" fill="${P.dim}">${esc(l)}</text>`));
+      if (st) out.push(`<circle cx="${r.x + r.w - 16}" cy="${r.y + (store ? 24 : 17)}" r="5.5" fill="${P[st === "run" ? "brass" : st] || P.idle}"/>`);
+      out.push(`</g>`);
+    });
+    out.push(...labels);
+    const inner = out.join("");
+    return { W, H, inner, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(m.title || "System map")}">${inner}</svg>` };
+  }
+
+  /** Draws the map on screen at the current zoom. */
+  function redraw(){
+    if (!shown) return;
+    const b = buildSvg(shown, palette(false), {selected, status: shown === map ? status : {}});
+    const c = $("canvas"), keep = [c.scrollLeft, c.scrollTop];
+    c.innerHTML = b.svg.replace(`width="${b.W}" height="${b.H}"`, `width="${Math.round(b.W * zoom)}" height="${Math.round(b.H * zoom)}"`);
+    c.scrollLeft = keep[0]; c.scrollTop = keep[1];
+    c._size = [b.W, b.H];
+  }
+
+  /** Zoom that fits the map's width in the frame, but never so small the words can't be read. */
+  function fitZoom(){
+    const c = $("canvas"); if (!c._size) redraw();
+    return Math.max(0.72, Math.min(1.2, (c.clientWidth - 2) / c._size[0]));
+  }
+
+  $("zoomIn").onclick = () => { zoom = Math.min(2, zoom * 1.2); redraw(); };
+  $("zoomOut").onclick = () => { zoom = Math.max(0.3, zoom / 1.2); redraw(); };
+  $("zoomFit").onclick = () => { zoom = fitZoom(); redraw(); };
+  $("canvas").addEventListener("click", e => {
+    const g = e.target.closest("[data-node]");
+    select(g ? g.getAttribute("data-node") : null);
+  });
+
+  // ---------- details, components, notes ----------
+  /** Selects a part: highlights it and its connections, and shows its details. */
+  function select(id){
+    selected = id;
+    redraw();
+    document.querySelectorAll(".card").forEach(c => c.classList.toggle("sel", c.dataset.id === id));
+    const n = (shown.nodes || []).find(x => x.id === id);
+    const d = $("detail");
+    if (!n){ d.innerHTML = `<span class="say">Tap any part of the map for its details, links and live status.</span>`; return; }
+    const name = x => { const nn = (shown.nodes || []).find(k => k.id === x) || (shown.groups || []).find(k => k.id === x); return nn ? nn.title : x; };
+    const ins = (shown.edges || []).filter(e => e.to === n.id || e.to === n.group).map(e => `${name(e.from)}${e.label ? ` (${e.label})` : ""}`);
+    const outs = (shown.edges || []).filter(e => e.from === n.id).map(e => `${name(e.to)}${e.label ? ` (${e.label})` : ""}`);
+    const g = (shown.groups || []).find(x => x.id === n.group);
+    const st = n.check && shown === map ? status[n.check] : null;
+    d.innerHTML = `<h3>${esc(n.title)}</h3><div class="kind">${esc(g ? g.title : "Outside the groups")}${n.kind === "store" ? " · stores data" : ""}</div>
+      ${st ? `<p><span class="dot ${st.state}"></span> ${esc(st.msg)}</p>` : ""}
+      <p>${esc(n.text)}</p>${n.details ? `<p class="say">${esc(n.details)}</p>` : ""}
+      ${ins.length ? `<div class="conn">From: ${esc(ins.join(" · "))}</div>` : ""}${outs.length ? `<div class="conn">To: ${esc(outs.join(" · "))}</div>` : ""}
+      ${(n.links || []).length ? `<div class="links">${n.links.map(l => /^https?:\/\//.test(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>` : "").join("")}</div>` : ""}`;
+  }
+
+  /** The components list: every part as a card, grouped as on the map (easier to read on a phone). */
+  function paintGroups(){
+    const groups = (shown.groups || []).concat([{id:null, title:"Outside the groups"}]);
+    $("groups").innerHTML = groups.map(g => {
+      const ns = (shown.nodes || []).filter(n => (n.group || null) === g.id);
+      if (!ns.length) return "";
+      return `<div class="group"><h3>${esc(g.title)}</h3>${ns.map(n => {
+        const st = n.check && shown === map ? (status[n.check] || {}).state || "idle" : "";
+        return `<button type="button" class="card" data-id="${esc(n.id)}"><span class="dot ${st}" ${st ? "" : 'style="visibility:hidden"'}></span><b>${esc(n.title)}</b><span>${esc(n.text)}</span></button>`;
+      }).join("")}</div>`;
+    }).join("");
+    document.querySelectorAll(".card").forEach(c => c.onclick = () => {
+      select(c.dataset.id);
+      $("canvas").scrollIntoView({behavior:"smooth", block:"start"});
+    });
+  }
+
+  /** Failing checks first, then the map's own notes. */
+  function paintNotes(){
+    const fails = shown === map ? (map.checks || []).filter(c => status[c.id] && (status[c.id].state === "bad" || status[c.id].state === "warn"))
+      .map(c => ({level: status[c.id].state, title: `Live check: ${c.title}`, text: status[c.id].msg})) : [];
+    const all = fails.concat(shown.notes || []);
+    $("notes").innerHTML = all.length ? all.map(n => `<div class="note ${esc(n.level)}"><b>${esc(n.title)}</b><span>${esc(n.text)}</span></div>`).join("")
+      : `<div class="note"><span>Nothing right now.</span></div>`;
+  }
+
+  // ---------- AI prompt ----------
+  let promptKind = "agent";
+  /** The copy-and-paste prompt, filled with what this map was last checked against. */
+  function promptText(){
+    const m = map, src = (m.sources || []).map(s => `  - ${s}`).join("\n");
+    const common = `Update the My PD system map so it matches the code and the live services again.
+
+Where things are
+- App: GitHub repo c3jumpw/mkp-tools, folder pdl. Vercel project mkp-tools-mypd (team c3-jumpw, root folder pdl) publishes it to https://mypd.mkcworkspace.com.
+- The map is data: pdl/system-map.json. pdl/system.html draws it; normally change only the JSON. Its "schema" field explains every field.
+- Library: c1jumpw/mkp-tools, folder pdl/media. Relay: Cloudflare Worker pdl-relay${cfg.worker ? ` (${cfg.worker})` : ""}; its code isn't in Git, the last known source is pdl-relay-worker.js v2.
+- Last mapped ${m.mappedOn || "?"} (map version ${m.version || "?"}) from:
+${src}
+
+Rules
+- Never write secret values anywhere: no tokens, keys, passcodes or the technical-admin code. Names of secrets are fine.
+- Keep existing node ids. Put new nodes on free col/row cells so nothing overlaps; keep arrows straight where you can (same row, or same column).
+- Write titles and text as short plain sentences for a technical admin.`;
+    if (promptKind === "chat") return `${common}
+
+I'm pasting the current map below. Ask me for anything you need from the code or the services (for example index.html's relayFetch routes, the relay's /health reply, Vercel or Supabase settings), then reply with the complete updated system-map.json in one code block and a short list of what changed. Set "mappedOn" to today, bump "version", and update "sources".
+
+Current system-map.json:
+${JSON.stringify(m, null, 2)}`;
+    return `${common}
+
+Steps
+1. Read pdl/CLAUDE.md, pdl/README.md and pdl/system-map.json.
+2. Re-derive every connection from the code: in pdl/index.html, CONFIG.WORKER_URL, OWNER, REPO, BRANCH, MEDIA_PATH, every relayFetch("/…") route and every https:// host it calls; in the relay source, its routes, the settings it reads (env.*) and the hosts it calls.
+3. Check the live setup with the tools you have (Vercel, Supabase, GitHub, a browser): the Vercel project's root folder, domains and latest production commit; DNS for mypd.mkcworkspace.com; the Supabase project mkp-tools (pdl_* tables, row counts, the vault-attachments bucket); the relay's /health reply (send the X-App-Key header from index.html); the file count in c1jumpw/mkp-tools/pdl/media; that https://c1jumpw.github.io/mkp-tools/pdl/ still forwards.
+4. Edit pdl/system-map.json where anything changed. Set "mappedOn" to today, bump "version", update "sources" with the commits you read, and add a note for anything you couldn't check.
+5. Validate: the JSON parses; every edge's from and to is a node or group id; no two nodes share a col and row. Serve the pdl folder locally and open system.html to see it draws.
+6. Follow pdl/CLAUDE.md: add a release to pdl/changelog.json (audience admin, for example "System map updated") and commit both files to main. Vercel publishes in about a minute; then open https://mypd.mkcworkspace.com/system.html and run the checks.
+7. Tell me what changed on the map and any check that isn't green.`;
+  }
+  function paintPrompt(){ $("prompt").value = promptText(); }
+  document.querySelectorAll("[data-prompt]").forEach(b => b.onclick = () => {
+    promptKind = b.dataset.prompt;
+    document.querySelectorAll("[data-prompt]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    paintPrompt();
+  });
+  $("copyPrompt").onclick = async () => {
+    const t = $("prompt"), say = $("copySay");
+    try{ await navigator.clipboard.writeText(t.value); say.textContent = "Copied."; }
+    catch(e){
+      t.focus(); t.select();
+      let ok = false; try{ ok = document.execCommand("copy"); }catch(err){}
+      say.textContent = ok ? "Copied." : "Selected: press copy on your keyboard or menu.";
+    }
+  };
+
+  // ---------- preview a pasted map ----------
+  /** Checks a pasted map's shape; returns a list of problems (empty when it can be drawn). */
+  function problems(m){
+    const p = [];
+    if (!m || typeof m !== "object") return ["It isn't a JSON object."];
+    if (!Array.isArray(m.nodes) || !m.nodes.length) p.push('It needs a "nodes" list.');
+    const ids = new Set(), cells = new Set();
+    (m.nodes || []).forEach(n => {
+      if (!n.id) p.push("A node has no id.");
+      if (ids.has(n.id)) p.push(`Node id "${n.id}" is used twice.`);
+      ids.add(n.id);
+      if (!Number.isInteger(n.col) || !Number.isInteger(n.row) || n.col < 0 || n.row < 0) p.push(`Node "${n.id}" needs whole col and row numbers.`);
+      const cell = `${n.col},${n.row}`; if (cells.has(cell)) p.push(`Two nodes share col ${n.col}, row ${n.row}.`); cells.add(cell);
+    });
+    (m.groups || []).forEach(g => ids.add(g.id));
+    (m.edges || []).forEach(e => { if (!ids.has(e.from) || !ids.has(e.to)) p.push(`An edge joins "${e.from}" to "${e.to}", and one of them doesn't exist.`); });
+    const flat = JSON.stringify(m);
+    if (cfg.key && flat.includes(cfg.key)) p.push("It contains the app key. Take it out.");
+    if (/ghp_|github_pat_|service_role|eyJhbGci/.test(flat)) p.push("It looks like it contains a secret. Take it out.");
+    return p;
+  }
+  let previewText = "";
+  $("previewDraw").onclick = () => {
+    const say = $("previewSay");
+    let m;
+    try{ m = JSON.parse($("previewJson").value.replace(/^\s*```(?:json)?|```\s*$/g, "")); }
+    catch(e){ say.className = "say bad"; say.textContent = `Not valid JSON: ${e.message}`; return; }
+    const p = problems(m);
+    if (p.length){ say.className = "say bad"; say.textContent = p.slice(0, 3).join(" "); return; }
+    shown = m; selected = null; previewText = JSON.stringify(m, null, 2) + "\n";
+    $("previewBanner").hidden = false; $("previewDownload").disabled = false;
+    say.className = "say"; say.textContent = `Drawn: ${m.nodes.length} parts, ${(m.edges || []).length} connections.`;
+    zoom = fitZoom(); paintAll();
+    $("canvas").scrollIntoView({behavior:"smooth", block:"start"});
+  };
+  $("previewExit").onclick = () => { shown = map; selected = null; $("previewBanner").hidden = true; paintAll(); };
+  $("previewDownload").onclick = () => download(new Blob([previewText], {type:"application/json"}), "system-map.json");
+
+  // ---------- exports ----------
+  /** Saves a blob under a file name; opens it in a new tab where downloads aren't allowed. */
+  function download(blob, name){
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  const stamp = () => today();
+
+  /** A single self-contained HTML file: map, checks, parts, notes, the update prompt and the map's data. */
+  function exportHtml(){
+    const m = shown, P = palette(true), b = buildSvg(m, P, {status: m === map ? status : {}});
+    const st = id => (m === map && status[id]) || {state:"idle", msg:"Not run"};
+    const groups = (m.groups || []).concat([{id:null, title:"Outside the groups"}]);
+    const doc = `<!DOCTYPE html>
+<!-- My PD system map, exported ${new Date().toISOString()} from system.html. Map version ${esc(m.version)}, mapped ${esc(m.mappedOn)}. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My PD system map · ${esc(stamp())}</title>
+<style>
+body{margin:0;background:#faf6ee;color:#2b2419;font:15px/1.55 ${FONT};}
+.wrap{max-width:1180px;margin:0 auto;padding:28px max(16px,4vw) 60px;}
+h1{font:500 34px/1.1 "Iowan Old Style",Palatino,Georgia,serif;margin:4px 0 8px;} h2{font:500 22px/1.2 "Iowan Old Style",Palatino,Georgia,serif;margin:30px 0 10px;}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9c7226;font-weight:600;}
+.dim{color:#6f634d;} .map{overflow-x:auto;border:1px solid #d9cdb2;border-radius:14px;} .map svg{display:block;max-width:none;}
+table{border-collapse:collapse;width:100%;font-size:14px;} td,th{text-align:left;padding:7px 8px;border-bottom:1px solid #e4d9c0;vertical-align:top;}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#b9ad96;} .ok{background:#2f8a57;} .warn{background:#b7791f;} .bad{background:#c14a30;}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;} .card{border:1px solid #e4d9c0;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff;}
+.card p{margin:4px 0 0;font-size:13.5px;} pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #e4d9c0;border-radius:12px;padding:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:#6f634d;margin:8px 0;}
+</style></head><body><div class="wrap">
+<div class="eyebrow">My PD · technical admins</div><h1>System map</h1>
+<p>${esc(m.summary)}</p>
+<p class="dim">Mapped ${esc(niceDate(m.mappedOn))} (map version ${esc(m.version)}). Exported ${esc(new Date().toLocaleString())}.${m === map ? "" : " This is a preview that hasn't been committed."}</p>
+<h2>Live checks</h2><table><tr><th></th><th>Check</th><th>Result</th></tr>${(m.checks || []).map(c => `<tr><td><span class="dot ${st(c.id).state}"></span></td><td>${esc(c.title)}</td><td>${esc(st(c.id).msg)}</td></tr>`).join("")}</table>
+<h2>Map</h2><div class="legend"><span>Gold line: sends a key or token</span><span>Dashed: public, no key</span><span>Grey line: publishes or serves</span><span>Cylinder: stores data</span><span>Dot: live check</span></div>
+<div class="map">${b.svg}</div>
+<h2>Parts</h2><div class="parts">${groups.map(g => { const ns = (m.nodes || []).filter(n => (n.group || null) === g.id); return ns.length ? `<div><h3 class="dim">${esc(g.title)}</h3>${ns.map(n => `<div class="card"><b>${esc(n.title)}</b><p>${esc(n.text)}</p>${n.details ? `<p class="dim">${esc(n.details)}</p>` : ""}${(n.links || []).map(l => `<p><a href="${esc(l.url)}">${esc(l.label)}</a></p>`).join("")}</div>`).join("")}</div>` : ""; }).join("")}</div>
+<h2>Needs attention</h2>${(m.notes || []).map(n => `<p><b>${esc(n.title)}.</b> ${esc(n.text)}</p>`).join("") || "<p>Nothing noted.</p>"}
+<h2>Prompt to update this map</h2><pre>${esc(promptText())}</pre>
+<h2>Map data (system-map.json)</h2><pre>${esc(JSON.stringify(m, null, 2))}</pre>
+</div></body></html>`;
+    download(new Blob([doc], {type:"text/html"}), `my-pd-system-map-${stamp()}.html`);
+    $("exportSay").textContent = "HTML file ready.";
+  }
+
+  /** Turns one SVG page into JPEG bytes at the given pixel size. */
+  async function svgToJpeg(svg, wPx, hPx){
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = wPx; c.height = hPx;
+    const g = c.getContext("2d"); g.fillStyle = "#ffffff"; g.fillRect(0, 0, wPx, hPx); g.drawImage(img, 0, 0, wPx, hPx);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.88));
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  /** A minimal PDF with one full-page JPEG per page (pages: [{jpeg, wPx, hPx}], each A4 landscape). */
+  function buildPdf(pages){
+    const PW = 842, PH = 595, enc = new TextEncoder(), parts = [], offs = [];
+    let len = 0;
+    const put = x => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (id, body, stream) => {
+      offs[id] = len; put(`${id} 0 obj\n${body}\n`);
+      if (stream){ put("stream\n"); put(stream); put("\nendstream\n"); }
+      put("endobj\n");
+    };
+    put("%PDF-1.4\n"); put(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+    const n = pages.length, kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
+    pages.forEach((p, i) => {
+      const pid = 3 + i * 3, iid = pid + 1, cid = pid + 2, draw = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+      obj(pid, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`);
+      obj(iid, `<< /Type /XObject /Subtype /Image /Width ${p.wPx} /Height ${p.hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>`, p.jpeg);
+      obj(cid, `<< /Length ${draw.length} >>`, enc.encode(draw));
+    });
+    const count = 3 + n * 3, xref = len;
+    put(`xref\n0 ${count}\n0000000000 65535 f \n`);
+    for (let id = 1; id < count; id++) put(`${String(offs[id]).padStart(10, "0")} 00000 n \n`);
+    put(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, {type:"application/pdf"});
+  }
+
+  /** Lays text blocks into two columns of A4-landscape pages; returns SVG page strings. */
+  function textPages(blocks, P){
+    const PW = 842, PH = 595, M = 40, G = 26, colW = (PW - 2 * M - G) / 2, pages = [];
+    let page = [], col = 0, y = M;
+    const flush = () => { pages.push(page); page = []; col = 0; y = M; };
+    blocks.forEach(b => {
+      const font = `${b.weight || 400} ${b.size}px ${FONT}`, lines = wrap(b.text, font, colW - (b.indent || 0));
+      const lh = b.size * 1.35, need = lines.length * lh + (b.gap || 4);
+      // A heading keeps room for a few lines under it, so it never ends a column on its own.
+      const keep = (b.weight || 400) >= 700 ? need + 4 * 14 : Math.min(need, 3 * lh);
+      if (y + keep > PH - M){ if (col === 0){ col = 1; y = M; } else flush(); }
+      const x = M + col * (colW + G) + (b.indent || 0);
+      if (b.dot) page.push(`<circle cx="${x - 9}" cy="${y + b.size * 0.62}" r="3.6" fill="${P[b.dot] || P.idle}"/>`);
+      lines.forEach(l => {
+        if (y + lh > PH - M){ if (col === 0){ col = 1; y = M; } else flush(); }
+        page.push(`<text x="${M + col * (colW + G) + (b.indent || 0)}" y="${y + b.size}" font-family='${FONT}' font-size="${b.size}" font-weight="${b.weight || 400}" fill="${b.color || P.text}">${esc(l)}</text>`);
+        y += lh;
+      });
+      y += b.gap || 4;
+    });
+    if (page.length) pages.push(page);
+    return pages.map(p => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}"><rect width="${PW}" height="${PH}" fill="#ffffff"/>${p.join("")}</svg>`);
+  }
+
+  /** PDF: the map on page one, then checks, parts and notes. */
+  async function exportPdf(){
+    const btn = $("exportPdf"); btn.disabled = true; $("exportSay").textContent = "Making the PDF…";
+    try{
+      const m = shown, P = palette(true), b = buildSvg(m, P, {status: m === map ? status : {}});
+      const PW = 842, PH = 595, M = 30, head = 62, k = 2.5;
+      const s = Math.min((PW - 2 * M) / b.W, (PH - M - head - 22) / b.H);
+      const ox = (PW - b.W * s) / 2, oy = head;
+      const legend = "Gold: sends a key or token · Dashed: public, no key · Grey: publishes or serves · Cylinder: stores data · Dot: live check";
+      const p1 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}"><rect width="${PW}" height="${PH}" fill="#ffffff"/>
+        <text x="${M}" y="34" font-family='Iowan Old Style, Palatino, Georgia, serif' font-size="22" fill="${P.text}">My PD system map</text>
+        <text x="${M}" y="51" font-family='${FONT}' font-size="9.5" fill="${P.dim}">${esc(`Mapped ${niceDate(m.mappedOn)}, map version ${m.version}. Exported ${new Date().toLocaleString()}.${m === map ? "" : " Preview, not committed."}`)}</text>
+        <g transform="translate(${ox.toFixed(2)} ${oy}) scale(${s.toFixed(4)})">${b.inner}</g>
+        <text x="${M}" y="${PH - 14}" font-family='${FONT}' font-size="9" fill="${P.dim}">${esc(legend)}</text></svg>`;
+      const st = id => (m === map && status[id]) || {state:"idle", msg:"Not run"};
+      const blocks = [{text:"Live checks", size:15, weight:700, gap:6}];
+      (m.checks || []).forEach(c => blocks.push({text:`${c.title}: ${st(c.id).msg}`, size:10, indent:12, dot:st(c.id).state, gap:5}));
+      blocks.push({text:"Needs attention", size:15, weight:700, gap:6});
+      (m.notes || []).forEach(n => blocks.push({text:`${n.title}. ${n.text}`, size:10, gap:6}));
+      blocks.push({text:"Parts", size:15, weight:700, gap:6});
+      (m.groups || []).concat([{id:null, title:"Outside the groups"}]).forEach(g => {
+        const ns = (m.nodes || []).filter(n => (n.group || null) === g.id); if (!ns.length) return;
+        blocks.push({text:g.title, size:11, weight:700, color:P.brass, gap:3});
+        ns.forEach(n => { blocks.push({text:n.title, size:10, weight:700, gap:1}); blocks.push({text:[n.text, n.details].filter(Boolean).join(" "), size:9.5, color:P.dim, gap:6}); });
+      });
+      const svgs = [p1].concat(textPages(blocks, P));
+      const pages = [];
+      for (const svg of svgs) pages.push({jpeg: await svgToJpeg(svg, PW * k, PH * k), wPx: PW * k, hPx: PH * k});
+      download(buildPdf(pages), `my-pd-system-map-${stamp()}.pdf`);
+      $("exportSay").textContent = `PDF ready: ${pages.length} pages.`;
+    } catch(e){
+      $("exportSay").textContent = `Couldn't make the PDF here (${e.message}). Download HTML instead and print it to PDF.`;
+    } finally { btn.disabled = false; }
+  }
+  $("exportHtml").onclick = exportHtml;
+  $("exportPdf").onclick = exportPdf;
+  $("runChecks").onclick = () => runChecks();
+
+  // ---------- start ----------
+  /** Header text, the drawing, components and notes for whatever is shown. */
+  function paintAll(){
+    $("summary").textContent = shown.summary || "";
+    $("meta").textContent = `Mapped ${niceDate(shown.mappedOn)} · map version ${shown.version}${shown === map ? "" : " · preview"} · ${(shown.nodes || []).length} parts, ${(shown.edges || []).length} connections`;
+    redraw(); paintGroups(); paintNotes(); select(selected);
+  }
+
+  /** Loads the map and config, draws, then runs the checks. */
+  async function start(){
+    $("gate").hidden = true; $("main").hidden = false;
+    try{
+      [map, cfg] = await Promise.all([fetch(`system-map.json?v=${Date.now()}`, {cache:"no-store"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), readConfig()]);
+    } catch(e){
+      $("main").innerHTML = `<div class="note bad"><b>Couldn't load system-map.json</b><span>${esc(e.message)}</span></div>`;
+      return;
+    }
+    shown = map;
+    paintPrompt(); paintChecks(); redraw();
+    zoom = fitZoom(); paintAll();
+    runChecks();
+  }
+
+  if (unlocked()) start();
+  else { $("gate").hidden = false; setTimeout(() => $("gateCode").focus(), 50); }
+}
+</script>
+</body>
+</html>
