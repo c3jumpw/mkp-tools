@@ -42,11 +42,12 @@
  *   v4  2026-12-07  Study Buddy v2 (study.js): faster, sturdier question writing.
  *   v5  2026-12-07  Study Buddy v3: fuller batches (quote tolerance, retry when short).
  *   v6  2026-12-07  Study Buddy v4: shuffled answer options, an even mix of question types.
+ *   v7  2026-12-07  Study Buddy v5: scenario questions come back with their options.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 
-export const RELAY_VERSION = 6;
+export const RELAY_VERSION = 7;
 
 function corsHeaders(origin) {
   return {

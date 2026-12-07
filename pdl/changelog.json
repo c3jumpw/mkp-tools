@@ -798,6 +798,30 @@
           "text": "Study Buddy's relay shuffles answer options before saving and asks Gemini for an even mix of the chosen types."
         }
       ]
+    },
+    {
+      "version": "2026.12.07-8",
+      "date": "2026-12-07",
+      "title": "Scenario questions",
+      "summary": "Scenario questions are written again.",
+      "versions": "index.html v21 · system-map.json v7 · pdl-relay v7",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Scenario questions",
+          "text": "Scenario questions (a short situation, then a multiple-choice question about it) are written again. They had been coming back without answer options and were thrown away.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v7",
+          "text": "The relay asks for a scenario's situation in its own field and lists the fields that came back when a question is missing its options."
+        }
+      ]
     }
   ]
 }

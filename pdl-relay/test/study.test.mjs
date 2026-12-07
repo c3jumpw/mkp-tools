@@ -23,11 +23,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 6, the media prefix and the study tables", async () => {
+test("health reports version 7, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 6);
+  assert.equal(res.body.version, 7);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -241,6 +241,10 @@ test("validateGenerated enforces each type's shape", async () => {
   assert.deepEqual(ok({ type: "ordering", stem: "Order them.", steps: ["1", "2", "3", "4"] }).row.body.correct, ["s1", "s2", "s3", "s4"]);
   assert.equal(ok({ type: "truefalse", stem: "Salts are random.", answerTrue: "yes" }).ok, false);
   assert.equal(ok({ type: "scenario", stem: "What now?", options: ["A", "B", "C", "D"], correctIndex: 0 }).ok, false);
+  const sit = ok({ type: "scenario", situation: "A laptop shows ransomware and the team wants to stop it spreading.", stem: "What now?", options: ["Contain", "B", "C", "D"].map((t, k) => ({ text: t, correct: k === 0 })) });
+  assert.equal(sit.ok, true);
+  assert.match(sit.row.body.scenario, /ransomware/);
+  assert.match(ok({ type: "scenario", situation: "A laptop shows ransomware and the team wants to stop it.", stem: "What now?" }).error, /got 0; fields: .*situation/);
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 0, sourceQuote: "a pepper is a secret value" }).ok, false);
   assert.equal(ok({ type: "single", lecture: 5, stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 0 }).ok, false);
   assert.equal(validateGenerated(Object.assign({}, base, { type: "essay", stem: "Write about salts." }), ctx).ok, false);

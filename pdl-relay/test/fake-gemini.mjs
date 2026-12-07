@@ -15,6 +15,7 @@
  *   v1  2026-12-07  First version.
  *   v2  2026-12-07  Options as { text, correct } (scenario keeps the old index shape); a thought
  *                   part before the answer; records generationConfig; refuseThinking option.
+ *   v3  2026-12-07  Scenario text in "situation".
  */
 
 /**
@@ -57,7 +58,7 @@ export function createFakeGemini(opts) {
       case "single": return Object.assign(base, { stem: `Which statement about ${tag} matches the lecture?`, options: [`Right idea ${n}`, `Wrong idea A${n}`, `Wrong idea B${n}`, `Wrong idea C${n}`].map((t, k) => ({ text: t, correct: k === 0 })) });
       case "multi": return Object.assign(base, { stem: `Which two are true about ${tag}? Choose two.`, options: [`True one ${n}`, `False one ${n}`, `True two ${n}`, `False two ${n}`, `False three ${n}`].map((t, k) => ({ text: t, correct: k === 0 || k === 2 })) });
       // ...and scenario keeps the old index shape, which the relay still accepts.
-      case "scenario": return Object.assign(base, { scenario: `A small company is reviewing ${tag} after an incident. The manager wants the option the lecture recommends.`, stem: "What should the team do first?", options: [`Plan step ${n}`, `Skip step ${n}`, `Delay step ${n}`, `Ignore step ${n}`], correctIndex: 0 });
+      case "scenario": return Object.assign(base, { situation: `A small company is reviewing ${tag} after an incident. The manager wants the option the lecture recommends.`, stem: "What should the team do first?", options: [`Plan step ${n}`, `Skip step ${n}`, `Delay step ${n}`, `Ignore step ${n}`], correctIndex: 0 });
       case "truefalse": return Object.assign(base, { stem: `${tag}: ${quote}.`, answerTrue: true });
       case "fill": return Object.assign(base, { stem: `The lecture on ${tag} calls this idea ____.`, accepted: [`term${n}`, `term ${n}`] });
       case "matching": return Object.assign(base, { stem: `Match each item to its description (${tag}).`, pairs: [1, 2, 3, 4].map(k => ({ left: `Item ${k}-${n}`, right: `Description ${k}-${n}` })) });

@@ -57,9 +57,13 @@
  *   v4  2026-12-07  Variety. The model put the right answer first almost every time, so
  *                   choice options are shuffled before saving; and it leaned on single answer
  *                   and true/false, so the prompt asks for an even mix of the chosen types.
+ *   v5  2026-12-07  Scenario questions came back with no options at all (the field shared the
+ *                   type's name, "scenario"). The situation now goes in "situation" (the old
+ *                   "scenario" field is still read), the guide says scenario questions are
+ *                   multiple choice, and a missing-options error lists the fields that came back.
  */
 
-export const STUDY_VERSION = 4;
+export const STUDY_VERSION = 5;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
 export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
@@ -532,7 +536,7 @@ const QUESTION_SCHEMA = {
           type: { type: "STRING" },
           lecture: { type: "INTEGER" },
           difficulty: { type: "STRING" },
-          scenario: { type: "STRING" },
+          situation: { type: "STRING" },
           stem: { type: "STRING" },
           options: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, correct: { type: "BOOLEAN" } }, required: ["text", "correct"] } },
           answerTrue: { type: "BOOLEAN" },
@@ -609,7 +613,7 @@ function lectureHeader(l) {
 /** What each type's fields look like, for the prompt. */
 const TYPE_GUIDE = {
   single: 'single: "stem", "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true.',
-  scenario: 'scenario: "scenario" (a short situation, 2-4 sentences), "stem" (the question about it), "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true.',
+  scenario: 'scenario (multiple choice about a situation): "situation" (a short workplace situation, 2-4 sentences), "stem" (the question about it), and "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true. A scenario question without options is invalid.',
   multi: 'multi: "stem" ending with "Choose two." or "Choose three.", "options": 5 or 6 objects { "text", "correct" }, with 2 or 3 marked "correct": true (as many as the stem says).',
   truefalse: 'truefalse: "stem" (a statement), "answerTrue" (true or false).',
   fill: 'fill: "stem" with exactly one blank written as ____, "accepted" (1-5 accepted answers, the standard term first).',
@@ -734,14 +738,15 @@ export function validateGenerated(g, ctx) {
   let body;
   if (type === "single" || type === "scenario") {
     const { texts: options, correct } = readOptions(g);
-    if (options.length !== 4) return fail(`${type} needs exactly 4 options (got ${options.length})`);
+    if (options.length !== 4) return fail(`${type} needs exactly 4 options (got ${options.length}; fields: ${Object.keys(g).join(", ")})`);
     const bad = badOptions(options);
     if (bad) return fail(bad);
     if (correct.length !== 1) return fail(`${type} needs exactly one correct option (got ${correct.length})`);
     const sh = shuffledOptions(options, correct, ctx.rand || Math.random);
     body = { stem, options: sh.options, correct: sh.correct[0] };
     if (type === "scenario") {
-      const scenario = typeof g.scenario === "string" ? g.scenario.trim() : "";
+      const raw = typeof g.situation === "string" && g.situation.trim() ? g.situation : g.scenario;
+      const scenario = typeof raw === "string" ? raw.trim() : "";
       if (scenario.length < 20 || scenario.length > 1200) return fail("scenario needs a short situation");
       body = Object.assign({ scenario }, body);
     }

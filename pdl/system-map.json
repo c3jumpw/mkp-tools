@@ -1,12 +1,12 @@
 {
-  "version": 6,
+  "version": 7,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-07",
   "sources": [
-    "c3jumpw/mkp-tools @ 03af641 + varied-questions commit (pdl/index.html v20, study.js v3, pdl-relay/ v6)",
+    "c3jumpw/mkp-tools @ 8d2d338 + scenario fix (pdl/index.html v21, study.js v3, pdl-relay/ v7)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay/worker.js v6 and study.js v4, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "pdl-relay/worker.js v7 and study.js v5, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
