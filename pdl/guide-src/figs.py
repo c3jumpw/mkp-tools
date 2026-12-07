@@ -9,6 +9,7 @@ VERSION HISTORY
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src.
   v4  2026-12-07  System map figures; the System map button on the Organize figure.
   v5  2026-12-07  Study Buddy figures (home, builder, player, results, exam, progress, tools).
+  v6  2026-12-07  Starter bank callout says what it's for.
 """
 
 FIGS = {
@@ -259,7 +260,7 @@ FIGS = {
         "alt": "With Organize on, a Course tools card with Import course and Build starter bank.",
         "items": [
             ("import", "Import course", "Choose a course package (.json). It shows a preview before anything is saved."),
-            ("starter", "Build starter bank", "Writes about 3 questions per lecture, so quizzes start straight from the bank."),
+            ("starter", "Build starter bank", "Once per course: about 3 checked questions per lecture, so quizzes and exam simulations start without waiting."),
         ],
     },
     # ---------------- admin ----------------

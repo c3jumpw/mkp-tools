@@ -39,11 +39,12 @@
  *                   study.js). /tree refuses ".." and empty path segments. /health reports
  *                   version and studyConfigured. ALLOWED_PREFIXES now comes from wrangler.toml
  *                   ("pdl/media"); it was empty in the dashboard, which allowed writes anywhere.
+ *   v4  2026-12-07  Study Buddy v2 (study.js): faster, sturdier question writing.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 
-export const RELAY_VERSION = 3;
+export const RELAY_VERSION = 4;
 
 function corsHeaders(origin) {
   return {

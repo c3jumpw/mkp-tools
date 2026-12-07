@@ -11,6 +11,7 @@ VERSION HISTORY
                   shots/pins.json, so a rebuild from the WebP screenshots matches.
   v4  2026-12-07  guide.html v3 in the page header (System map chapter).
   v5  2026-12-07  guide.html v4 in the page header (Study Buddy chapter).
+  v6  2026-12-07  guide.html v5 in the page header (starter bank explained).
 """
 import base64, html, json, math, os, re, sys
 
@@ -238,6 +239,7 @@ HEADER = """<!--
     v3  2026-12-07  System map chapter for technical admins.
     v4  2026-12-07  Study Buddy chapter (the Study tab and course tools); every screen
                     re-captured with the fourth tab.
+    v5  2026-12-07  What the starter bank is for; writing new questions takes a while.
 -->
 """
 full = ("<!DOCTYPE html>\n" + HEADER + "<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"

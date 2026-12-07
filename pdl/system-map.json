@@ -1,12 +1,12 @@
 {
-  "version": 3,
+  "version": 4,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-07",
   "sources": [
-    "c3jumpw/mkp-tools @ 64ed14d + Study Buddy commit (pdl/index.html v16, study.js v1, pdl-relay/ v3)",
+    "c3jumpw/mkp-tools @ af68419 + faster-questions commit (pdl/index.html v18, study.js v3, pdl-relay/ v4)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay/worker.js v3 and study.js v1, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "pdl-relay/worker.js v4 and study.js v2, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
@@ -101,7 +101,7 @@
       "id": "rStudy", "group": "relay", "col": 2, "row": 3, "kind": "box",
       "title": "Study Buddy routes",
       "text": "/study/courses /lectures /generate /explain /questions /quizzes /attempts /answers /stats",
-      "details": "Courses imported as mypd.course/v1 packages; their transcripts stay in Supabase and are only read here. /study/generate loads the chosen lectures' text itself, asks Gemini for questions, and keeps only those whose supporting quote is in the transcript. AI work is counted per UTC day in pdl_study_usage before Gemini is called (the app key is public). Edits create a new question version and retire the old one.",
+      "details": "Courses imported as mypd.course/v1 packages; their transcripts stay in Supabase and are only read here. /study/generate loads the chosen lectures' text itself, asks Gemini for questions, and keeps only those whose supporting quote is in the transcript. AI work is counted per UTC day in pdl_study_usage before Gemini is called (the app key is public). Edits create a new question version and retire the old one. Study calls ask Gemini for thinking level \"low\" (the model's default, \"medium\", took 40-50 seconds a call) and for answer choices as { text, correct }.",
       "check": "study"
     },
     {
@@ -154,7 +154,8 @@
       "title": "Google Gemini API",
       "text": "Model gemini-3.5-flash: definitions, explanations, summaries, follow-up answers and Study Buddy questions.",
       "links": [{ "label": "Google AI Studio", "url": "https://aistudio.google.com/" }],
-      "check": "ai"
+      "check": "ai",
+      "details": "Billing is on the Google AI Studio project that owns GEMINI_API_KEY: when it lapsed (7 Dec 2026) every AI call slowed to 50-80 seconds."
     },
     {
       "id": "anyRepo", "group": "data", "col": 3, "row": 5, "kind": "store",

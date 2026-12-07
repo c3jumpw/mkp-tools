@@ -23,11 +23,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 3, the media prefix and the study tables", async () => {
+test("health reports version 4, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 3);
+  assert.equal(res.body.version, 4);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -195,16 +195,41 @@ test("duplicates are never saved twice", async () => {
   assert.equal(q.length, 2);
 });
 
+test("Study calls ask Gemini to think less, keep the default temperature, and fall back", async () => {
+  const r = await withCourse();
+  await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [4], count: 2, types: ["single"] } });
+  const cfg = r.gem.state.configs.at(-1);
+  assert.deepEqual(cfg.thinkingConfig, { thinkingLevel: "low" });
+  assert.equal(cfg.temperature, undefined);
+  assert.equal(cfg.responseSchema.properties.questions.items.properties.options.items.properties.correct.type, "BOOLEAN");
+  r.gem.state.refuseThinking = true;
+  const res = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [5], count: 2, types: ["single"] } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.questions.length, 2);
+  assert.equal(r.gem.state.configs.at(-1).thinkingConfig, undefined, "asked again without thinkingConfig");
+  assert.equal(typeof res.body.ms, "number");
+});
+
 test("validateGenerated enforces each type's shape", async () => {
   const lecture = { number: 4, section: 1, objective: "1.4", domain: "1", transcript: "A salt is a random value added to each password before hashing." };
   const ctx = { types: ALL_TYPES, difficulty: "mixed", lectureMap: new Map([[4, lecture]]) };
   const base = { lecture: 4, difficulty: "medium", explanation: "Because the lecture says so, clearly.", sourceQuote: "a random value added to each password" };
   const ok = g => validateGenerated(Object.assign({}, base, g), ctx);
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 2 }).ok, true);
+  const opts = (texts, right) => texts.map((t, i) => ({ text: t, correct: right.includes(i) }));
+  assert.equal(ok({ type: "single", stem: "What is a salt?", options: opts(["A", "B", "C", "D"], [1]) }).row.body.correct, "b");
+  assert.match(ok({ type: "single", stem: "What is a salt?", options: opts(["A", "B", "C", "D"], [0, 1]) }).error, /exactly one correct option \(got 2\)/);
+  assert.match(ok({ type: "single", stem: "What is a salt?", options: opts(["A", "B", "C", "D"], []) }).error, /got 0/);
+  const m3 = ok({ type: "multi", stem: "Which are true? Choose two.", options: opts(["A", "B", "C", "D", "E"], [0, 1, 4]) });
+  assert.equal(m3.row.body.stem, "Which are true? Choose three.", "stem follows the key");
+  assert.equal(m3.row.body.selectCount, 3);
+  assert.equal(ok({ type: "multi", stem: "Which are true?", options: opts(["A", "B", "C", "D", "E"], [0, 1]) }).row.body.stem, "Which are true? Choose two.");
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C"], correctIndex: 2 }).ok, false);
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "All of the above"], correctIndex: 3 }).ok, false);
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "a", "C", "D"], correctIndex: 1 }).ok, false);
-  assert.equal(ok({ type: "multi", stem: "Pick two. Choose two.", options: ["A", "B", "C", "D", "E"], correctIndexes: [0, 1], selectCount: 3 }).ok, false);
+  // Old index shape: the key decides selectCount (a wrong selectCount no longer drops the question).
+  assert.equal(ok({ type: "multi", stem: "Pick two. Choose two.", options: ["A", "B", "C", "D", "E"], correctIndexes: [0, 1], selectCount: 3 }).row.body.selectCount, 2);
+  assert.equal(ok({ type: "multi", stem: "Pick one. Choose two.", options: ["A", "B", "C", "D", "E"], correctIndexes: [0] }).ok, false);
   assert.equal(ok({ type: "multi", stem: "Pick two. Choose two.", options: ["A", "B", "C", "D", "E"], correctIndexes: [0, 3], selectCount: 2 }).ok, true);
   assert.equal(ok({ type: "fill", stem: "A random value is a salt.", accepted: ["salt"] }).ok, false);
   assert.equal(ok({ type: "fill", stem: "A random value is a ______.", accepted: ["salt"] }).row.body.stem, "A random value is a ____.");

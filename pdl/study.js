@@ -32,6 +32,10 @@
                     lecture reader, course settings, import and starter bank.
     v2  2026-12-07  Save to Vault keeps text exactly as written: the Vault now escapes what
                     it shows (index.html v17), so the angle-bracket swap is gone.
+    v3  2026-12-07  Writing new questions no longer looks stuck: requests are smaller (up to 5
+                    questions) and run three at a time, the working screen moves and counts
+                    seconds, Back cancels it, and when nothing comes back it says why (the
+                    relay's reason) instead of "No questions match".
 */
 (function(){
   "use strict";
@@ -217,6 +221,9 @@
   .sb-note.bad{color:var(--err); border-color:var(--err);}
   .sb-progress{height:8px; border-radius:4px; background:var(--line); overflow:hidden;}
   .sb-progress i{display:block; height:8px; background:var(--brass); transition:width .3s;}
+  .sb-progress.busy i{width:35%; animation:sbSlide 1.4s ease-in-out infinite;}
+  @keyframes sbSlide{0%{transform:translateX(-100%)} 100%{transform:translateX(290%)}}
+  @media (prefers-reduced-motion: reduce){ .sb-progress.busy i{animation:none; width:100%; opacity:.5;} }
   .sb-sheet{position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; background:var(--bg); color:var(--text); font-family:var(--sans);}
   .sb-sheet[hidden]{display:none;}
   .sb-bar-top{display:flex; align-items:center; gap:8px; padding:8px 10px; padding-top:calc(8px + env(safe-area-inset-top, 0px)); border-bottom:1px solid var(--line); background:var(--panel);}
@@ -894,8 +901,9 @@
    * Asks the relay for new questions, a batch at a time (two at once), spread over the
    * given lectures. Returns the saved questions; stops early on the daily limit.
    */
-  async function generateFor(lectureNos, count, types, difficulty, onProgress, origin){
-    const per = 10;
+  async function generateFor(lectureNos, count, types, difficulty, onProgress, origin, isCancelled){
+    // Small requests (each is one Gemini call) finish sooner and show progress as they land.
+    const per = 5;
     const batches = [];
     // Prefer lectures with fewer questions so new ones fill the gaps.
     const counts = new Map();
@@ -904,20 +912,26 @@
     let left = count, cursor = 0;
     while (left > 0){
       const n = Math.min(per, left);
-      const k = Math.min(ordered.length, Math.max(1, Math.min(12, n)));
+      const k = Math.min(ordered.length, Math.max(1, Math.min(6, n)));
       const lecs = [];
       for (let i = 0; i < k; i++) lecs.push(ordered[(cursor + i) % ordered.length]);
       cursor += k;
-      batches.push({ lectures: Array.from(new Set(lecs)), count: n });
+      // Each batch gets the types in a rotated order (and no more types than questions), so a
+      // quiz asking for all seven types gets all seven across its batches.
+      const shift = (batches.length * per) % types.length;
+      const rotated = types.slice(shift).concat(types.slice(0, shift));
+      batches.push({ lectures: Array.from(new Set(lecs)), count: n, types: rotated.slice(0, Math.max(1, Math.min(types.length, n))) });
       left -= n;
     }
     const saved = [];
+    const reasons = [];
     let done = 0, stop = null;
     const run = async b => {
-      if (stop) return;
+      if (stop || (isCancelled && isCancelled())) return;
       try{
-        const out = await api("/study/generate", { method: "POST", body: { course: S.course.id, lectures: b.lectures, count: b.count, types, difficulty, origin: origin || "generated" } });
+        const out = await api("/study/generate", { method: "POST", body: { course: S.course.id, lectures: b.lectures, count: b.count, types: b.types, difficulty, origin: origin || "generated" } });
         saved.push(...(out.questions || []));
+        if (!(out.questions || []).length && (out.errors || []).length) reasons.push(out.errors[0]);
         const qk = S.stats.quota && S.stats.quota.generate;
         if (qk) qk.used += b.count;   // the relay counts what was asked for
       } catch(e){
@@ -927,8 +941,10 @@
       done++;
       if (onProgress) onProgress(saved.length, count, done, batches.length);
     };
-    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(run));
+    for (let i = 0; i < batches.length; i += 3) await Promise.all(batches.slice(i, i + 3).map(run));
     saved.forEach(q => { const idx = indexOf(q); S.bank.push(idx); S.bankById.set(idx.id, idx); });
+    // Nothing usable and no error: pass on the relay's reason (e.g. a question that failed its checks).
+    if (!saved.length && !stop && reasons.length) stop = `Study Buddy couldn't write usable questions this time (${reasons[0]}). Try again.`;
     return { saved, stop };
   }
 
@@ -949,6 +965,7 @@
       const seed = Math.floor(Math.random() * 2147483647);
       const rand = rng(seed);
       let ids;
+      let why = null;   // the relay's reason when new questions didn't come back
       if (fixed && fixed.ids){
         ids = cfg.shuffleQ ? shuffle(fixed.ids, rand) : fixed.ids.slice();
       } else {
@@ -967,9 +984,11 @@
         const gap = cfg.count - chosen.length;
         if (gap > 0 && cfg.source !== "bank" && !cfg.onlyMissed){
           busy.say(`Writing ${plural(gap, "new question")} from the lectures…`);
-          const { saved, stop } = await generateFor(Array.from(lecs), gap, types, cfg.difficulty, (n, total) => busy.say(`Writing new questions… ${n} of ${total}`), cfg.preset === "regenerated" ? "regenerated" : "generated");
+          busy.tick();
+          const { saved, stop } = await generateFor(Array.from(lecs), gap, types, cfg.difficulty, (n, total) => busy.say(`Writing new questions… ${n} of ${total} ready`), cfg.preset === "regenerated" ? "regenerated" : "generated", busy.cancelled);
+          if (busy.cancelled()) return;
           chosen = chosen.concat(saved.map(indexOf));
-          if (stop) toast(stop, "bad");
+          why = stop;
         }
         if (chosen.length < cfg.count){
           const have = new Set(chosen.map(q => q.id));
@@ -978,18 +997,22 @@
         ids = chosen.slice(0, cfg.count).map(q => q.id);
         if (cfg.shuffleQ) ids = shuffle(ids, rand);
       }
+      if (busy.cancelled()) return;
       if (!ids.length){
         busy.close();
-        toast("No questions match. Try more subjects or types, or let Study Buddy write new ones.", "bad");
+        toast(why || "No questions match. Try more subjects or types, or let Study Buddy write new ones.", "bad");
         return;
       }
+      if (why) toast(why, "bad");
       busy.say("Saving the quiz…");
       const title = cfg.title || quizTitle(cfg);
       const { quiz, questions } = await api("/study/quizzes", { method: "POST", body: { course: S.course.id, title, origin: cfg.preset || "builder", config: Object.assign({}, cfg, { title }), question_ids: ids, seed } });
       const { attempt } = await api("/study/attempts", { method: "POST", body: { quiz_id: quiz.id, mode: cfg.mode } });
+      if (busy.cancelled()) return;
       busy.close(true);
       openPlayer({ attempt, quiz, questions, answers: [] });
     } catch(e){
+      if (busy.cancelled()) return;
       busy.close();
       toast(e.message, "bad");
     }
@@ -1010,15 +1033,32 @@
   /** A covering "working…" screen with a message. */
   function busyScreen(msg){
     let said = msg;
-    let lineEl = null;
+    let lineEl = null, timeEl = null, timer = null, cancelled = false, closed = false;
+    const started = Date.now();
     push("Working", body => {
-      lineEl = h("p", { class: "sb-dim", role: "status", "aria-live": "polite", text: said });
+      lineEl = h("p", { class: "sb-dim", role: "status", "aria-live": "polite", style: "margin:0", text: said });
+      timeEl = h("p", { class: "sb-dim", style: "margin:0; font-size:11.5px", hidden: true });
       body.appendChild(h("div", { class: "sb-card", style: "margin-top:20vh; align-items:center; text-align:center" },
-        h("div", { class: "sb-progress", style: "width:100%" }, h("i", { style: "width:35%" })), lineEl));
-    }, { bare: false });
+        h("div", { class: "sb-progress busy", style: "width:100%", "aria-hidden": "true" }, h("i")), lineEl, timeEl,
+        h("p", { class: "sb-dim", style: "margin:0; font-size:11.5px", text: "Back cancels." })));
+    }, { bare: false, onLeave: () => { clearInterval(timer); if (!closed) cancelled = true; } });
     return {
       say(m){ said = m; if (lineEl) lineEl.textContent = m; },
+      /** Shows seconds so far (writing questions takes a while). */
+      tick(){
+        clearInterval(timer);
+        timer = setInterval(() => {
+          if (!timeEl) return;
+          const sec = Math.round((Date.now() - started) / 1000);
+          timeEl.hidden = sec < 3;
+          timeEl.textContent = `${sec}s · new questions usually take 10–40 seconds`;
+        }, 1000);
+      },
+      /** True once the person pressed Back: the caller stops and opens nothing. */
+      cancelled(){ return cancelled; },
       close(keepHistory){
+        closed = true;
+        clearInterval(timer);
         if (!stack.length || stack[stack.length - 1].title !== "Working") return;
         // keepHistory: the next screen reuses this history entry (see spare).
         if (keepHistory){ stack.pop(); spare++; } else pop();
@@ -2157,7 +2197,7 @@
 
   /**
    * Build starter bank: about 3 questions per lecture, written in batches of 3 lectures
-   * (two batches at a time). Safe to stop and resume: it only targets lectures under 3.
+   * (three batches at a time). Safe to stop and resume: it only targets lectures under 3.
    */
   function openStarter(){
     const run = { active: false, stop: false, done: 0, saved: 0, errors: [], total: 0 };
@@ -2166,7 +2206,8 @@
       S.bank.forEach(q => per.set(q.lecture, (per.get(q.lecture) || 0) + 1));
       const need = lectures(S.course).filter(l => l.hasText && (per.get(l.number) || 0) < 3);
       const quota = (S.stats.quota && S.stats.quota.starter) || { used: 0, limit: 0 };
-      body.appendChild(h("p", { class: "sb-dim", text: "Study Buddy writes about 3 questions for every lecture (single answer, scenario, multiple select, true or false, fill in the blank), each checked against its lecture's transcript. This runs while this screen stays open; you can stop and pick it up later." }));
+      body.appendChild(h("p", { class: "sb-dim", text: "Study Buddy writes about 3 questions for every lecture (single answer, scenario, multiple select, true or false, fill in the blank), each checked against its lecture's transcript. With the bank built, quizzes, reviews and exam simulations start straight away instead of waiting for new questions." }));
+      body.appendChild(h("p", { class: "sb-dim", text: `It runs while this screen stays open (a long course takes several minutes). Stop any time: next time it carries on with the lectures that still need questions. It uses the starter allowance (${quota.limit} a day), not the everyday one.` }));
       const bar = h("div", { class: "sb-progress" }, h("i", { style: `width:${run.total ? Math.round(100 * run.done / run.total) : 0}%` }));
       const line = h("p", { class: "sb-dim", role: "status", "aria-live": "polite", text: run.active ? `Writing… ${run.saved} questions saved, ${run.done} of ${run.total} batches done.` : need.length ? `${plural(need.length, "lecture")} to go. Today's starter allowance: ${quota.limit - quota.used} questions.` : "Done: every lecture has its starter questions." });
       run.ui = { bar, line };   // the batch loop updates whichever drawing is current
@@ -2197,7 +2238,7 @@
           run.ui.bar.firstChild.style.width = `${Math.round(100 * run.done / run.total)}%`;
           run.ui.line.textContent = `Writing… ${run.saved} questions saved, ${run.done} of ${run.total} batches done.`;
         };
-        for (let i = 0; i < batches.length && !run.stop; i += 2) await Promise.all(batches.slice(i, i + 2).map(one));
+        for (let i = 0; i < batches.length && !run.stop; i += 3) await Promise.all(batches.slice(i, i + 3).map(one));
         run.active = false;
         try{ S.stats = await api(`/study/stats?course=${encodeURIComponent(S.course.id)}`); } catch(e){}
         S.A = analyze();

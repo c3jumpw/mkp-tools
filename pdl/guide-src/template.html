@@ -691,7 +691,8 @@
       <div><b>Exam</b><span>Timed, with results only at the end. Flag questions and come back to them.</span></div>
       <div><b>Flashcards</b><span>The question on the front, the answer on the back. Mark whether you knew it.</span></div>
     </div>
-    <div class="prose"><p>Seven question types: single answer, multiple select, true or false, scenario, fill in the blank, matching and ordering. Tap <b>How sure?</b> before you answer if you like; answers you were sure of but got wrong are shown first in your results.</p></div>
+    <div class="prose"><p>Seven question types: single answer, multiple select, true or false, scenario, fill in the blank, matching and ordering. Tap <b>How sure?</b> before you answer if you like; answers you were sure of but got wrong are shown first in your results.</p>
+    <p>When the bank doesn't have enough unseen questions, Study Buddy writes new ones from the lectures. That takes 10 to 40 seconds and the screen counts the time; <b>Back</b> cancels. Building the <a href="#study-buddy-starter">starter bank</a> first means most quizzes don't wait at all.</p></div>
 
     <h3>Answering</h3>
     {{FIG:study-player}}
@@ -714,8 +715,23 @@
     <ol class="do">
       <li>Turn on <b>Organize</b> and open the <b>Study</b> tab.</li>
       <li>Tap <b>Import course</b> and choose the course package (a <code>.json</code> file in the <code>mypd.course/v1</code> format). Check the preview, then tap <b>Import course</b>.</li>
-      <li>Tap <b>Build starter bank</b> and keep the screen open while it writes about 3 questions per lecture. You can stop and carry on later.</li>
+      <li>Tap <b>Build starter bank</b>, then <b>Build starter bank</b> again on the next screen. Keep that screen open (and the phone awake) until it says every lecture has its starter questions.</li>
     </ol>
+
+    <h3 id="study-buddy-starter">What the starter bank is for</h3>
+    <div class="prose">
+      <p>The starter bank is a ready-made set of questions for the whole course: about <b>3 for every lecture</b> that has a transcript, in five types (single answer, scenario, multiple select, true or false, fill in the blank). Each one is checked against a quote from its lecture before it's kept. For a course the size of Security+ (221 lectures with transcripts) that's about 660 questions.</p>
+      <p>Build it once, right after importing a course. Without it, Study Buddy has nothing saved yet, so every quiz has to wait while it writes new questions (10 to 40 seconds each time), and that uses the day's allowance. With it:</p>
+    </div>
+    <ul class="plain">
+      <li><b>Quizzes start straight away.</b> Quick 10, reviews, weak spots and New quiz take unseen bank questions first, and only write new ones for whatever's left.</li>
+      <li><b>Exam simulation works.</b> It draws the exam's full length from the bank, spread across the domains by their weight, without waiting for AI.</li>
+      <li><b>Every lecture is covered from day one,</b> so readiness, coverage and weak spots fill in faster.</li>
+      <li><b>It has its own allowance</b> (800 questions a day, set in the relay), so building it doesn't use up the everyday allowance for new questions.</li>
+    </ul>
+    <div class="prose">
+      <p>A long course takes several minutes. You can stop at any time: next time it carries on with the lectures that still have fewer than 3 questions, so running it again only fills gaps (after re-importing a course with new lectures, for example). Matching and ordering questions aren't in the starter bank; Study Buddy writes those when you choose those types. Questions you report or retire leave rotation, and the bank keeps growing as quizzes add new ones.</p>
+    </div>
     <div class="note admin"><b>Course text stays private.</b> Transcripts go to Study Buddy's own tables in Supabase, which only the relay can read. Nothing is added to the public library. AI questions and explanations have a daily allowance (set in the relay), because the app key is public.</div>
   </section>
 

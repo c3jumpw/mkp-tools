@@ -42,9 +42,19 @@
  * VERSION HISTORY
  *   v1  2026-12-07  First version: courses, lectures, generate, explain, questions, quizzes,
  *                   attempts, answers, stats.
+ *   v2  2026-12-07  Faster, sturdier generation. Gemini 3.5 Flash thinks at "medium" by
+ *                   default (about 40-50 s a call here), so Study calls ask for thinkingLevel
+ *                   "low" (falling back if a model refuses it) and no longer set temperature
+ *                   (Google's advice for Gemini 3.5). Choice options now come back as
+ *                   { text, correct } instead of an index, which the model kept getting wrong
+ *                   ("correctIndex must be 0-3"); the old index shape is still accepted.
+ *                   The retry asks only for the shortfall. Errors name the bad value.
+ *                   Responses carry ms (time spent) for diagnosis.
  */
 
-export const STUDY_VERSION = 1;
+export const STUDY_VERSION = 2;
+/** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
+export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -499,10 +509,7 @@ const QUESTION_SCHEMA = {
           difficulty: { type: "STRING" },
           scenario: { type: "STRING" },
           stem: { type: "STRING" },
-          options: { type: "ARRAY", items: { type: "STRING" } },
-          correctIndex: { type: "INTEGER" },
-          correctIndexes: { type: "ARRAY", items: { type: "INTEGER" } },
-          selectCount: { type: "INTEGER" },
+          options: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, correct: { type: "BOOLEAN" } }, required: ["text", "correct"] } },
           answerTrue: { type: "BOOLEAN" },
           accepted: { type: "ARRAY", items: { type: "STRING" } },
           pairs: { type: "ARRAY", items: { type: "OBJECT", properties: { left: { type: "STRING" }, right: { type: "STRING" } }, required: ["left", "right"] } },
@@ -527,23 +534,34 @@ async function gemini(env, prompt, opts) {
   opts = opts || {};
   const generationConfig = { responseMimeType: "application/json" };
   if (opts.schema) generationConfig.responseSchema = opts.schema;
-  if (typeof opts.temperature === "number") generationConfig.temperature = opts.temperature;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+  // Gemini 3.5: keep the default temperature; think less, so answers come back in seconds.
+  const withThinking = Object.assign({}, generationConfig, { thinkingConfig: { thinkingLevel: THINKING_LEVEL } });
+  const call = cfg => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig })
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg })
   });
+  let res = await call(withThinking);
+  if (res.status === 400) {
+    // A model that doesn't know thinkingLevel refuses the request: ask again without it.
+    const errText = await res.text();
+    if (!/thinking/i.test(errText)) throw new HttpError(502, `Gemini error: ${errText.slice(0, 300)}`);
+    res = await call(generationConfig);
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new HttpError(502, `Gemini error: ${errText.slice(0, 300)}`);
   }
   const data = await res.json();
-  const text = data && data.candidates && data.candidates[0] && data.candidates[0].content &&
-    data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+  const cand = data && data.candidates && data.candidates[0];
+  const parts = (cand && cand.content && cand.content.parts) || [];
+  // Thinking models can return several parts; the answer is the non-thought text.
+  const text = parts.filter(p => typeof p.text === "string" && !p.thought).map(p => p.text).join("");
   try {
     return JSON.parse(text || "{}");
   } catch (e) {
-    throw new HttpError(502, "Gemini returned something that wasn't JSON. Try again.");
+    const why = cand && cand.finishReason && cand.finishReason !== "STOP" ? ` (it stopped early: ${cand.finishReason})` : "";
+    throw new HttpError(502, `Gemini returned something that wasn't JSON${why}. Try again.`);
   }
 }
 
@@ -565,9 +583,9 @@ function lectureHeader(l) {
 
 /** What each type's fields look like, for the prompt. */
 const TYPE_GUIDE = {
-  single: 'single: "stem", "options" (exactly 4), "correctIndex" (0-3).',
-  scenario: 'scenario: "scenario" (a short situation, 2-4 sentences), "stem" (the question about it), "options" (exactly 4), "correctIndex" (0-3).',
-  multi: 'multi: "stem" ending with "Choose two." or "Choose three.", "options" (5 or 6), "correctIndexes", "selectCount" (2 or 3, the number of correct indexes).',
+  single: 'single: "stem", "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true.',
+  scenario: 'scenario: "scenario" (a short situation, 2-4 sentences), "stem" (the question about it), "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true.',
+  multi: 'multi: "stem" ending with "Choose two." or "Choose three.", "options": 5 or 6 objects { "text", "correct" }, with 2 or 3 marked "correct": true (as many as the stem says).',
   truefalse: 'truefalse: "stem" (a statement), "answerTrue" (true or false).',
   fill: 'fill: "stem" with exactly one blank written as ____, "accepted" (1-5 accepted answers, the standard term first).',
   matching: 'matching: "stem" (for example "Match each term to its description."), "pairs" (4-6, each a "left" item and its "right" match).',
@@ -618,6 +636,25 @@ export function buildGeneratePrompt(ctx) {
 /** Letters used as option ids. */
 const OPTION_IDS = ["a", "b", "c", "d", "e", "f"];
 
+/**
+ * Reads choice options in either shape: [{ text, correct }] (asked for since v2) or the old
+ * [string] plus correctIndex / correctIndexes. Returns { texts, correct: [indexes] }.
+ */
+function readOptions(g) {
+  const raw = Array.isArray(g.options) ? g.options : [];
+  if (raw.length && raw.every(o => o && typeof o === "object" && !Array.isArray(o))) {
+    return {
+      texts: raw.map(o => String(o.text === undefined ? "" : o.text).trim()),
+      correct: raw.map((o, i) => (o.correct === true || o.correct === "true" ? i : -1)).filter(i => i >= 0)
+    };
+  }
+  const texts = raw.map(o => String(o).trim());
+  let correct = [];
+  if (Array.isArray(g.correctIndexes)) correct = g.correctIndexes.map(Number);
+  else if (g.correctIndex !== undefined && g.correctIndex !== null) correct = [Number(g.correctIndex)];
+  return { texts, correct: Array.from(new Set(correct)).filter(i => Number.isInteger(i) && i >= 0 && i < texts.length) };
+}
+
 /** True when an option list repeats itself or uses a banned catch-all. */
 function badOptions(options) {
   const norm = options.map(o => normalize(o));
@@ -658,29 +695,30 @@ export function validateGenerated(g, ctx) {
 
   let body;
   if (type === "single" || type === "scenario") {
-    const options = Array.isArray(g.options) ? g.options.map(o => String(o).trim()) : [];
-    if (options.length !== 4) return fail(`${type} needs exactly 4 options`);
+    const { texts: options, correct } = readOptions(g);
+    if (options.length !== 4) return fail(`${type} needs exactly 4 options (got ${options.length})`);
     const bad = badOptions(options);
     if (bad) return fail(bad);
-    if (!Number.isInteger(g.correctIndex) || g.correctIndex < 0 || g.correctIndex > 3) return fail("correctIndex must be 0-3");
-    body = { stem, options: options.map((t, i) => ({ id: OPTION_IDS[i], text: t })), correct: OPTION_IDS[g.correctIndex] };
+    if (correct.length !== 1) return fail(`${type} needs exactly one correct option (got ${correct.length})`);
+    body = { stem, options: options.map((t, i) => ({ id: OPTION_IDS[i], text: t })), correct: OPTION_IDS[correct[0]] };
     if (type === "scenario") {
       const scenario = typeof g.scenario === "string" ? g.scenario.trim() : "";
       if (scenario.length < 20 || scenario.length > 1200) return fail("scenario needs a short situation");
       body = Object.assign({ scenario }, body);
     }
   } else if (type === "multi") {
-    const options = Array.isArray(g.options) ? g.options.map(o => String(o).trim()) : [];
-    if (options.length < 5 || options.length > 6) return fail("multi needs 5 or 6 options");
+    const { texts: options, correct } = readOptions(g);
+    if (options.length < 5 || options.length > 6) return fail(`multi needs 5 or 6 options (got ${options.length})`);
     const bad = badOptions(options);
     if (bad) return fail(bad);
-    const idx = Array.isArray(g.correctIndexes) ? g.correctIndexes : [];
-    const uniq = Array.from(new Set(idx));
-    if (uniq.length !== idx.length || uniq.some(i => !Number.isInteger(i) || i < 0 || i >= options.length)) return fail("correctIndexes are invalid");
-    if (![2, 3].includes(g.selectCount) || uniq.length !== g.selectCount) return fail("selectCount must be 2 or 3 and match correctIndexes");
-    body = { stem, options: options.map((t, i) => ({ id: OPTION_IDS[i], text: t })), correct: uniq.sort((a, b) => a - b).map(i => OPTION_IDS[i]), selectCount: g.selectCount };
+    if (correct.length < 2 || correct.length > 3) return fail(`multi needs 2 or 3 correct options (got ${correct.length})`);
+    // The stem's "Choose two/three" must match the key; fix the wording rather than drop it.
+    const word = correct.length === 2 ? "two" : "three";
+    let mstem = stem.replace(/choose (two|three|2|3)\.?\s*$/i, `Choose ${word}.`);
+    if (!/choose (two|three)\.?\s*$/i.test(mstem)) mstem = `${mstem.replace(/\s*$/, "")} Choose ${word}.`;
+    body = { stem: mstem, options: options.map((t, i) => ({ id: OPTION_IDS[i], text: t })), correct: correct.sort((a, b) => a - b).map(i => OPTION_IDS[i]), selectCount: correct.length };
   } else if (type === "truefalse") {
-    if (typeof g.answerTrue !== "boolean") return fail("truefalse needs answerTrue");
+    if (typeof g.answerTrue !== "boolean") return fail(`truefalse needs answerTrue (got ${JSON.stringify(g.answerTrue)})`);
     body = { stem, correct: g.answerTrue };
   } else if (type === "fill") {
     if ((stem.match(/____/g) || []).length !== 1) return fail("fill stem needs exactly one ____");
@@ -779,23 +817,27 @@ async function generate(env, body) {
   const stems = existing.slice(0, 80).map(q => (q.body && q.body.stem) || "").filter(Boolean);
   const ctx = { types, difficulty, lectureMap };
 
+  const started = Date.now();
   const accepted = [];
   let errors = [];
   for (let round = 0; round < 2; round++) {
+    // The retry asks only for what's missing, with the first round's problems listed.
+    const want = round ? count - accepted.length : count;
     const prompt = buildGeneratePrompt({
-      course: courseRows[0], lectures, source, count, types, difficulty, stems,
+      course: courseRows[0], lectures, source, count: want, types, difficulty,
+      stems: stems.concat(accepted.map(a => a.body.stem)),
       like: like ? { type: like.type, stem: like.body && like.body.stem } : null,
       problems: round ? errors : null
     });
-    const out = await gemini(env, prompt, { schema: QUESTION_SCHEMA, temperature: 0.8 });
-    const list = Array.isArray(out && out.questions) ? out.questions.slice(0, count + 2) : [];
+    const out = await gemini(env, prompt, { schema: QUESTION_SCHEMA });
+    const list = Array.isArray(out && out.questions) ? out.questions.slice(0, want + 2) : [];
     errors = [];
     list.forEach((g, i) => {
       const r = validateGenerated(g, ctx);
       if (r.ok) accepted.push(r.row); else errors.push(`question ${i + 1}: ${r.error}`);
     });
     // Retry once when fewer than half came back usable.
-    if (accepted.length >= Math.ceil(count / 2) || !list.length && round) break;
+    if (accepted.length >= Math.ceil(count / 2)) break;
   }
 
   // Drop duplicates: exact (stem hash) and near (same lecture, very similar wording).
@@ -825,7 +867,7 @@ async function generate(env, body) {
       method: "POST", body: rows, prefer: "resolution=ignore-duplicates,return=representation"
     }) || [];
   }
-  return { questions: saved, dropped: dropped + (rows.length - saved.length), errors: errors.slice(0, 8) };
+  return { questions: saved, dropped: dropped + (rows.length - saved.length), errors: errors.slice(0, 8), ms: Date.now() - started };
 }
 
 // ======================================================================================
@@ -873,7 +915,7 @@ async function explain(env, body) {
   lines.push("Answer in at most 120 words of plain sentences, grounded in the lecture. Use the standard term where the captions garble one.");
   lines.push('Return ONLY a JSON object: { "answer": "..." }');
 
-  const out = await gemini(env, lines.join("\n"), { temperature: 0.4 });
+  const out = await gemini(env, lines.join("\n"));
   const answer = typeof out.answer === "string" ? out.answer.trim().slice(0, 2000) : "";
   if (!answer) throw new HttpError(502, "Gemini didn't return an explanation. Try again.");
   return { answer };

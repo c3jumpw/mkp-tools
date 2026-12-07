@@ -717,6 +717,38 @@
           "text": "Everything the Vault stores is escaped before it's shown, including file and source names, error messages and collection names. guide-src/vault_test.py checks it."
         }
       ]
+    },
+    {
+      "version": "2026.12.07-5",
+      "date": "2026-12-07",
+      "title": "Quicker new questions",
+      "summary": "Writing new questions is faster, shows its progress, and no longer gets stuck.",
+      "versions": "index.html v18 · study.js v3 · guide.html v5 · system-map.json v4 · pdl-relay v4",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "New questions don't get stuck",
+          "text": "When Study Buddy writes new questions, smaller batches run side by side, the screen counts the seconds, and Back cancels. If nothing usable comes back, it now says why instead of waiting.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "improved",
+          "audience": "everyone",
+          "title": "Starter bank, explained",
+          "text": "The guide now explains what the starter bank is for and when to build it: once per course, so quizzes and exam simulations start without waiting.",
+          "link": "#study-buddy-starter"
+        },
+        {
+          "type": "fixed",
+          "audience": "admin",
+          "title": "Sturdier AI questions",
+          "text": "The relay (v4) asks Gemini to think less for Study Buddy, so questions come back in seconds, and reads answer choices as marked options. A format mix-up had been throwing questions away. If every AI feature slows down at once, check Gemini billing in Google AI Studio.",
+          "link": "#study-buddy"
+        }
+      ]
     }
   ]
 }
