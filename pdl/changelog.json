@@ -644,7 +644,9 @@
       "summary": "A Study tab that turns your courses into practice quizzes, brings back what you miss, and shows how ready you are.",
       "versions": "index.html v16 · study.js v1 · guide.html v4 · system-map.json v3 · pdl-relay v3",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "8d67f7c"
+      ],
       "items": [
         {
           "type": "new",
@@ -687,6 +689,30 @@
           "title": "Build starter bank",
           "text": "Writes about 3 checked questions per lecture so quizzes can start from the bank. AI questions and explanations have a daily allowance, set in the relay.",
           "link": "#study-buddy"
+        }
+      ]
+    },
+    {
+      "version": "2026.12.07-4",
+      "date": "2026-12-07",
+      "title": "Vault text, exactly as written",
+      "summary": "The Vault now always shows what you saved as plain text.",
+      "versions": "index.html v17 · study.js v2",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Vault text shows exactly as written",
+          "text": "Terms, topics, ideas, subjects and Ask answers in the Vault now always show as plain text. Before, text with < or > in it could be read as part of the page instead of shown.",
+          "link": "#vault"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Safer display of saved text",
+          "text": "Everything the Vault stores is escaped before it's shown, including file and source names, error messages and collection names. guide-src/vault_test.py checks it."
         }
       ]
     }

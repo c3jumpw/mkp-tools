@@ -61,6 +61,10 @@
                      this file): quizzes from imported courses, with history and
                      analytics. This file adds the tab, #studyRoot, window.MyPD
                      (relayFetch, organizing, onOrganize) and the guide context.
+    v17  2026-12-07  Vault text is escaped (esc) everywhere it reaches innerHTML:
+                     cards, details, subjects, suggestions, Ask answers, file and
+                     source names, error messages, collection names. Before, text
+                     with < or > could be read as page code. study.js?v=17.
 -->
 <html lang="en">
 <head>
@@ -1291,6 +1295,14 @@
     if (DOC_EXT.includes(ext)) return "docs";
     return "other";
   }
+  /**
+   * Escapes text for HTML. Everything the Vault shows (terms, topics, ideas, subjects, AI
+   * answers, file names) is stored text, so it goes through this before any innerHTML.
+   */
+  function esc(v){
+    return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+
   function niceName(name){
     return realNameOf(name).replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
   }
@@ -1551,7 +1563,7 @@
     collectionsData.collections.forEach(c => {
       const row = document.createElement("label");
       row.className = "tag-row";
-      row.innerHTML = `<input type="checkbox" value="${c.id}" ${current.includes(c.id) ? "checked" : ""}> <span>${c.name}</span>`;
+      row.innerHTML = `<input type="checkbox" value="${esc(c.id)}" ${current.includes(c.id) ? "checked" : ""}> <span>${esc(c.name)}</span>`;
       box.appendChild(row);
     });
   }
@@ -2672,7 +2684,7 @@
       // Keep whatever is already on screen for this folder; only show the error if there's
       // nothing there to keep.
       if (!cached && !showingThisFolder){
-        el("listing").innerHTML = `<div class="empty">Couldn't load this folder. ${e.message}</div>`;
+        el("listing").innerHTML = `<div class="empty">Couldn't load this folder. ${esc(e.message)}</div>`;
       }
     }
   }
@@ -2858,7 +2870,7 @@
       vaultEntries = await res.json();
       renderVaultList();
     } catch(err){
-      box.innerHTML = `<div class="empty">${err.message}</div>`;
+      box.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     }
   }
 
@@ -2889,20 +2901,20 @@
     const expanded = expandedVaultId === rec.id;
     card.innerHTML = `
       <div class="vault-card-top">
-        <div class="vault-term">${rec.term}</div>
+        <div class="vault-term">${esc(rec.term)}</div>
         <div class="vault-date">${fmtVaultDate(rec.created_at)}</div>
       </div>
-      ${rec.subject ? `<div class="vault-subject-row">${rec.subject.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="vault-subject">${s}</span>`).join("")}</div>` : ""}
-      <div class="vault-def">${(rec.definition || "").slice(0, expanded ? undefined : 120)}${!expanded && rec.definition && rec.definition.length > 120 ? "…" : ""}</div>
-      ${rec.source_path ? `<div class="vault-source">▶ ${niceName(rec.source_path.split("/").pop())}${rec.source_timestamp != null ? " · " + formatTime(rec.source_timestamp) : ""}</div>` : ""}
+      ${rec.subject ? `<div class="vault-subject-row">${rec.subject.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="vault-subject">${esc(s)}</span>`).join("")}</div>` : ""}
+      <div class="vault-def">${esc((rec.definition || "").slice(0, expanded ? undefined : 120))}${!expanded && rec.definition && rec.definition.length > 120 ? "…" : ""}</div>
+      ${rec.source_path ? `<div class="vault-source">▶ ${esc(niceName(rec.source_path.split("/").pop()))}${rec.source_timestamp != null ? " · " + formatTime(rec.source_timestamp) : ""}</div>` : ""}
     `;
     if (expanded){
       const detail = document.createElement("div");
       detail.className = "vault-detail";
       detail.innerHTML = `
-        ${rec.example_sentence ? `<div class="vault-detail-label">Example</div><div class="vault-detail-text">${rec.example_sentence}</div>` : ""}
-        ${rec.personal_notes ? `<div class="vault-detail-label">Your notes</div><div class="vault-detail-text">${rec.personal_notes}</div>` : ""}
-        ${rec.attachment_path ? `<div class="vault-detail-label">Attachment</div><div class="vault-attachment-link">📎 ${rec.attachment_name || "file"}</div>` : ""}
+        ${rec.example_sentence ? `<div class="vault-detail-label">Example</div><div class="vault-detail-text">${esc(rec.example_sentence)}</div>` : ""}
+        ${rec.personal_notes ? `<div class="vault-detail-label">Your notes</div><div class="vault-detail-text">${esc(rec.personal_notes)}</div>` : ""}
+        ${rec.attachment_path ? `<div class="vault-detail-label">Attachment</div><div class="vault-attachment-link">📎 ${esc(rec.attachment_name || "file")}</div>` : ""}
         <div class="vault-actions">
           ${rec.source_path ? '<button class="vault-jump">▶ Jump to source</button>' : ""}
           <button class="vault-edit">✎ Edit</button>
@@ -2960,7 +2972,7 @@
   function renderAttachmentChip(){
     const box = el("veAttachmentHolder");
     if (!pendingAttachment){ box.innerHTML = ""; return; }
-    box.innerHTML = `<div class="ve-attachment-chip"><span>📎 ${pendingAttachment.name}</span><span class="remove">✕</span></div>`;
+    box.innerHTML = `<div class="ve-attachment-chip"><span>📎 ${esc(pendingAttachment.name)}</span><span class="remove">✕</span></div>`;
     box.querySelector(".remove").addEventListener("click", () => { pendingAttachment = null; renderAttachmentChip(); });
   }
   el("veAttachBtn").addEventListener("click", () => el("veAttachInput").click());
@@ -3008,7 +3020,7 @@
     veSubjectValues.forEach((s, i) => {
       const chip = document.createElement("span");
       chip.className = "ve-subject-chip";
-      chip.innerHTML = `${s}<span class="remove" data-i="${i}">✕</span>`;
+      chip.innerHTML = `${esc(s)}<span class="remove" data-i="${i}">✕</span>`;
       chip.querySelector(".remove").addEventListener("click", () => {
         veSubjectValues.splice(i, 1);
         renderSubjectChips();
@@ -3048,7 +3060,7 @@
     const remaining = lastSuggestedSubjects.filter(s => !veSubjectValues.some(v => v.toLowerCase() === s.toLowerCase()));
     if (!remaining.length){ box.innerHTML = ""; return; }
     box.innerHTML = `<span class="ve-suggest-label">Suggested:</span>` + remaining.map(s =>
-      `<span class="ve-suggest-chip" data-s="${s}">+ ${s}</span>`
+      `<span class="ve-suggest-chip" data-s="${esc(s)}">+ ${esc(s)}</span>`
     ).join("");
     box.querySelectorAll(".ve-suggest-chip").forEach(chip => {
       chip.addEventListener("click", () => addSubjectChip(chip.dataset.s));
@@ -3092,7 +3104,7 @@
     // comma-joined strings, since each entry can now carry several.
     const allTokens = new Set();
     vaultEntries.forEach(r => (r.subject || "").split(",").forEach(t => { const v = t.trim(); if (v) allTokens.add(v); }));
-    el("veSubjectList").innerHTML = [...allTokens].map(s => `<option value="${s}">`).join("");
+    el("veSubjectList").innerHTML = [...allTokens].map(s => `<option value="${esc(s)}">`).join("");
 
     el("veOverlay").classList.add("show");
   }
@@ -3101,7 +3113,7 @@
     if (!pendingSourceLink){ box.innerHTML = ""; return; }
     const name = niceName(pendingSourceLink.path.split("/").pop());
     const time = pendingSourceLink.timestamp != null ? formatTime(pendingSourceLink.timestamp) : "0:00";
-    box.innerHTML = `<div class="ve-source-chip"><span>▶ Linked to "${name}" at ${time}</span><span class="remove">✕</span></div>`;
+    box.innerHTML = `<div class="ve-source-chip"><span>▶ Linked to "${esc(name)}" at ${esc(time)}</span><span class="remove">✕</span></div>`;
     box.querySelector(".remove").addEventListener("click", () => { pendingSourceLink = null; renderSourceChip(); });
   }
   function closeVaultEditor(){
@@ -3162,7 +3174,7 @@
       box.appendChild(q);
       const a = document.createElement("div");
       a.className = "ve-ask-a";
-      a.innerHTML = `${t.answer}${t.example ? `<div class="ve-ask-example">e.g. ${t.example}</div>` : ""}
+      a.innerHTML = `${esc(t.answer)}${t.example ? `<div class="ve-ask-example">e.g. ${esc(t.example)}</div>` : ""}
         <div class="ve-ask-actions"><button class="ve-ask-add" data-i="${i}">+ Add to notes</button></div>`;
       a.querySelector(".ve-ask-add").addEventListener("click", () => addAskEntryToNotes(t));
       box.appendChild(a);
@@ -3245,7 +3257,7 @@
       const data = await res.json();
       if (data.definition) el("veDefinition").value = data.definition;
       if (data.example) el("veExample").value = data.example;
-      if (data.language) el("veLanguageBadge").innerHTML = `<span class="ve-language-badge">${data.language}</span>`;
+      if (data.language) el("veLanguageBadge").innerHTML = `<span class="ve-language-badge">${esc(data.language)}</span>`;
       if (Array.isArray(data.suggested_subjects)) renderSuggestedSubjects(data.suggested_subjects);
     } catch(err){
       alert("Couldn't look that up: " + err.message);
@@ -3336,7 +3348,7 @@
       topicEntries = await res.json();
       renderTopicList();
     } catch(err){
-      box.innerHTML = `<div class="empty">${err.message}</div>`;
+      box.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     }
   }
 
@@ -3368,21 +3380,21 @@
     const previewText = rec.simple_explanation || "";
     card.innerHTML = `
       <div class="vault-card-top">
-        <div class="vault-term">${rec.topic}</div>
+        <div class="vault-term">${esc(rec.topic)}</div>
         <div class="vault-date">${fmtVaultDate(rec.created_at)}</div>
       </div>
-      ${rec.subject ? `<div class="vault-subject-row">${rec.subject.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="vault-subject">${s}</span>`).join("")}</div>` : ""}
-      ${!expanded ? `<div class="vault-def">${previewText.slice(0, 120)}${previewText.length > 120 ? "…" : ""}</div>${!rec.simple_explanation ? '<div class="idea-no-summary-hint">✨ No explanation yet</div>' : ""}` : ""}
-      ${rec.source_path ? `<div class="vault-source">▶ ${niceName(rec.source_path.split("/").pop())}${rec.source_timestamp != null ? " · " + formatTime(rec.source_timestamp) : ""}</div>` : ""}
+      ${rec.subject ? `<div class="vault-subject-row">${rec.subject.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="vault-subject">${esc(s)}</span>`).join("")}</div>` : ""}
+      ${!expanded ? `<div class="vault-def">${esc(previewText.slice(0, 120))}${previewText.length > 120 ? "…" : ""}</div>${!rec.simple_explanation ? '<div class="idea-no-summary-hint">✨ No explanation yet</div>' : ""}` : ""}
+      ${rec.source_path ? `<div class="vault-source">▶ ${esc(niceName(rec.source_path.split("/").pop()))}${rec.source_timestamp != null ? " · " + formatTime(rec.source_timestamp) : ""}</div>` : ""}
     `;
     if (expanded){
       const detail = document.createElement("div");
       detail.className = "vault-detail";
       detail.innerHTML = `
-        ${rec.simple_explanation ? `<div class="vault-detail-label">Simple explanation</div><div class="vault-detail-text">${rec.simple_explanation}</div>` : ""}
-        ${rec.full_explanation ? `<div class="vault-detail-label">Full explanation</div><div class="vault-detail-text">${rec.full_explanation}</div>` : ""}
-        ${rec.personal_notes ? `<div class="vault-detail-label">Your notes</div><div class="vault-detail-text">${rec.personal_notes}</div>` : ""}
-        ${rec.attachment_path ? `<div class="vault-detail-label">Attachment</div><div class="vault-attachment-link">📎 ${rec.attachment_name || "file"}</div>` : ""}
+        ${rec.simple_explanation ? `<div class="vault-detail-label">Simple explanation</div><div class="vault-detail-text">${esc(rec.simple_explanation)}</div>` : ""}
+        ${rec.full_explanation ? `<div class="vault-detail-label">Full explanation</div><div class="vault-detail-text">${esc(rec.full_explanation)}</div>` : ""}
+        ${rec.personal_notes ? `<div class="vault-detail-label">Your notes</div><div class="vault-detail-text">${esc(rec.personal_notes)}</div>` : ""}
+        ${rec.attachment_path ? `<div class="vault-detail-label">Attachment</div><div class="vault-attachment-link">📎 ${esc(rec.attachment_name || "file")}</div>` : ""}
         <div class="vault-actions">
           ${rec.source_path ? '<button class="vault-jump">▶ Jump to source</button>' : ""}
           <button class="vault-edit">✎ Edit</button>
@@ -3413,7 +3425,7 @@
   function renderTopicAttachmentChip(){
     const box = el("topicAttachmentHolder");
     if (!pendingTopicAttachment){ box.innerHTML = ""; return; }
-    box.innerHTML = `<div class="ve-attachment-chip"><span>📎 ${pendingTopicAttachment.name}</span><span class="remove">✕</span></div>`;
+    box.innerHTML = `<div class="ve-attachment-chip"><span>📎 ${esc(pendingTopicAttachment.name)}</span><span class="remove">✕</span></div>`;
     box.querySelector(".remove").addEventListener("click", () => { pendingTopicAttachment = null; renderTopicAttachmentChip(); });
   }
   el("topicAttachBtn").addEventListener("click", () => el("topicAttachInput").click());
@@ -3448,7 +3460,7 @@
     topicSubjectValues.forEach((s, i) => {
       const chip = document.createElement("span");
       chip.className = "ve-subject-chip";
-      chip.innerHTML = `${s}<span class="remove" data-i="${i}">✕</span>`;
+      chip.innerHTML = `${esc(s)}<span class="remove" data-i="${i}">✕</span>`;
       chip.querySelector(".remove").addEventListener("click", () => {
         topicSubjectValues.splice(i, 1);
         renderTopicSubjectChips();
@@ -3487,7 +3499,7 @@
     const remaining = lastSuggestedTopicSubjects.filter(s => !topicSubjectValues.some(v => v.toLowerCase() === s.toLowerCase()));
     if (!remaining.length){ box.innerHTML = ""; return; }
     box.innerHTML = `<span class="ve-suggest-label">Suggested:</span>` + remaining.map(s =>
-      `<span class="ve-suggest-chip" data-s="${s}">+ ${s}</span>`
+      `<span class="ve-suggest-chip" data-s="${esc(s)}">+ ${esc(s)}</span>`
     ).join("");
     box.querySelectorAll(".ve-suggest-chip").forEach(chip => {
       chip.addEventListener("click", () => addTopicSubjectChip(chip.dataset.s));
@@ -3499,7 +3511,7 @@
     if (!pendingTopicSourceLink){ box.innerHTML = ""; return; }
     const name = niceName(pendingTopicSourceLink.path.split("/").pop());
     const time = pendingTopicSourceLink.timestamp != null ? formatTime(pendingTopicSourceLink.timestamp) : "0:00";
-    box.innerHTML = `<div class="ve-source-chip"><span>▶ Linked to "${name}" at ${time}</span><span class="remove">✕</span></div>`;
+    box.innerHTML = `<div class="ve-source-chip"><span>▶ Linked to "${esc(name)}" at ${esc(time)}</span><span class="remove">✕</span></div>`;
     box.querySelector(".remove").addEventListener("click", () => { pendingTopicSourceLink = null; renderTopicSourceChip(); });
   }
 
@@ -3537,7 +3549,7 @@
 
     const allTokens = new Set();
     topicEntries.forEach(r => (r.subject || "").split(",").forEach(t => { const v = t.trim(); if (v) allTokens.add(v); }));
-    el("topicSubjectList").innerHTML = [...allTokens].map(s => `<option value="${s}">`).join("");
+    el("topicSubjectList").innerHTML = [...allTokens].map(s => `<option value="${esc(s)}">`).join("");
 
     el("topicOverlay").classList.add("show");
   }
@@ -3625,7 +3637,7 @@
       box.appendChild(q);
       const a = document.createElement("div");
       a.className = "ve-ask-a";
-      a.innerHTML = `${t.answer}${t.example ? `<div class="ve-ask-example">e.g. ${t.example}</div>` : ""}
+      a.innerHTML = `${esc(t.answer)}${t.example ? `<div class="ve-ask-example">e.g. ${esc(t.example)}</div>` : ""}
         <div class="ve-ask-actions"><button class="ve-ask-add" data-i="${i}">+ Add to notes</button></div>`;
       a.querySelector(".ve-ask-add").addEventListener("click", () => addTopicAskEntryToNotes(t));
       box.appendChild(a);
@@ -3742,7 +3754,7 @@
       ideaEntries = await res.json();
       renderIdeaList();
     } catch(err){
-      box.innerHTML = `<div class="empty">${err.message}</div>`;
+      box.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
     }
   }
 
@@ -3774,21 +3786,21 @@
     const previewText = rec.summary || rec.original_note || "";
     card.innerHTML = `
       <div class="vault-card-top">
-        <div class="vault-term">${rec.title || "(untitled idea)"}</div>
+        <div class="vault-term">${esc(rec.title || "(untitled idea)")}</div>
         <div class="vault-date">${fmtVaultDate(rec.created_at)}</div>
       </div>
-      ${rec.subject ? `<div class="vault-subject-row">${rec.subject.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="vault-subject">${s}</span>`).join("")}</div>` : ""}
-      ${!expanded ? `<div class="vault-def">${previewText.slice(0, 120)}${previewText.length > 120 ? "…" : ""}</div>${!rec.summary ? '<div class="idea-no-summary-hint">✨ No summary yet</div>' : ""}` : ""}
-      ${rec.source_path ? `<div class="vault-source">▶ ${niceName(rec.source_path.split("/").pop())}${rec.source_timestamp != null ? " · " + formatTime(rec.source_timestamp) : ""}</div>` : ""}
+      ${rec.subject ? `<div class="vault-subject-row">${rec.subject.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="vault-subject">${esc(s)}</span>`).join("")}</div>` : ""}
+      ${!expanded ? `<div class="vault-def">${esc(previewText.slice(0, 120))}${previewText.length > 120 ? "…" : ""}</div>${!rec.summary ? '<div class="idea-no-summary-hint">✨ No summary yet</div>' : ""}` : ""}
+      ${rec.source_path ? `<div class="vault-source">▶ ${esc(niceName(rec.source_path.split("/").pop()))}${rec.source_timestamp != null ? " · " + formatTime(rec.source_timestamp) : ""}</div>` : ""}
     `;
     if (expanded){
       const detail = document.createElement("div");
       detail.className = "vault-detail";
       detail.innerHTML = `
-        ${rec.summary ? `<div class="vault-detail-label">Summary</div><div class="vault-detail-text">${rec.summary}</div>` : ""}
-        <div class="vault-detail-label">Original note</div><div class="vault-detail-text">${rec.original_note}</div>
-        ${rec.reflection ? `<div class="vault-detail-label">Your reflection</div><div class="vault-detail-text">${rec.reflection}</div>` : ""}
-        ${rec.attachment_path ? `<div class="vault-detail-label">Attachment</div><div class="vault-attachment-link">📎 ${rec.attachment_name || "file"}</div>` : ""}
+        ${rec.summary ? `<div class="vault-detail-label">Summary</div><div class="vault-detail-text">${esc(rec.summary)}</div>` : ""}
+        <div class="vault-detail-label">Original note</div><div class="vault-detail-text">${esc(rec.original_note)}</div>
+        ${rec.reflection ? `<div class="vault-detail-label">Your reflection</div><div class="vault-detail-text">${esc(rec.reflection)}</div>` : ""}
+        ${rec.attachment_path ? `<div class="vault-detail-label">Attachment</div><div class="vault-attachment-link">📎 ${esc(rec.attachment_name || "file")}</div>` : ""}
         <div class="vault-actions">
           ${rec.source_path ? '<button class="vault-jump">▶ Jump to source</button>' : ""}
           <button class="vault-edit">✎ Edit</button>
@@ -3819,7 +3831,7 @@
   function renderIdeaAttachmentChip(){
     const box = el("ideaAttachmentHolder");
     if (!pendingIdeaAttachment){ box.innerHTML = ""; return; }
-    box.innerHTML = `<div class="ve-attachment-chip"><span>📎 ${pendingIdeaAttachment.name}</span><span class="remove">✕</span></div>`;
+    box.innerHTML = `<div class="ve-attachment-chip"><span>📎 ${esc(pendingIdeaAttachment.name)}</span><span class="remove">✕</span></div>`;
     box.querySelector(".remove").addEventListener("click", () => { pendingIdeaAttachment = null; renderIdeaAttachmentChip(); });
   }
   el("ideaAttachBtn").addEventListener("click", () => el("ideaAttachInput").click());
@@ -3854,7 +3866,7 @@
     ideaSubjectValues.forEach((s, i) => {
       const chip = document.createElement("span");
       chip.className = "ve-subject-chip";
-      chip.innerHTML = `${s}<span class="remove" data-i="${i}">✕</span>`;
+      chip.innerHTML = `${esc(s)}<span class="remove" data-i="${i}">✕</span>`;
       chip.querySelector(".remove").addEventListener("click", () => {
         ideaSubjectValues.splice(i, 1);
         renderIdeaSubjectChips();
@@ -3893,7 +3905,7 @@
     const remaining = lastSuggestedIdeaSubjects.filter(s => !ideaSubjectValues.some(v => v.toLowerCase() === s.toLowerCase()));
     if (!remaining.length){ box.innerHTML = ""; return; }
     box.innerHTML = `<span class="ve-suggest-label">Suggested:</span>` + remaining.map(s =>
-      `<span class="ve-suggest-chip" data-s="${s}">+ ${s}</span>`
+      `<span class="ve-suggest-chip" data-s="${esc(s)}">+ ${esc(s)}</span>`
     ).join("");
     box.querySelectorAll(".ve-suggest-chip").forEach(chip => {
       chip.addEventListener("click", () => addIdeaSubjectChip(chip.dataset.s));
@@ -3905,7 +3917,7 @@
     if (!pendingIdeaSourceLink){ box.innerHTML = ""; return; }
     const name = niceName(pendingIdeaSourceLink.path.split("/").pop());
     const time = pendingIdeaSourceLink.timestamp != null ? formatTime(pendingIdeaSourceLink.timestamp) : "0:00";
-    box.innerHTML = `<div class="ve-source-chip"><span>▶ Linked to "${name}" at ${time}</span><span class="remove">✕</span></div>`;
+    box.innerHTML = `<div class="ve-source-chip"><span>▶ Linked to "${esc(name)}" at ${esc(time)}</span><span class="remove">✕</span></div>`;
     box.querySelector(".remove").addEventListener("click", () => { pendingIdeaSourceLink = null; renderIdeaSourceChip(); });
   }
 
@@ -3943,7 +3955,7 @@
 
     const allTokens = new Set();
     ideaEntries.forEach(r => (r.subject || "").split(",").forEach(t => { const v = t.trim(); if (v) allTokens.add(v); }));
-    el("ideaSubjectList").innerHTML = [...allTokens].map(s => `<option value="${s}">`).join("");
+    el("ideaSubjectList").innerHTML = [...allTokens].map(s => `<option value="${esc(s)}">`).join("");
 
     el("ideaOverlay").classList.add("show");
   }
@@ -4005,7 +4017,7 @@
       box.appendChild(q);
       const a = document.createElement("div");
       a.className = "ve-ask-a";
-      a.innerHTML = `${t.answer}
+      a.innerHTML = `${esc(t.answer)}
         <div class="ve-ask-actions"><button class="ve-ask-add" data-i="${i}">+ Add to reflection</button></div>`;
       a.querySelector(".ve-ask-add").addEventListener("click", () => addIdeaAskEntryToReflection(t));
       box.appendChild(a);
@@ -5753,6 +5765,6 @@
 })();
 </script>
 <!-- Study Buddy (the Study tab). Bump ?v= with this file's version so phones fetch the new copy. -->
-<script src="study.js?v=16"></script>
+<script src="study.js?v=17"></script>
 </body>
 </html>

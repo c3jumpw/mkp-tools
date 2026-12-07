@@ -30,6 +30,8 @@
     v1  2026-12-07  First version (index.html v16): home, builder, player for seven types,
                     three modes, results, review, progress and analytics, question bank,
                     lecture reader, course settings, import and starter bank.
+    v2  2026-12-07  Save to Vault keeps text exactly as written: the Vault now escapes what
+                    it shows (index.html v17), so the angle-bracket swap is gone.
 */
 (function(){
   "use strict";
@@ -1583,12 +1585,9 @@
     return wrap;
   }
 
-  /**
-   * Saves a question's idea to the Vault as a Topic. The Vault renders some fields as HTML,
-   * so angle brackets are swapped for look-alike characters before saving AI text there.
-   */
+  /** Saves a question's idea to the Vault as a Topic (the Vault shows it as plain text). */
   async function saveToVault(q, btn){
-    const safe = t => String(t || "").replace(/</g, "‹").replace(/>/g, "›");
+    const safe = t => String(t || "");
     const ans = answerText(q);
     const topic = (q.type === "fill" ? (q.body.accepted || [])[0] : (q.type === "single" || q.type === "scenario") ? ans : q.body.stem) || q.body.stem;
     const lec = S.A.lecByNo.get(q.lecture);

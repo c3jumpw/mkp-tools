@@ -3,6 +3,7 @@
   VERSION HISTORY
     v1  2026-11-22  Created with the move to c3jumpw/mkp-tools (includes pins.json).
     v2  2026-12-07  Study Buddy: the mock relay behind the Study shots, and study_test.py.
+    v3  2026-12-07  vault_test.py.
 -->
 
 # Rebuilding the guide
@@ -17,6 +18,7 @@
 | `capture.py` | Opens the real `../index.html` in headless Chromium against the sample library in `mockdata.py` and takes the screenshots. Every request is answered locally; anything unknown is blocked, so the real repo and relay are never touched. |
 | `shots/` | The current screenshots (WebP), what each callout points at (`shots.json`) and where each pin was placed (`pins.json`, so a rebuild doesn't move pins that were checked by eye). |
 | `whatsnew_test.py` | Checks What's new for new, existing, admin and locked devices, plus old-address forwarding. |
+| `vault_test.py` | Plants HTML in a term, topic and idea and checks the Vault shows it as plain text and runs nothing. |
 | `study_test.py` | Runs Study Buddy end to end (home, import, every question type, all three modes, reload and resume, results, progress, the bank, the reader, starter bank) against two mock relays. Needs Node. |
 
 The Study Buddy screenshots and `study_test.py` start `../../pdl-relay/test/mock-relay.mjs`: the real relay code over fake Supabase and Gemini, holding the invented sample course (`pdl-relay/test/fixtures/sample-course.json`) and a few weeks of made-up history (`seed-demo.mjs`). Never use a real course's transcripts in screenshots.
