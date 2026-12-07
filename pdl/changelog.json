@@ -749,6 +749,31 @@
           "link": "#study-buddy"
         }
       ]
+    },
+    {
+      "version": "2026.12.07-6",
+      "date": "2026-12-07",
+      "title": "Fuller quizzes",
+      "summary": "New questions come back closer to the number you asked for.",
+      "versions": "index.html v19 · system-map.json v5 · pdl-relay v5",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "improved",
+          "audience": "everyone",
+          "title": "Fuller quizzes",
+          "text": "When Study Buddy writes new questions, a batch that comes back short is topped up straight away, so quizzes have the number of questions you asked for more often.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Quote check allows corrected terms",
+          "text": "The relay (v5) still keeps only questions grounded in their lecture, but accepts a supporting quote when at least 80% of it matches the transcript word for word. A caption term the AI corrected no longer throws the question away.",
+          "link": "#study-buddy"
+        }
+      ]
     }
   ]
 }

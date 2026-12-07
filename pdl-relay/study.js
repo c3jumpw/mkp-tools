@@ -50,9 +50,13 @@
  *                   ("correctIndex must be 0-3"); the old index shape is still accepted.
  *                   The retry asks only for the shortfall. Errors name the bad value.
  *                   Responses carry ms (time spent) for diagnosis.
+ *   v3  2026-12-07  Fuller batches. A quote now counts when at least 80% of it (6+ words) runs
+ *                   word for word in the lecture: the model is told to fix garbled caption
+ *                   terms, which broke exact matches (2 of 5 dropped on lecture 74). The
+ *                   retry runs whenever a batch comes back short, not only under half.
  */
 
-export const STUDY_VERSION = 2;
+export const STUDY_VERSION = 3;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
 export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
@@ -312,6 +316,24 @@ export function normalize(s) {
     .replace(/[“”]/g, '"')
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+/**
+ * True when a supporting quote is really in the lecture: word for word after normalizing, or
+ * (for quotes of 6+ words) with at least 80% of it as one unbroken run, which allows for a
+ * caption term the model corrected. normText is the lecture's normalize()d transcript.
+ */
+export function quoteInText(quote, normText) {
+  const q = normalize(quote);
+  if (!q) return false;
+  if (normText.includes(q)) return true;
+  const w = q.split(" ");
+  if (w.length < 6) return false;
+  let best = 0;
+  for (let i = 0; i + best < w.length; i++) {
+    while (i + best < w.length && normText.includes(w.slice(i, i + best + 1).join(" "))) best++;
+  }
+  return best / w.length >= 0.8;
 }
 
 /** Word set for near-duplicate checks (short filler words left out). */
@@ -689,7 +711,8 @@ export function validateGenerated(g, ctx) {
   const quote = typeof g.sourceQuote === "string" ? g.sourceQuote.trim() : "";
   const quoteWords = normalize(quote).split(" ").filter(Boolean).length;
   if (quoteWords < 3 || quoteWords > 40) return fail("sourceQuote must be 3 to 25 words");
-  if (!normalize(lecture.transcript).includes(normalize(quote))) {
+  if (lecture._norm === undefined) lecture._norm = normalize(lecture.transcript);   // once per lecture
+  if (!quoteInText(quote, lecture._norm)) {
     return fail(`sourceQuote isn't in lecture ${lecture.number}'s text`);
   }
 
@@ -836,8 +859,8 @@ async function generate(env, body) {
       const r = validateGenerated(g, ctx);
       if (r.ok) accepted.push(r.row); else errors.push(`question ${i + 1}: ${r.error}`);
     });
-    // Retry once when fewer than half came back usable.
-    if (accepted.length >= Math.ceil(count / 2)) break;
+    // Retry once for whatever's missing (each call takes a few seconds with low thinking).
+    if (accepted.length >= count) break;
   }
 
   // Drop duplicates: exact (stem hash) and near (same lecture, very similar wording).

@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRelay } from "./harness.mjs";
-import { validateGenerated, normalize, stemHash, sampleText } from "../study.js";
+import { validateGenerated, normalize, stemHash, sampleText, quoteInText } from "../study.js";
 
 const SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/sample-course.json", import.meta.url), "utf8"));
 const COURSE = SAMPLE.id;
@@ -23,11 +23,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 4, the media prefix and the study tables", async () => {
+test("health reports version 5, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 4);
+  assert.equal(res.body.version, 5);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -243,6 +243,19 @@ test("validateGenerated enforces each type's shape", async () => {
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 0, sourceQuote: "a pepper is a secret value" }).ok, false);
   assert.equal(ok({ type: "single", lecture: 5, stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 0 }).ok, false);
   assert.equal(validateGenerated(Object.assign({}, base, { type: "essay", stem: "Write about salts." }), ctx).ok, false);
+});
+
+test("quotes must really be in the lecture, allowing one corrected caption term", async () => {
+  const t = normalize("Single loss expectancy is the cost of one occurrence of a risk, and it equals the asset value multiplied by the exposure factor.");
+  assert.equal(quoteInText("it equals the asset value multiplied by the exposure factor", t), true);
+  // A corrected term at one end leaves 11 of 12 words unbroken: it counts.
+  assert.equal(quoteInText("SLE is the cost of one occurrence of a risk, and it", t), true);
+  // A change in the middle splits the quote into two short runs (5 of 10): it doesn't.
+  assert.equal(quoteInText("the cost of one event of a risk and it", t), false);
+  assert.equal(quoteInText("Single loss expectancy is the cost of one occurrence of a hazard", t), true);
+  assert.equal(quoteInText("the exposure factor is set by the insurance company every year", t), false);
+  assert.equal(quoteInText("asset value multiplied", t), true);
+  assert.equal(quoteInText("asset value divided", t), false, "short quotes must match exactly");
 });
 
 test("hashes and sampling are stable", async () => {
