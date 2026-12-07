@@ -577,7 +577,9 @@
       "summary": "A live map of how My PD is built and connected, for development and for fixing problems.",
       "versions": "index.html v14 · system.html v1 · system-map.json v1 · guide.html v3",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "f13604a"
+      ],
       "items": [
         {
           "type": "new",
