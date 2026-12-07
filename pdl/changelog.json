@@ -699,7 +699,9 @@
       "summary": "The Vault now always shows what you saved as plain text.",
       "versions": "index.html v17 · study.js v2",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "b2c7d68"
+      ],
       "items": [
         {
           "type": "fixed",
