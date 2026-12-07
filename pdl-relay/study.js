@@ -54,9 +54,12 @@
  *                   word for word in the lecture: the model is told to fix garbled caption
  *                   terms, which broke exact matches (2 of 5 dropped on lecture 74). The
  *                   retry runs whenever a batch comes back short, not only under half.
+ *   v4  2026-12-07  Variety. The model put the right answer first almost every time, so
+ *                   choice options are shuffled before saving; and it leaned on single answer
+ *                   and true/false, so the prompt asks for an even mix of the chosen types.
  */
 
-export const STUDY_VERSION = 3;
+export const STUDY_VERSION = 4;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
 export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
@@ -633,7 +636,7 @@ export function buildGeneratePrompt(ctx) {
   lines.push(`Write exactly ${count} question${count === 1 ? "" : "s"}.`);
   lines.push(`- Each question tests one idea from one lecture. Give that lecture's number in "lecture" and a supporting quote of at most 25 words copied exactly from that lecture's text in "sourceQuote".`);
   if (lectures.length > 1) lines.push(`- Spread the questions evenly across these lectures: ${lectures.map(l => l.number).join(", ")}.`);
-  lines.push(`- Write only these types: ${types.join(", ")}. Difficulty: ${difficulty === "mixed" ? "a mix of easy, medium and hard" : difficulty}.`);
+  lines.push(`- Write only these types: ${types.join(", ")}.${types.length > 1 ? " Use each of them about equally often." : ""} Difficulty: ${difficulty === "mixed" ? "a mix of easy, medium and hard" : difficulty}.`);
   lines.push(`- Distractors are plausible, similar in length and style to the answer, and clearly wrong according to the source. Never use "all of the above" or "none of the above".`);
   lines.push("- The explanation says why the answer is right and why each distractor is wrong, in at most 80 words.");
   lines.push('- Transcripts are automatic captions. Where a caption garbles a standard term, use the standard term (for example SLE, not "SLA", when the lecture is about loss expectancy).');
@@ -675,6 +678,18 @@ function readOptions(g) {
   if (Array.isArray(g.correctIndexes)) correct = g.correctIndexes.map(Number);
   else if (g.correctIndex !== undefined && g.correctIndex !== null) correct = [Number(g.correctIndex)];
   return { texts, correct: Array.from(new Set(correct)).filter(i => Number.isInteger(i) && i >= 0 && i < texts.length) };
+}
+
+/**
+ * Shuffles choice options and returns { options: [{id, text}], correct: [ids] }. Models tend to
+ * list the right answer first, so the stored order is randomized (ids follow the new order).
+ */
+function shuffledOptions(texts, correctIdx, rand) {
+  const order = texts.map((t, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const options = order.map((src, k) => ({ id: OPTION_IDS[k], text: texts[src] }));
+  const correct = order.map((src, k) => (correctIdx.includes(src) ? OPTION_IDS[k] : null)).filter(Boolean);
+  return { options, correct };
 }
 
 /** True when an option list repeats itself or uses a banned catch-all. */
@@ -723,7 +738,8 @@ export function validateGenerated(g, ctx) {
     const bad = badOptions(options);
     if (bad) return fail(bad);
     if (correct.length !== 1) return fail(`${type} needs exactly one correct option (got ${correct.length})`);
-    body = { stem, options: options.map((t, i) => ({ id: OPTION_IDS[i], text: t })), correct: OPTION_IDS[correct[0]] };
+    const sh = shuffledOptions(options, correct, ctx.rand || Math.random);
+    body = { stem, options: sh.options, correct: sh.correct[0] };
     if (type === "scenario") {
       const scenario = typeof g.scenario === "string" ? g.scenario.trim() : "";
       if (scenario.length < 20 || scenario.length > 1200) return fail("scenario needs a short situation");
@@ -739,7 +755,8 @@ export function validateGenerated(g, ctx) {
     const word = correct.length === 2 ? "two" : "three";
     let mstem = stem.replace(/choose (two|three|2|3)\.?\s*$/i, `Choose ${word}.`);
     if (!/choose (two|three)\.?\s*$/i.test(mstem)) mstem = `${mstem.replace(/\s*$/, "")} Choose ${word}.`;
-    body = { stem: mstem, options: options.map((t, i) => ({ id: OPTION_IDS[i], text: t })), correct: correct.sort((a, b) => a - b).map(i => OPTION_IDS[i]), selectCount: correct.length };
+    const sh = shuffledOptions(options, correct, ctx.rand || Math.random);
+    body = { stem: mstem, options: sh.options, correct: sh.correct, selectCount: correct.length };
   } else if (type === "truefalse") {
     if (typeof g.answerTrue !== "boolean") return fail(`truefalse needs answerTrue (got ${JSON.stringify(g.answerTrue)})`);
     body = { stem, correct: g.answerTrue };

@@ -23,11 +23,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 5, the media prefix and the study tables", async () => {
+test("health reports version 6, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 5);
+  assert.equal(res.body.version, 6);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -212,7 +212,8 @@ test("Study calls ask Gemini to think less, keep the default temperature, and fa
 
 test("validateGenerated enforces each type's shape", async () => {
   const lecture = { number: 4, section: 1, objective: "1.4", domain: "1", transcript: "A salt is a random value added to each password before hashing." };
-  const ctx = { types: ALL_TYPES, difficulty: "mixed", lectureMap: new Map([[4, lecture]]) };
+  // rand() = 0.999… keeps the original order (Fisher-Yates swaps each item with itself).
+  const ctx = { types: ALL_TYPES, difficulty: "mixed", lectureMap: new Map([[4, lecture]]), rand: () => 0.9999 };
   const base = { lecture: 4, difficulty: "medium", explanation: "Because the lecture says so, clearly.", sourceQuote: "a random value added to each password" };
   const ok = g => validateGenerated(Object.assign({}, base, g), ctx);
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 2 }).ok, true);
@@ -256,6 +257,21 @@ test("quotes must really be in the lecture, allowing one corrected caption term"
   assert.equal(quoteInText("the exposure factor is set by the insurance company every year", t), false);
   assert.equal(quoteInText("asset value multiplied", t), true);
   assert.equal(quoteInText("asset value divided", t), false, "short quotes must match exactly");
+});
+
+test("answer options are shuffled before saving, keeping the key right", async () => {
+  const lecture = { number: 4, section: 1, objective: "1.4", domain: "1", transcript: "A salt is a random value added to each password before hashing." };
+  const base = { lecture: 4, difficulty: "medium", explanation: "Because the lecture says so, clearly.", sourceQuote: "a random value added to each password" };
+  const firsts = new Set();
+  for (let i = 0; i < 30; i++) {
+    const r = validateGenerated(Object.assign({}, base, { type: "single", stem: "What is a salt?", options: ["Right", "W1", "W2", "W3"].map((t, k) => ({ text: t, correct: k === 0 })) }),
+      { types: ["single"], difficulty: "mixed", lectureMap: new Map([[4, lecture]]) });
+    const b = r.row.body;
+    assert.equal(b.options.find(o => o.id === b.correct).text, "Right");
+    assert.deepEqual(b.options.map(o => o.id), ["a", "b", "c", "d"]);
+    firsts.add(b.correct);
+  }
+  assert.ok(firsts.size >= 3, "the right answer lands in different places");
 });
 
 test("hashes and sampling are stable", async () => {

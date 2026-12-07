@@ -41,11 +41,12 @@
  *                   ("pdl/media"); it was empty in the dashboard, which allowed writes anywhere.
  *   v4  2026-12-07  Study Buddy v2 (study.js): faster, sturdier question writing.
  *   v5  2026-12-07  Study Buddy v3: fuller batches (quote tolerance, retry when short).
+ *   v6  2026-12-07  Study Buddy v4: shuffled answer options, an even mix of question types.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 
-export const RELAY_VERSION = 5;
+export const RELAY_VERSION = 6;
 
 function corsHeaders(origin) {
   return {

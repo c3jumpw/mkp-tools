@@ -774,6 +774,30 @@
           "link": "#study-buddy"
         }
       ]
+    },
+    {
+      "version": "2026.12.07-7",
+      "date": "2026-12-07",
+      "title": "More varied questions",
+      "summary": "New questions mix their types more evenly, and the right answer can be any option.",
+      "versions": "index.html v20 · system-map.json v6 · pdl-relay v6",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "improved",
+          "audience": "everyone",
+          "title": "More varied questions",
+          "text": "New questions use the types you pick about equally, instead of mostly single answer and true or false. The right answer is saved in a random position too, so it isn't usually the first option even with shuffling off.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v6",
+          "text": "Study Buddy's relay shuffles answer options before saving and asks Gemini for an even mix of the chosen types."
+        }
+      ]
     }
   ]
 }
