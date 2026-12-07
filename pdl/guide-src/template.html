@@ -414,6 +414,7 @@
           <li>Transcripts and summaries</li>
           <li>Collections</li>
           <li>The Vault: terms, topics and ideas</li>
+          <li>Study Buddy: quizzes from your courses</li>
         </ul>
         <a href="#home">Start with the home screen →</a>
       </div>
@@ -424,6 +425,7 @@
           <li>Organize mode: rename, move, Trash</li>
           <li>Uploads, covers and collections</li>
           <li>Transcripts and summaries</li>
+          <li>Importing courses for Study Buddy</li>
           <li>Passcode, relay and keys</li>
           <li>System map (technical admins)</li>
         </ul>
@@ -441,6 +443,7 @@
     <a href="#listen">Listening</a>
     <a href="#collections">Collections</a>
     <a href="#vault">Vault</a>
+    <a href="#study-buddy">Study</a>
     <span class="sep" aria-hidden="true"></span>
     <a href="#admin" class="admin">Admin</a>
     <a href="#upload" class="admin">Uploads</a>
@@ -667,6 +670,53 @@
     <h3>Ideas</h3>
     <div class="prose"><p>A journal for raw thoughts. Write the idea as it comes; the summary and your reflection sit beside it without changing it.</p></div>
     {{FIG:idea}}
+  </section>
+
+  <section id="study-buddy">
+    <div class="sec-head">
+      <span class="who">Everyone</span>
+      <h2>Study Buddy</h2>
+    </div>
+    <div class="prose">
+      <p>The <b>🎓 Study</b> tab turns a course into practice. Every question is written from the course's own lectures and checked against a quote from them. Questions you miss come back after 1, 3 and then 7 days until they stick, and Study Buddy keeps every answer so you can see where you're weak and whether you're improving.</p>
+    </div>
+    {{FIG:study-home}}
+    <div class="note"><b>Readiness is an estimate.</b> For certification courses, the ring weights your mastery of each exam domain by how much of the exam it covers. It's a guide from practice, never the exam's scaled score.</div>
+
+    <h3>Starting a quiz</h3>
+    <div class="prose"><p>The quickest starts are on the home screen: the reviews that are due, <b>Quick 10</b>, a weak spot, or <b>Exam simulation</b>. <b>New quiz</b> lets you choose everything.</p></div>
+    {{FIG:study-builder}}
+    <div class="kinds">
+      <div><b>Practice</b><span>Right or wrong after each answer, with the explanation and its lecture.</span></div>
+      <div><b>Exam</b><span>Timed, with results only at the end. Flag questions and come back to them.</span></div>
+      <div><b>Flashcards</b><span>The question on the front, the answer on the back. Mark whether you knew it.</span></div>
+    </div>
+    <div class="prose"><p>Seven question types: single answer, multiple select, true or false, scenario, fill in the blank, matching and ordering. Tap <b>How sure?</b> before you answer if you like; answers you were sure of but got wrong are shown first in your results.</p></div>
+
+    <h3>Answering</h3>
+    {{FIG:study-player}}
+    <ul class="plain">
+      <li><b>Another like this</b> writes one more question on the same idea, from a different angle.</li>
+      <li><b>Report a problem</b> takes a question out of rotation until it's reviewed in the question bank.</li>
+      <li><b>Save to Vault</b> keeps the idea as a Vault topic, with the question and answer in its notes.</li>
+      <li>Closing a quiz keeps your place. <b>Resume</b> on the Study tab picks it up, even after a reload.</li>
+    </ul>
+    {{FIG:study-exam}}
+
+    <h3>Results and progress</h3>
+    {{FIG:study-results}}
+    <div class="prose"><p>From the results, <b>Retry</b> the questions you missed, get <b>new questions</b> on the subjects below your target, or <b>review every answer</b>.</p></div>
+    {{FIG:study-progress}}
+    <div class="prose"><p>The question bank lists every question with how often you've got it right. Open one to edit its wording (it's saved as a new version, so past quizzes still show what was asked), retire it, or bring a reported one back. <b>Course settings</b> on the Study tab sets the exam date and your target score, and shows how much of today's AI allowance is left.</p></div>
+
+    <h3>Course tools <span class="who admin">Admin · Organize on</span></h3>
+    {{FIG:study-tools}}
+    <ol class="do">
+      <li>Turn on <b>Organize</b> and open the <b>Study</b> tab.</li>
+      <li>Tap <b>Import course</b> and choose the course package (a <code>.json</code> file in the <code>mypd.course/v1</code> format). Check the preview, then tap <b>Import course</b>.</li>
+      <li>Tap <b>Build starter bank</b> and keep the screen open while it writes about 3 questions per lecture. You can stop and carry on later.</li>
+    </ol>
+    <div class="note admin"><b>Course text stays private.</b> Transcripts go to Study Buddy's own tables in Supabase, which only the relay can read. Nothing is added to the public library. AI questions and explanations have a daily allowance (set in the relay), because the app key is public.</div>
   </section>
 
   <section id="preferences">
@@ -1019,7 +1069,8 @@
     <details class="faq"><summary>An upload stopped partway</summary><p>The screen locked or the signal dropped. Nothing half-finished is saved, so upload the file again and keep the screen on until it says Done.</p></details>
     <details class="faq"><summary>The Vault shows an error instead of my entries</summary><p>The Vault is reached through the relay. Check the relay is running (see <a href="#setup">Setup</a>), then check <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_KEY</code> in the Worker.</p></details>
     <details class="faq"><summary>Look it up, Explain or Summarize doesn't work</summary><p>These use Gemini through the relay. Check that <code>GEMINI_API_KEY</code> is set in the Worker and that the key still has quota.</p></details>
-    <details class="faq"><summary>Something's broken and I don't know which part</summary><p>Technical admins: turn on Organize, open <a href="#system-map">System map</a> and look at the live checks. A red or amber check names the part that's failing and what to change.</p></details>
+    <details class="faq"><summary>Where do Study Buddy's questions come from?</summary><p>From the course's own lecture transcripts. The relay sends the chosen lectures to Gemini, then keeps only the questions whose supporting quote really is in that lecture. If one still looks wrong, tap <b>Report a problem</b>: it leaves rotation until it's fixed in the question bank. See <a href="#study-buddy">Study Buddy</a>.</p></details>
+        <details class="faq"><summary>Something's broken and I don't know which part</summary><p>Technical admins: turn on Organize, open <a href="#system-map">System map</a> and look at the live checks. A red or amber check names the part that's failing and what to change.</p></details>
     <details class="faq"><summary>A new cover isn't showing on my other phone</summary><p>Covers can take a few minutes to reach other devices. The device you saved on shows it straight away.</p></details>
     <details class="faq"><summary>Video sound carries on after I lock the screen</summary><p>That's on purpose, so you can keep listening. Use the lock-screen controls, or close the video to stop it.</p></details>
     <details class="faq"><summary>Today's Practice is the same track all day</summary><p>That's on purpose. It changes at midnight and only picks audio, never anything in Trash.</p></details>
@@ -1152,7 +1203,7 @@
     var links = Array.prototype.slice.call(document.querySelectorAll(".chips a"));
     var byId = {};
     links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
-    var order = ["start", "roles", "home", "browse", "listen", "summaries", "collections", "vault", "preferences",
+    var order = ["start", "roles", "home", "browse", "listen", "summaries", "collections", "vault", "study-buddy", "preferences",
                  "admin", "organize", "upload", "rename-move", "trash", "manage-collections", "covers",
                  "transcripts", "write-summaries", "setup", "system-map", "changelog", "help"];
     var navFor = { browse: "home", summaries: "listen", preferences: "vault", organize: "admin",

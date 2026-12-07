@@ -1,10 +1,10 @@
 {
-  "version": 2,
+  "version": 3,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-07",
   "sources": [
-    "c3jumpw/mkp-tools @ 91d3a92 + relay commit (pdl/index.html v15, pdl-relay/ v3)",
+    "c3jumpw/mkp-tools @ 64ed14d + Study Buddy commit (pdl/index.html v16, study.js v1, pdl-relay/ v3)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
     "pdl-relay/worker.js v3 and study.js v1, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
@@ -38,7 +38,7 @@
     {
       "id": "repo", "group": "hosting", "col": 0, "row": 1, "kind": "box",
       "title": "c3jumpw/mkp-tools · pdl/",
-      "text": "The app's files: index.html, guide.html, changelog.json, system.html and this map.",
+      "text": "The app's files: index.html, study.js, guide.html, changelog.json, system.html and this map.",
       "details": "README.md, CLAUDE.md and guide-src/ stay in Git; .vercelignore keeps them off the website. Every change adds a release to changelog.json in the same commit (pdl/CLAUDE.md).",
       "links": [{ "label": "pdl/ on GitHub", "url": "https://github.com/c3jumpw/mkp-tools/tree/main/pdl" }]
     },
@@ -68,8 +68,8 @@
     {
       "id": "app", "group": "phone", "col": 1, "row": 3, "kind": "box",
       "title": "My PD app",
-      "text": "index.html in the browser. Passcode lock; Organize marks an admin device.",
-      "details": "Opens guide.html and this map in full-screen sheets, and reads changelog.json for What's new. The passcode and the technical-admin code are soft locks that ship with the site; Organize is a switch, not a sign-in. The relay address and the public app key are set in CONFIG at the top of index.html."
+      "text": "index.html (+ study.js for the Study tab) in the browser. Passcode lock; Organize marks an admin device.",
+      "details": "Opens guide.html and this map in full-screen sheets, and reads changelog.json for What's new. The Study tab (study.js) talks only to the relay's /study/ routes; it never holds course text beyond the lecture it's showing. The passcode and the technical-admin code are soft locks that ship with the site; Organize is a switch, not a sign-in. The relay address and the public app key are set in CONFIG at the top of index.html."
     },
     {
       "id": "uploader", "group": "phone", "col": 1, "row": 5, "kind": "box",
@@ -80,8 +80,8 @@
     {
       "id": "browser", "group": "phone", "col": 1, "row": 6, "kind": "store",
       "title": "This browser",
-      "text": "localStorage: unlock, theme, speed, layout, What's new seen, admin device, caches.",
-      "details": "Keys start with pdl_. Each device keeps its own; a new address starts fresh. The technical-admin unlock for this map is pdl_techadmin_v1."
+      "text": "localStorage: unlock, theme, speed, layout, What's new seen, admin device, caches, quiz in progress.",
+      "details": "Keys start with pdl_. Each device keeps its own; a new address starts fresh. The technical-admin unlock for this map is pdl_techadmin_v1. Study Buddy keeps the chosen course (pdl_study_course_v1), a quiz in progress so a reload resumes it (pdl_study_inprogress_v1) and the last quiz settings (pdl_study_builder_v1); answers themselves are saved through the relay."
     },
     {
       "id": "rLibrary", "group": "relay", "col": 2, "row": 1, "kind": "box",

@@ -10,6 +10,7 @@ VERSION HISTORY
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src. Pin spots are remembered in
                   shots/pins.json, so a rebuild from the WebP screenshots matches.
   v4  2026-12-07  guide.html v3 in the page header (System map chapter).
+  v5  2026-12-07  guide.html v4 in the page header (Study Buddy chapter).
 """
 import base64, html, json, math, os, re, sys
 
@@ -235,6 +236,8 @@ HEADER = """<!--
     v2  2026-11-20  What's new, Change log chapter, new address mypd.mkcworkspace.com,
                     app files in c3jumpw/mkp-tools (setup chapter rewritten).
     v3  2026-12-07  System map chapter for technical admins.
+    v4  2026-12-07  Study Buddy chapter (the Study tab and course tools); every screen
+                    re-captured with the fourth tab.
 -->
 """
 full = ("<!DOCTYPE html>\n" + HEADER + "<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"

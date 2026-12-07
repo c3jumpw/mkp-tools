@@ -14,6 +14,8 @@
       c1jumpw/mkp-tools, folder pdl/media. Read directly from GitHub (API, raw,
       jsDelivr); every write goes through the pdl-relay Cloudflare Worker.
     The Vault: Supabase, through the relay. AI: Gemini, through the relay.
+    Study Buddy: study.js beside this file; courses and quiz history in Supabase,
+      through the relay's /study/ routes (pdl-relay/study.js in this repo).
 
   ASSUMPTIONS AND EDGE CASES
     - OWNER/REPO/MEDIA_PATH below point at the library, not at this file's repo.
@@ -55,6 +57,10 @@
     v15  2026-12-07  Relay in Git. No change to this file's code: the release
                      moves the relay into pdl-relay/ with a deploy workflow and
                      limits its writes to the library folder.
+    v16  2026-12-07  Study Buddy. A fourth tab, Study, loads study.js (beside
+                     this file): quizzes from imported courses, with history and
+                     analytics. This file adds the tab, #studyRoot, window.MyPD
+                     (relayFetch, organizing, onOrganize) and the guide context.
 -->
 <html lang="en">
 <head>
@@ -199,7 +205,9 @@
 
   /* view toggle */
   .view-toggle{display:flex; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px; margin-bottom:16px;}
-  .view-tab{flex:1; text-align:center; padding:8px 0; border-radius:7px; cursor:pointer; font-size:12.5px; font-weight:600; color:var(--text-dim); user-select:none;}
+  .view-tab{flex:1; text-align:center; padding:8px 0; border-radius:7px; cursor:pointer; font-size:12.5px; font-weight:600; color:var(--text-dim); user-select:none; white-space:nowrap;}
+  /* Four tabs on a phone: a touch smaller so "Collections" stays on one line. */
+  @media (max-width:420px){ .view-toggle{gap:2px;} .view-tab{font-size:11.5px; letter-spacing:-.01em;} }
   .view-tab.active{background:var(--brass-dim); color:var(--brass);}
 
   /* search + filter */
@@ -785,6 +793,7 @@
     <div class="view-tab active" data-view="browse">📁 Browse</div>
     <div class="view-tab" data-view="collections">🏷 Collections</div>
     <div class="view-tab" data-view="vault">🔐 Vault</div>
+    <div class="view-tab" data-view="study">🎓 Study</div>
   </div>
 
   <div class="controls">
@@ -815,6 +824,8 @@
   <div class="crumbs" id="crumbs"></div>
 
   <div id="listing"><div class="loading">Loading your library…</div></div>
+  <!-- Study Buddy draws here (study.js) when the Study tab is open. -->
+  <div id="studyRoot" hidden></div>
 </div>
 
 <div class="mini-player" id="miniPlayer">
@@ -1214,6 +1225,14 @@
       throw new Error(`Network error reaching the relay (${err.message}) — check the Worker URL is correct, deployed, and reachable.`);
     });
   }
+
+  // The small surface study.js (Study Buddy) uses, so it never needs this file's internals:
+  // the relay call with the app key, and whether Organize (the admin switch) is on.
+  window.MyPD = {
+    relayFetch,
+    organizing: () => el("organizeToggle").checked,
+    onOrganize: fn => el("organizeToggle").addEventListener("change", fn)
+  };
 
   el("todayDate").textContent = new Date().toLocaleDateString(undefined, { weekday:"long", month:"long", day:"numeric" });
   (function setGreeting(){
@@ -4093,6 +4112,20 @@
       document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
       tab.classList.add("active");
       currentView = tab.dataset.view;
+      // Study (study.js) replaces the library controls and listing with its own screens.
+      const studying = currentView === "study";
+      document.querySelector(".controls").style.display = studying ? "none" : "";
+      el("listing").style.display = studying ? "none" : "";
+      if (studying){
+        el("crumbs").style.display = "none";
+        el("collectionsBar").classList.remove("show");
+        el("vaultBar").classList.remove("show");
+        document.querySelector(".filters").style.display = "none";
+        if (window.StudyBuddy) window.StudyBuddy.show();
+        else el("listing").style.display = "";
+        return;
+      }
+      if (window.StudyBuddy) window.StudyBuddy.hide();
       el("crumbs").style.display = currentView === "browse" ? "flex" : "none";
       el("collectionsBar").classList.toggle("show", currentView === "collections");
       el("vaultBar").classList.toggle("show", currentView === "vault");
@@ -4335,6 +4368,7 @@
     let startY = null, armed = false, refreshing = false;
 
     function refreshCurrentView(){
+      if (currentView === "study"){ if (window.StudyBuddy) window.StudyBuddy._reload(); return; }
       if (currentView === "collections"){ loadCollectionsData().then(renderCollectionsView); return; }
       if (currentView === "vault"){
         if (vaultSubTab === "ideas") loadIdeaEntries(el("search").value.trim());
@@ -5394,6 +5428,7 @@
   (function setupGuide(){
     const overlay = el("guideOverlay"), frame = el("guideFrame");
     function sectionForContext(){
+      if (currentView === "study") return "study-buddy";
       if (el("organizeToggle").checked) return "admin";
       if (currentView === "vault") return "vault";
       if (currentView === "collections") return "collections";
@@ -5717,5 +5752,7 @@
 
 })();
 </script>
+<!-- Study Buddy (the Study tab). Bump ?v= with this file's version so phones fetch the new copy. -->
+<script src="study.js?v=16"></script>
 </body>
 </html>

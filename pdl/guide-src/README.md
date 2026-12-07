@@ -2,6 +2,7 @@
   guide-src/README.md — rebuilding My PD's guide (../guide.html)
   VERSION HISTORY
     v1  2026-11-22  Created with the move to c3jumpw/mkp-tools (includes pins.json).
+    v2  2026-12-07  Study Buddy: the mock relay behind the Study shots, and study_test.py.
 -->
 
 # Rebuilding the guide
@@ -16,6 +17,9 @@
 | `capture.py` | Opens the real `../index.html` in headless Chromium against the sample library in `mockdata.py` and takes the screenshots. Every request is answered locally; anything unknown is blocked, so the real repo and relay are never touched. |
 | `shots/` | The current screenshots (WebP), what each callout points at (`shots.json`) and where each pin was placed (`pins.json`, so a rebuild doesn't move pins that were checked by eye). |
 | `whatsnew_test.py` | Checks What's new for new, existing, admin and locked devices, plus old-address forwarding. |
+| `study_test.py` | Runs Study Buddy end to end (home, import, every question type, all three modes, reload and resume, results, progress, the bank, the reader, starter bank) against two mock relays. Needs Node. |
+
+The Study Buddy screenshots and `study_test.py` start `../../pdl-relay/test/mock-relay.mjs`: the real relay code over fake Supabase and Gemini, holding the invented sample course (`pdl-relay/test/fixtures/sample-course.json`) and a few weeks of made-up history (`seed-demo.mjs`). Never use a real course's transcripts in screenshots.
 
 ## When only text changes
 
@@ -48,6 +52,12 @@ cp /tmp/pd-guide/guide.html ../guide.html
 For a new screen, add a scenario and its callout keys to `capture.py`, an entry to `figs.py`, and `{{FIG:name}}` in `template.html`. A callout anchor beginning with `!` (for example `!T`, `!R`, `!badge`) forces where the pin goes. Without one, `build.py` picks the quietest spot beside the target.
 
 `build.py` also writes `guide-artifact.html`: the same page without the document skeleton, for publishing as a claude.ai artifact.
+
+## Checking Study Buddy
+
+```sh
+python3 study_test.py ../index.html /tmp/pd-study
+```
 
 ## Checking What's new
 

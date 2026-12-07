@@ -19,9 +19,10 @@ export const APP_KEY = "app-key-test";
  * Builds a relay with fake services. Returns { call, env, supa, gem }.
  * @param {object} [envOverrides] Extra or replacement Worker variables.
  * @param {{badEvery?: number}} [geminiOpts]
+ * @param {{now?: () => number}} [supaOpts] A clock for row timestamps.
  */
-export function createRelay(envOverrides, geminiOpts) {
-  const supa = createFakeSupabase();
+export function createRelay(envOverrides, geminiOpts, supaOpts) {
+  const supa = createFakeSupabase(supaOpts);
   const gem = createFakeGemini(geminiOpts);
   const env = Object.assign({
     OWNER: "c1jumpw", REPO: "mkp-tools", BRANCH: "main", ALLOWED_PREFIXES: "pdl/media",

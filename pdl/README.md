@@ -6,12 +6,13 @@
     v2  2026-12-07  System map for technical admins (system.html, system-map.json) and
                     the technical-admin code.
     v3  2026-12-07  The relay's code moved into this repo (pdl-relay/) with a deploy workflow.
+    v4  2026-12-07  Study Buddy (study.js, the Study tab) and where course content lives.
 -->
 
 # My PD — Personal Development Library
 
 A private, phone-first library of personal development audio, video and documents.
-It also has a Vault for words, topics and ideas, a built-in picture guide,
+It also has a Vault for words, topics and ideas, Study Buddy (quizzes from imported courses), a built-in picture guide,
 What's new notes shown by role, and a System map for technical admins.
 
 **Address:** https://mypd.mkcworkspace.com
@@ -25,6 +26,7 @@ What's new notes shown by role, and a System map for technical admins.
 | The library: media, covers, summaries, transcripts, collections, Trash | `c1jumpw/mkp-tools/pdl/media` (stays there) |
 | Saves, uploads, large-file streaming, Vault and AI calls | Cloudflare Worker `pdl-relay`; holds the GitHub token and the Supabase and Gemini keys. Its code is in `pdl-relay/` at the top of this repo, and GitHub Actions deploys it (see `pdl-relay/README.md`) |
 | Vault entries and attachments | Supabase, reached only through the relay |
+| Study Buddy: courses, private transcripts, question bank, quizzes, answers | Supabase tables `pdl_study_*` (SQL in `pdl-relay/migrations/`), reached only through the relay's `/study/` routes. `study.js` beside `index.html` draws the Study tab |
 | Old address `c1jumpw.github.io/mkp-tools/pdl/` | `c1jumpw/mkp-tools/pdl/index.html`, a small page that forwards here |
 
 The app reads the library straight from GitHub (API, raw and jsDelivr) with no keys. Every write goes through the relay. `OWNER`, `REPO` and `MEDIA_PATH` at the top of `index.html` point at the library, not at this repo.
@@ -81,3 +83,13 @@ https://mypd.mkcworkspace.com/system.html.
 ## Rebuilding the guide
 
 The guide's screenshots come from the real app running against a sample library. Every network call is answered locally, so nothing touches the real repo or relay. See `guide-src/README.md`.
+
+## Study Buddy
+
+The Study tab (`study.js`, loaded by `index.html`) turns an imported course into quizzes. A course arrives as a `mypd.course/v1` package (one `.json` file per course). With Organize on, **Course tools → Import course** sends it to the relay in parts. The course row and lecture list go first, then the transcripts in batches of 20. **Build starter bank** then writes about 3 questions per lecture.
+
+- **Private by design.** Transcripts live only in `pdl_study_lectures`, which has RLS on, no policies and no anon grants. The relay reads them with the service key. They are never written to the library repo, this repo, the guide or an artifact.
+- **Grounded questions.** The relay loads the lecture text itself, asks Gemini (`gemini-3.5-flash`) for questions and keeps only those whose quote appears in their lecture.
+- **Daily AI allowance.** The app key is public, so each day's AI work is counted in `pdl_study_usage` before Gemini is called. The limits live in `pdl-relay/wrangler.toml` (`STUDY_DAILY_LIMIT`, `STUDY_STARTER_DAILY_LIMIT`, `STUDY_EXPLAIN_DAILY_LIMIT`).
+- **Analytics run in the app.** The app computes mastery, weak spots, reviews due (1, 3 and 7 days after a miss), readiness, coverage and trends from `/study/stats` (recent answer facts and per-question totals). Each measure has one definition, in `analyze()`.
+- **Tests.** `node --test pdl-relay/test/*.test.mjs` covers the relay. `python3 guide-src/study_test.py index.html /tmp/out` covers the app against the mock relay and the invented sample course.

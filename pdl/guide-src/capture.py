@@ -11,6 +11,8 @@ VERSION HISTORY
   v2  2026-11-20  What's new shots; suppresses What's new elsewhere; range requests for media.
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src.
   v4  2026-12-07  System map shots (system.html with healthy live checks) and its header button.
+  v5  2026-12-07  Study Buddy shots: serves study.js and sends /study/ calls to a mock relay
+                  (pdl-relay/test/mock-relay.mjs --demo) holding the invented sample course.
 """
 import json, os, sys, datetime
 from urllib.parse import urlparse, unquote, parse_qs
@@ -29,7 +31,41 @@ MP3 = open(os.path.join(ASSETS, "silence.mp3"), "rb").read()
 WEBM = open(os.path.join(ASSETS, "sunrise.webm"), "rb").read()
 APP_SRC = open(APP_HTML, "rb").read()
 APP_DIR = os.path.dirname(os.path.abspath(APP_HTML))
-SYSTEM_FILES = {"/pdl/system.html": "text/html; charset=utf-8", "/pdl/system-map.json": "application/json"}
+SYSTEM_FILES = {"/pdl/system.html": "text/html; charset=utf-8", "/pdl/system-map.json": "application/json",
+                "/pdl/study.js": "text/javascript; charset=utf-8"}
+# Study Buddy's /study/ calls go to a mock relay started in run() (the real Worker code over
+# fake Supabase and Gemini, with the invented sample course and a few weeks of history).
+STUDY = {"port": None, "proc": None}
+STUDY_NOW = datetime.datetime(2026, 12, 7, 13, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-5)))
+
+
+def study_forward(route, request, u):
+    """Sends one /study/ request to the mock relay with its test app key."""
+    import urllib.request, urllib.error
+    req = urllib.request.Request(f"http://127.0.0.1:{STUDY['port']}{u.path}{'?' + u.query if u.query else ''}",
+                                 data=request.post_data_buffer if request.method not in ("GET", "HEAD") else None,
+                                 method=request.method, headers={"X-App-Key": "app-key-test", "Content-Type": "application/json"})
+    try:
+        r = urllib.request.urlopen(req, timeout=30); status, body = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, body = e.code, e.read()
+    return route.fulfill(status=status, headers=dict(CORS, **{"Content-Type": "application/json"}), body=body)
+
+
+def start_study_relay():
+    """Starts the mock relay (node) on a free port and waits for it."""
+    import socket, subprocess, time, urllib.request
+    sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1]; sock.close()
+    script = os.path.join(HERE, "..", "..", "pdl-relay", "test", "mock-relay.mjs")
+    STUDY["proc"] = subprocess.Popen(["node", script, str(port), "--demo", "--now=" + STUDY_NOW.isoformat()], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    for _ in range(80):
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/health", headers={"X-App-Key": "app-key-test"}), timeout=1)
+            STUDY["port"] = port
+            return
+        except Exception:
+            time.sleep(0.25)
+    raise SystemExit("the Study Buddy mock relay didn't start")
 TECH_HASH = __import__("re").search(rb'TECH_HASH = "([0-9a-f]{64})"', open(os.path.join(APP_DIR, "system.html"), "rb").read()).group(1).decode()
 GUIDE_SRC = None
 CHANGELOG_SRC = open(os.environ["CHANGELOG_JSON"], "rb").read() if os.environ.get("CHANGELOG_JSON") else None
@@ -128,9 +164,14 @@ def handler(route, request):
     if host == "pdl-relay.c1-jumpw.workers.dev":
         p = unquote(u.path)
         q = parse_qs(u.query)
+        if p.startswith("/study/") and STUDY["port"]:
+            return study_forward(route, request, u)
+        if method == "GET" and p == "/study/courses":   # the System map's Study Buddy check
+            return fulfill_json(route, {"courses": [{"id": "security-foundations-sample"}]})
         if method == "GET" and p == "/health":
-            return fulfill_json(route, {"ok": True, "owner": "c1jumpw", "repo": "mkp-tools", "branch": "main",
-                                        "allowed": ["pdl/media"], "vaultConfigured": True, "definitionsConfigured": True})
+            return fulfill_json(route, {"ok": True, "version": 3, "owner": "c1jumpw", "repo": "mkp-tools", "branch": "main",
+                                        "allowed": ["pdl/media"], "vaultConfigured": True, "definitionsConfigured": True,
+                                        "studyConfigured": True, "studyVersion": 1})
         if method == "GET" and p == "/contents/pdl/media/.collections.json":
             return fulfill_json(route, {"content": M.b64json(M.COLLECTIONS), "sha": "c0ffee"})
         if method == "GET" and p == "/contents/pdl/media/trash/.trash-meta.json":
@@ -588,11 +629,135 @@ def run(browser):
                                 ("preview", "#previewBox summary", "l")])
     page.context.close()
 
+    # ---------- Study Buddy ----------
+    if not ONLY or any(s.startswith("study") for s in ONLY):
+        study_shots(browser)
+
     # light theme
     page = new_page(browser, theme="light")
     ready(page)
     cap(page, "light", [("theme", "#themeToggle")])
     page.context.close()
+
+
+def study_page(browser, organize=False):
+    """The app on the Study tab, its clock at the demo's "now" (7 Dec 2026, 1 pm)."""
+    page = new_page(browser)
+    page.clock.set_fixed_time(STUDY_NOW)
+    # Repeatable shuffles and picks, so the same questions appear on every capture.
+    page.add_init_script("""(() => { let a = 42; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();""")
+    page.reload()
+    ready(page)
+    if organize:
+        page.locator(".organize-toggle .slider").click()
+    page.locator('.view-tab[data-view="study"]').click()
+    page.wait_for_selector("#studyRoot .sb-card", timeout=10000)
+    page.wait_for_timeout(400)
+    return page
+
+
+def study_shots(browser):
+    """Study Buddy: home, builder, a practice answer, results, exam, progress, course tools."""
+    start_study_relay()
+    try:
+        page = study_page(browser)
+        scroll_to(page, ".view-toggle", 8)
+        cap(page, "study-home", [("tab", '.view-tab[data-view="study"]'), ("today", "#studyRoot section[aria-label=Today] .sb-eyebrow", "l"),
+                                 ("start", "#studyRoot section[aria-label=Today] .sb-btn"), ("ring", "#studyRoot .sb-ring"),
+                                 ("domains", "#studyRoot section[aria-label=Readiness] .sb-bars .lbl", "l", 1)])
+        scroll_to(page, "#studyRoot section[aria-label='Weak spots']", 8)
+        cap(page, "study-home-2", [("weak", "#studyRoot section[aria-label='Weak spots'] .sb-item", "l"),
+                                   ("quick", "#studyRoot section[aria-label='Quick actions'] .sb-btn", "c", 0),
+                                   ("exam", "#studyRoot section[aria-label='Quick actions'] .sb-btn", "c", 2),
+                                   ("recent", "#studyRoot section[aria-label='Recent quizzes'] .sb-item", "r", 0)])
+
+        # Progress (before any new quiz, so the trend is the demo's three weeks)
+        page.locator("#studyRoot button", has_text="Progress").click()
+        page.wait_for_selector("#studySheet svg[aria-label^='Score per quiz']")
+        cap(page, "study-progress", [("tabs", "#studySheet .sb-seg", "l"), ("trend", "#studySheet section[aria-label='Score trend'] svg", "!T"),
+                                     ("mastery", "#studySheet section[aria-label=Mastery] h3", "l")])
+        page.locator("#studySheet .sb-back").click()
+        page.wait_for_timeout(300)
+
+        # New quiz
+        page.locator("#studyRoot button", has_text="New quiz").click()
+        page.wait_for_selector("#studySheet .sb-checks")
+        page.locator("#studySheet .sb-check").nth(1).click()
+        page.locator("#studySheet .sb-seg button", has_text="10").first.click()
+        cap(page, "study-builder", [("presets", "#studySheet .sb-chip", "l", 0), ("subjects", "#studySheet .sb-check", "l", 1),
+                                    ("count", "#studySheet .sb-seg button", "c", 1), ("types", "#studySheet .sb-chip[aria-pressed=true]", "c", 0),
+                                    ("start", "#studySheet .sb-foot .sb-btn")])
+        page.locator("#studySheet .sb-back").click()
+        page.wait_for_timeout(300)
+
+        # Practice: the due reviews (bank questions). Answer as someone would, one wrong but sure.
+        page.locator("#studyRoot section[aria-label=Today] .sb-btn").click()
+        page.wait_for_selector("#studySheet .sb-q-stem", timeout=10000)
+        answer = """() => { const s = document.querySelector('#studySheet');
+          const o = s.querySelector('.sb-opt input'); if (o) o.click();
+          const t = s.querySelector('input[type=text].sb-input'); if (t){ t.value = 'eradication'; t.dispatchEvent(new Event('input', {bubbles: true})); }
+          s.querySelectorAll('.sb-match select').forEach((x, i) => { x.selectedIndex = 1 + i; x.dispatchEvent(new Event('change', {bubbles: true})); }); }"""
+        # Skip ahead (answer, Check, Next) to the first single-answer question, then answer it wrong.
+        for _ in range(8):
+            if page.locator("#studySheet .sb-opt input[type=radio]").count() >= 4:
+                break
+            page.evaluate(answer)
+            page.locator("#studySheet button", has_text="Check answer").click()
+            page.locator("#studySheet button", has_text="Next question").click()
+            page.wait_for_timeout(150)
+        opts = page.locator("#studySheet .sb-opt")
+        opts.nth(opts.count() - 1).click()
+        page.get_by_role("button", name="Sure", exact=True).click()
+        page.clock.set_fixed_time(STUDY_NOW + datetime.timedelta(seconds=41))
+        page.locator("#studySheet button", has_text="Check answer").click()
+        page.wait_for_selector("#studySheet .sb-feedback")
+        scroll_to(page, "#studySheet .sb-q-stem", 70)
+        cap(page, "study-player", [("verdict", "#studySheet .sb-feedback .verdict", "l"), ("right", "#studySheet .sb-opt.right", "r"),
+                                   ("quote", "#studySheet .sb-quote", "l"), ("lecture", "#studySheet .sb-feedback .sb-btn.small", "l", 0),
+                                   ("ask", "#studySheet button:has-text('Ask why')", "l")])
+        for _ in range(10):
+            if page.locator("#studySheet button", has_text="See results").count():
+                break
+            page.locator("#studySheet button", has_text="Next question").click()
+            page.wait_for_timeout(150)
+            page.evaluate(answer)
+            page.locator("#studySheet button", has_text="Check answer").click()
+        page.clock.set_fixed_time(STUDY_NOW + datetime.timedelta(minutes=4, seconds=12))
+        page.locator("#studySheet button", has_text="See results").click()
+        page.wait_for_selector("#studySheet .sb-big", timeout=10000)
+        cap(page, "study-results", [("score", "#studySheet .sb-big", "l"), ("target", "#studySheet .sb-target b"),
+                                    ("objective", "#studySheet section[aria-label='By objective'] h3", "l"),
+                                    ("sure", "#studySheet section[aria-label='Sure, but wrong'] h3", "l")])
+        page.locator("#studySheet button", has_text="Done").click()
+        page.wait_for_timeout(500)
+
+        # Exam simulation, part way through (left open; it isn't finished)
+        page.clock.set_fixed_time(STUDY_NOW + datetime.timedelta(minutes=10))
+        page.locator("#studyRoot .sb-btn", has_text="Exam simulation").click()
+        page.wait_for_selector("#studySheet .sb-cells", timeout=10000)
+        for i in range(6):
+            page.evaluate(answer)
+            if i == 2:
+                page.locator("#studySheet button", has_text="Flag").first.click()
+            page.locator("#studySheet button", has_text="Next").first.click()
+            page.wait_for_timeout(120)
+        page.clock.set_fixed_time(STUDY_NOW + datetime.timedelta(minutes=17, seconds=42))
+        page.wait_for_timeout(1300)
+        cap(page, "study-exam", [("timer", "#studySheet .sb-timer"), ("flag", "#studySheet button:has-text('Flag')", "l"),
+                                 ("cells", "#studySheet .sb-cell.flag"), ("finish", "#studySheet button:has-text('Finish exam')")])
+        page.context.close()
+
+        # Course tools (Organize on)
+        page = study_page(browser, organize=True)
+        scroll_to(page, "#studyRoot section[aria-label='Course tools']", 260)
+        cap(page, "study-tools", [("import", "#studyRoot section[aria-label='Course tools'] .sb-btn", "c", 0),
+                                  ("starter", "#studyRoot section[aria-label='Course tools'] .sb-btn", "c", 1)])
+        page.context.close()
+    finally:
+        if STUDY["proc"]:
+            STUDY["proc"].terminate()
+        STUDY["port"] = None
 
 
 with sync_playwright() as p:

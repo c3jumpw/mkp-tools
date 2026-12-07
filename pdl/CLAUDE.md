@@ -8,6 +8,8 @@
                     the System map test before pushing.
     v3  2026-12-07  The relay is in Git (pdl-relay/): its tests before pushing, and where its
                     settings live.
+    v4  2026-12-07  Study Buddy (study.js): the parse check covers it, its test before pushing,
+                    and course content stays private (section 6).
 -->
 
 # Working on My PD
@@ -56,10 +58,12 @@ Media, covers, summaries, transcripts, collections and Trash live in `c1jumpw/mk
 - Never put the passcode into `guide.html`, `changelog.json` or a README.
 - Never write the technical-admin code anywhere. Only its salted hash lives in `system.html` (`TECH_HASH`).
 - `system-map.json` is public: names of secrets and routes are fine, values never are.
+- Course content (transcripts) imported into Study Buddy is private: it lives only in the `pdl_study_lectures` table, read by the relay. Never put course packages or transcripts in this repo, the library repo, the guide or an artifact. Test and guide screenshots use the invented sample course in `pdl-relay/test/fixtures/`.
 
 ## 7. Before pushing
 
-- `index.html` script parses: `node -e "new Function(require('fs').readFileSync('pdl/index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1])"`.
+- The scripts parse: `node -e "new Function(require('fs').readFileSync('pdl/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1])" && node --check pdl/study.js`.
+- Run `guide-src/study_test.py` if `study.js` or the Study tab changed (Study Buddy against the mock relay).
 - Open the app with the sample library (`guide-src/whatsnew_test.py`) if What's new or roles changed.
 - Run `guide-src/systemmap_test.py` if `system.html` or `system-map.json` changed.
 - Run `node --test pdl-relay/test/*.test.mjs` if anything in `pdl-relay/` changed. A push to `pdl-relay/` deploys the relay (`.github/workflows/pdl-relay.yml`); after it, check the System map's Relay check.

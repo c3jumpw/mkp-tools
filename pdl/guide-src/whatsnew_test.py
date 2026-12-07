@@ -5,6 +5,7 @@ usage: whatsnew_test.py <app_html> <out_dir>   (env CHANGELOG_JSON, GUIDE_HTML)
 VERSION HISTORY
   v1  2026-11-20  What's new for new, existing, admin and locked devices; old-address forwarding.
   v2  2026-11-22  Reads the passcode from the app under test instead of hardcoding it.
+  v3  2026-12-07  Serves study.js beside the app on every host it's opened from.
 """
 import os, re, sys, json, datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +23,8 @@ state = {"changelog": CHANGELOG, "new_home_up": True}
 def handler(route, request):
     from urllib.parse import urlparse
     u = urlparse(request.url)
+    if u.path.endswith("/study.js") and u.hostname in ("mypd.mkcworkspace.com", "c1jumpw.github.io", "app.local"):
+        return route.fulfill(status=200, headers={"Content-Type": "text/javascript"}, body=open(os.path.join(ns["APP_DIR"], "study.js"), "rb").read())
     if u.hostname == "app.local" and u.path == "/pdl/changelog.json":
         return route.fulfill(status=200, headers={"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"}, body=state["changelog"])
     if u.hostname == "c1jumpw.github.io":

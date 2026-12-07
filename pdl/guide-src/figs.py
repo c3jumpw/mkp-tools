@@ -8,6 +8,7 @@ VERSION HISTORY
   v2  2026-11-20  What's new figure.
   v3  2026-11-22  Moved to c3jumpw/mkp-tools/pdl/guide-src.
   v4  2026-12-07  System map figures; the System map button on the Organize figure.
+  v5  2026-12-07  Study Buddy figures (home, builder, player, results, exam, progress, tools).
 """
 
 FIGS = {
@@ -182,6 +183,83 @@ FIGS = {
         "alt": "The home screen in the light theme.",
         "items": [
             ("theme", "Theme", "☀️ means light is on. Tap again for dark."),
+        ],
+    },
+    # ---------------- Study Buddy ----------------
+    "study-home": {
+        "shots": ["study-home", "study-home-2"],
+        "caps": ["Today and readiness", "Weak spots and quick starts"],
+        "alt": {"study-home": "The Study tab: a sample course with 6 reviews due, a 70% readiness ring and mastery bars for three exam domains.",
+                "study-home-2": "Further down: three weak spots, Quick 10, New quiz, Exam simulation, Retry missed, and recent quizzes with scores."},
+        "items": [
+            ("study-home:tab", "🎓 Study", "The fourth tab. Your courses' quizzes and progress."),
+            ("study-home:today", "Today", "Questions due for review, your streak, and days to the exam."),
+            ("study-home:start", "Start", "Starts the reviews that are due, or a Quick 10 when nothing is."),
+            ("study-home:ring", "Readiness", "An estimate from your practice, weighted like the exam. Not an exam score."),
+            ("study-home:domains", "Mastery", "Your last 20 answers per subject; newer ones count more. Tap one to practise it."),
+            ("study-home-2:weak", "Weak spots", "Your three lowest subjects. Tap to practise one."),
+            ("study-home-2:quick", "Quick 10", "Ten questions across the course, unseen ones first."),
+            ("study-home-2:exam", "Exam simulation", "The exam's length and time limit, drawn across domains by their weight."),
+            ("study-home-2:recent", "Recent quizzes", "Tap one to review every answer."),
+        ],
+    },
+    "study-builder": {
+        "shots": ["study-builder"],
+        "alt": "New quiz: presets, subjects by domain with Threats ticked, 10 questions, question types, difficulty and mode, and Start quiz.",
+        "items": [
+            ("presets", "Start from", "Due reviews, weak spots, lectures you haven't practised, or what you missed last time."),
+            ("subjects", "Subjects", "By domain, section or single lectures. None ticked means the whole course."),
+            ("count", "How many", "5 to 90, or type another number."),
+            ("types", "Question types", "Any mix of the seven types."),
+            ("start", "Start quiz", "Uses unseen bank questions first and writes new ones for the rest (More options changes this)."),
+        ],
+    },
+    "study-player": {
+        "shots": ["study-player"],
+        "alt": "A practice question answered wrongly: the right answer is outlined in green, with the explanation and a quote from the lecture.",
+        "items": [
+            ("verdict", "Right away", "In Practice you see right or wrong after each answer."),
+            ("right", "The right answer", "Outlined in green; yours in red when it's different."),
+            ("quote", "From the lecture", "Every question is checked against a quote from its lecture."),
+            ("lecture", "Lecture", "Opens the lecture's transcript. Open on Udemy plays the video."),
+            ("ask", "Ask why", "A short explanation of your answer, with room for a follow-up question."),
+        ],
+    },
+    "study-results": {
+        "shots": ["study-results"],
+        "alt": "Results: 2 of 6 against an 85% target, a breakdown by objective and by question type, and a Sure, but wrong list.",
+        "items": [
+            ("score", "Score", "Right answers out of the quiz, and the time it took."),
+            ("target", "Your target", "The line marks your target score (85% unless you change it)."),
+            ("objective", "By objective", "Where the misses were. Subjects below target can get new questions."),
+            ("sure", "Sure, but wrong", "Answers you were sure of that were wrong: likely misconceptions, worth reviewing first."),
+        ],
+    },
+    "study-exam": {
+        "shots": ["study-exam"],
+        "alt": "Exam simulation, question 7 of 30, 22 minutes left, with a grid of all questions showing answered, flagged and current.",
+        "items": [
+            ("timer", "Time left", "The quiz finishes itself when it runs out."),
+            ("flag", "Flag", "Mark a question to come back to."),
+            ("cells", "All questions", "Tap a number to jump. Filled is answered, red is flagged, outlined is where you are."),
+            ("finish", "Finish exam", "Warns about unanswered and flagged questions first."),
+        ],
+    },
+    "study-progress": {
+        "shots": ["study-progress"],
+        "alt": "Progress, Trends tab: 120 answers, 68% right, a score trend rising from 60% to 80%, and mastery by domain.",
+        "items": [
+            ("tabs", "Three views", "Attempts (every quiz), Trends, and the question bank."),
+            ("trend", "Score trend", "Practice as a line, exam simulations as rings, your target dashed."),
+            ("mastery", "Mastery", "By domain, and by objective underneath. Accuracy and time by question type follow."),
+        ],
+    },
+    "study-tools": {
+        "shots": ["study-tools"],
+        "alt": "With Organize on, a Course tools card with Import course and Build starter bank.",
+        "items": [
+            ("import", "Import course", "Choose a course package (.json). It shows a preview before anything is saved."),
+            ("starter", "Build starter bank", "Writes about 3 questions per lecture, so quizzes start straight from the bank."),
         ],
     },
     # ---------------- admin ----------------

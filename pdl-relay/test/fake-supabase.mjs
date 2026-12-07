@@ -18,7 +18,7 @@
  *   study.js fails loudly here instead of silently passing.
  *
  * VERSION HISTORY
- *   v1  2026-12-07  First version.
+ *   v1  2026-12-07  First version; opts.now pins the clock for row timestamps.
  */
 
 const TYPES = ["single", "multi", "truefalse", "scenario", "fill", "matching", "ordering"];
@@ -68,10 +68,11 @@ const TABLES = {
   }
 };
 
-let clock = Date.parse("2026-12-01T09:00:00Z");
-/** A strictly increasing ISO timestamp, so ordering in tests is deterministic. */
+let clock = 0;
+let baseNow = () => Date.now();
+/** A strictly increasing ISO timestamp (at least 1 s apart), so ordering in tests is deterministic. */
 function now() {
-  clock = Math.max(clock + 1000, Date.now() - 3 * 86400000);
+  clock = Math.max(clock + 1000, baseNow());
   return new Date(clock).toISOString();
 }
 
@@ -81,6 +82,8 @@ function now() {
  */
 export function createFakeSupabase(opts) {
   const url = (opts && opts.url) || "https://fake-supabase.test";
+  // opts.now: a clock for row timestamps (the mock relay pins it for repeatable screenshots).
+  if (opts && typeof opts.now === "function") baseNow = opts.now;
   const db = {};
   Object.keys(TABLES).forEach(t => { db[t] = []; });
   const calls = [];
@@ -216,7 +219,7 @@ export function createFakeSupabase(opts) {
     try {
       if (path === "rpc/pdl_study_bump_usage" && method === "POST") {
         const { p_kind, p_n, p_limit } = JSON.parse(bodyText);
-        const day = new Date().toISOString().slice(0, 10);
+        const day = new Date(baseNow()).toISOString().slice(0, 10);
         let row = db.pdl_study_usage.find(r => r.day === day && r.kind === p_kind);
         const cur = row ? row.n : 0;
         if (cur + p_n > p_limit) return reply(null);

@@ -611,7 +611,9 @@
       "summary": "The relay is now deployed from GitHub, only writes inside the library, and is ready for Study Buddy.",
       "versions": "index.html v15 · system.html v2 · system-map.json v2 · pdl-relay v3",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "64ed14d"
+      ],
       "items": [
         {
           "type": "changed",
@@ -632,6 +634,59 @@
           "title": "System map: relay code and Study Buddy",
           "text": "The map shows where the relay's code lives and the new Study Buddy routes and tables, with a Study Buddy check. The Relay check names the relay version.",
           "link": "#system-map"
+        }
+      ]
+    },
+    {
+      "version": "2026.12.07-3",
+      "date": "2026-12-07",
+      "title": "Study Buddy",
+      "summary": "A Study tab that turns your courses into practice quizzes, brings back what you miss, and shows how ready you are.",
+      "versions": "index.html v16 · study.js v1 · guide.html v4 · system-map.json v3 · pdl-relay v3",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "🎓 Study Buddy",
+          "text": "A new Study tab turns a course into practice quizzes written from its own lectures: seven question types, and Practice, Exam or Flashcards modes. Quick 10, weak spots and exam simulations start in one tap.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "Questions that come back",
+          "text": "Questions you miss come back after 1, 3 and 7 days until they stick. Today shows how many are due, your streak and the days left to your exam.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "Progress and readiness",
+          "text": "See mastery by subject, your weak spots, your score trend, accuracy and time by question type, and for certification courses a readiness estimate (never an exam score).",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "Ask why",
+          "text": "Every answer shows why, with a quote from its lecture and a link to read it. Ask why for more, save the idea to the Vault, or report a question that looks wrong.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "new",
+          "audience": "admin",
+          "title": "Import course",
+          "text": "With Organize on, Course tools on the Study tab imports a course package. Its transcripts stay private in Study Buddy's own tables, which only the relay can read; nothing is added to the library.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "new",
+          "audience": "admin",
+          "title": "Build starter bank",
+          "text": "Writes about 3 checked questions per lecture so quizzes can start from the bank. AI questions and explanations have a daily allowance, set in the relay.",
+          "link": "#study-buddy"
         }
       ]
     }
