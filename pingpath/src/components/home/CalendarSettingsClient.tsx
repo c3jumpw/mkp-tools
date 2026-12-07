@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CalendarFeed } from "@/lib/types";
 import { addCalendarFeed, removeCalendarFeed, syncCalendarFeeds } from "@/app/(app)/home/actions";
+import { MONTH_NAMES } from "@/lib/occasions";
 
 export type FeedView = {
   id: string;
@@ -23,6 +24,7 @@ export default function CalendarSettingsClient({ feeds }: { feeds: FeedView[] })
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [listMonth, setListMonth] = useState("");
 
   function add() {
     setError("");
@@ -71,7 +73,8 @@ export default function CalendarSettingsClient({ feeds }: { feeds: FeedView[] })
       <h1 className="font-display text-2xl md:text-3xl mt-3 mb-2">Calendar sync</h1>
       <p className="text-sm text-muted mb-6">
         PingPath reads your Google birthdays &amp; anniversaries calendar, matches the names to your contacts, and shows
-        what&apos;s coming up on the home page. It only reads the calendar; it never changes it.
+        what&apos;s coming up on the home page. It only reads the calendar; it never changes it. To put a birthday you
+        added in PingPath into Google, use Add to Google Calendar on that person&apos;s page.
       </p>
 
       {feeds.length > 0 && (
@@ -115,6 +118,36 @@ export default function CalendarSettingsClient({ feeds }: { feeds: FeedView[] })
           ))}
         </section>
       )}
+
+      <section id="birthday-list" className="rounded-xl border border-line p-4 mb-8">
+        <h2 className="font-display text-lg">Birthday list</h2>
+        <p className="text-sm text-muted mt-1 mb-3">
+          Every birthday and special date as a spreadsheet, January to December, with each person&apos;s phone and
+          tags. Pick a month for a monthly list.
+        </p>
+        <div className="flex gap-2">
+          <select
+            value={listMonth}
+            onChange={(e) => setListMonth(e.target.value)}
+            aria-label="Which month"
+            className="rounded-lg bg-surface-2 border border-line px-3 py-2 text-sm"
+          >
+            <option value="">All months</option>
+            {MONTH_NAMES.map((m, i) => (
+              <option key={m} value={i + 1}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <a
+            href={`/settings/calendar/export${listMonth ? `?month=${listMonth}` : ""}`}
+            download
+            className="text-sm px-4 py-2 rounded-lg bg-accent font-medium hover:bg-accent-hover whitespace-nowrap"
+          >
+            <span className="text-bg">Download list</span>
+          </a>
+        </div>
+      </section>
 
       <section className="rounded-xl border border-line p-4 space-y-3">
         <h2 className="font-display text-lg">{feeds.length ? "Add another calendar" : "Connect your calendar"}</h2>

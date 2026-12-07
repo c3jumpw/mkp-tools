@@ -379,6 +379,7 @@ export default function GuidePage() {
                     <MiniInput value="14 ▾" />
                     <MiniInput value="1994" />
                   </span>
+                  <span className="block text-[9px] text-accent mt-0.5">Add to Google Calendar ↗</span>
                 </Mark>
                 <Mark n={3}>
                   <span className="block text-[9px] text-muted mb-0.5">Special dates</span>
@@ -420,7 +421,10 @@ export default function GuidePage() {
                   title: "Phone numbers",
                   body: "Every number they have, each with a label (Mobile, Work, Home, or your own word). The first is the main one that texts and calls use; Make main moves another to the top. Save changes appears as soon as you edit a field.",
                 },
-                { title: "Birthday", body: "Month and day. The year is optional; with it, Home shows the age they're turning." },
+                {
+                  title: "Birthday",
+                  body: "Month and day. The year is optional; with it, Home shows the age they're turning. Add to Google Calendar opens a yearly “Name Bday” event ready to save in your birthdays calendar (anniversaries get one too); once it's saved, the next calendar sync links it to them.",
+                },
                 {
                   title: "Special dates",
                   body: (
@@ -839,7 +843,8 @@ export default function GuidePage() {
             <ul className="text-sm text-muted mt-3 space-y-1.5 list-disc pl-5">
               <li>Names that exactly match a contact are linked automatically. The rest wait on Home under “From your calendar, not linked yet”.</li>
               <li>It re-syncs on its own when you open Home (every 6 hours at most), or tap Sync now.</li>
-              <li>PingPath only reads the calendar. It never changes it.</li>
+              <li>PingPath only reads the calendar. It never changes it. To put a birthday you typed into PingPath into Google, use Add to Google Calendar on their contact page.</li>
+              <li>Birthday list (on the same page) downloads every birthday and special date as a spreadsheet, January to December, or one month at a time.</li>
             </ul>
           </div>
 
@@ -1085,6 +1090,14 @@ const FAQ = [
   {
     q: "A contact has disappeared",
     a: "They're probably hidden. On Contacts, tick Show hidden, open them, and tick Visible in contact list.",
+  },
+  {
+    q: "Does a birthday I add in PingPath go into Google Calendar?",
+    a: "Not by itself: PingPath only reads your Google Calendar. On their contact page, tap Add to Google Calendar under the birthday, check it's going into your birthdays calendar and repeats every year, then Save. The next calendar sync links it back to them.",
+  },
+  {
+    q: "Can I get a list of everyone's birthdays?",
+    a: "Settings › Calendar sync › Birthday list. Pick All months or one month and tap Download list for a spreadsheet with names, dates, ages, phone numbers and tags.",
   },
   {
     q: "Can I change a birthday that came from Google Calendar?",

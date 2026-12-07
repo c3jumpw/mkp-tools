@@ -37,12 +37,15 @@ export default function ContactDetailClient({
   memberships,
   activity,
   occasions,
+  googleCalendarId = null,
 }: {
   contact: Contact;
   allTags: Tag[];
   memberships: Membership[];
   activity: ActivityLogEntry[];
   occasions: Occasion[];
+  /** The connected Google birthdays calendar, so "Add to Google Calendar" can put dates straight into it. */
+  googleCalendarId?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -213,7 +216,12 @@ export default function ContactDetailClient({
         )}
       </section>
 
-      <ContactOccasions contactId={contact.id} occasions={occasions} />
+      <ContactOccasions
+        contactId={contact.id}
+        contactName={contact.full_name}
+        occasions={occasions}
+        googleCalendarId={googleCalendarId}
+      />
 
       <section className="mb-6">
         <label className="block text-xs text-muted mb-1.5">Tags</label>

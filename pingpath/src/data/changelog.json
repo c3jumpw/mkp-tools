@@ -2,10 +2,36 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.8.0",
+      "date": "2026-12-06",
+      "title": "Birthdays into Google Calendar, and a birthday list",
+      "summary": "A birthday you add in PingPath can go into your Google birthdays calendar in one tap, and you can download everyone's birthdays as a spreadsheet.",
+      "slides": ["contact-dates", "settings-calendar"],
+      "changes": [
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Add to Google Calendar",
+          "detail": "Under a birthday (or anniversary) you typed into PingPath, Add to Google Calendar opens a yearly “Name Bday” event ready to save in your birthdays calendar. Once it's saved there, the next calendar sync links it to the contact, so it lives in one place.",
+          "slide": "contact-dates"
+        },
+        {
+          "kind": "new",
+          "area": "Settings",
+          "audience": "everyone",
+          "title": "Download a birthday list",
+          "detail": "Settings › Calendar sync › Birthday list downloads every birthday and special date as a spreadsheet, January to December or one month at a time, with ages, phone numbers and tags.",
+          "slide": "settings-calendar"
+        }
+      ]
+    },
+    {
       "version": "1.7.0",
       "date": "2026-12-05",
       "title": "Your iPhone contacts, synced",
       "summary": "Connect iCloud once and new people on your iPhone come into PingPath on their own, marked New. It's one way: PingPath reads your iPhone and never changes it.",
+      "deployments": ["dpl_3UmEQMUw19zCZCcxbtmeqHh5VRdq"],
       "slides": ["settings-iphone"],
       "changes": [
         {

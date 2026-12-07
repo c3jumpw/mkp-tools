@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import ContactDetailClient from "@/components/contacts/ContactDetailClient";
+import { calendarIdFromFeedUrl } from "@/lib/googleCalendarLink";
 import type { ActivityLogEntry, Channel, Contact, EventContact, Occasion, Tag } from "@/lib/types";
 
 export default async function ContactDetailPage({
@@ -17,6 +18,7 @@ export default async function ContactDetailPage({
     { data: memberships },
     { data: activity },
     { data: occasions },
+    { data: feeds },
   ] = await Promise.all([
     supabase
       .from("pingpath_contacts")
@@ -36,7 +38,10 @@ export default async function ContactDetailPage({
       .order("created_at", { ascending: false })
       .limit(50),
     supabase.from("pingpath_occasions").select("*").eq("contact_id", id),
+    supabase.from("pingpath_calendar_feeds").select("url").order("created_at"),
   ]);
+  // Only the calendar's ID goes to the browser, never the secret link.
+  const googleCalendarId = (feeds || []).map((f) => calendarIdFromFeedUrl(f.url)).find(Boolean) ?? null;
 
   if (error || !raw) notFound();
 
@@ -76,6 +81,7 @@ export default async function ContactDetailPage({
       })[]}
       activity={(activity as ActivityLogEntry[]) || []}
       occasions={(occasions as Occasion[]) || []}
+      googleCalendarId={googleCalendarId}
     />
   );
 }

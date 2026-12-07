@@ -230,9 +230,10 @@ export const SLIDES: Slide[] = [
     callouts: [
       { label: "Birthday", note: "Add the year to see the age they're turning.", at: { sel: "#contact-birthday-month", up: "div.rounded-xl" } },
       { label: "Special dates", note: "Tap Edit to change or delete one.", at: { sel: "button", text: "Edit", exact: true, nth: 0, up: "div.rounded-xl" } },
+      { label: "Into Google Calendar", note: "Opens a yearly “Name Bday” event ready to save in your birthdays calendar.", at: { sel: "a", text: "Add to Google Calendar", nth: 0 } },
       { label: "Add another", note: "Choose Anniversary or Other event…, then name it.", at: { sel: "button", text: "+ Add special date" } },
     ],
-    tip: "Dates that come from your Google Calendar say so. Change those in Google Calendar, or tap Unlink and type the date here.",
+    tip: "Dates that come from your Google Calendar say so. Change those in Google Calendar, or tap Unlink and type the date here. Once you save the event in Google, the next sync links it here.",
   },
   {
     id: "contact-tags",
@@ -436,6 +437,7 @@ export const SLIDES: Slide[] = [
     screen: "settings/calendar",
     callouts: [
       { label: "Your connected calendar", note: "What it found, with Sync now and Remove.", at: { sel: "section", nth: 0 } },
+      { label: "Birthday list", note: "Every birthday and special date as a spreadsheet, or one month at a time.", at: { sel: "#birthday-list" } },
       { label: "Where to find the link", note: "Do this on a computer; Google's phone app doesn't show it.", at: { sel: "ol" } },
       { label: "Paste it here", note: "Treat it like a password. PingPath keeps it on the server and only shows it masked.", at: { sel: "#feed-url" } },
     ],

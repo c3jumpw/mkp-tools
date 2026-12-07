@@ -15,6 +15,7 @@ import {
 } from "@/lib/occasions";
 import OccasionDateInput, { isCompleteDate } from "@/components/OccasionDateInput";
 import { saveSpecialDate, setContactOccasion, unlinkOccasion } from "@/app/(app)/home/actions";
+import { googleCalendarEventLink } from "@/lib/googleCalendarLink";
 
 /** "In 5 days" depends on the viewer's own date, so it's filled in after mount. */
 function useToday() {
@@ -29,11 +30,16 @@ const sameDate = (a: SimpleDate | null, b: SimpleDate | null) =>
 /** Birthday plus any number of special dates on a contact's page. */
 export default function ContactOccasions({
   contactId,
+  contactName,
   occasions,
+  googleCalendarId = null,
 }: {
   contactId: string;
+  contactName: string;
   occasions: Occasion[];
+  googleCalendarId?: string | null;
 }) {
+  const google = { name: contactName, calendarId: googleCalendarId };
   const [adding, setAdding] = useState(false);
   const calendarBirthday = occasions.find((o) => o.kind === "birthday" && o.source === "calendar") || null;
   const manualBirthday = occasions.find((o) => o.kind === "birthday" && o.source === "manual") || null;
@@ -54,7 +60,7 @@ export default function ContactOccasions({
           {calendarBirthday ? (
             <CalendarRow occ={calendarBirthday} />
           ) : (
-            <BirthdayEditor contactId={contactId} manual={manualBirthday} />
+            <BirthdayEditor contactId={contactId} manual={manualBirthday} google={google} />
           )}
         </div>
       </div>
@@ -66,7 +72,7 @@ export default function ContactOccasions({
             o.source === "calendar" ? (
               <CalendarRow key={o.id} occ={o} />
             ) : (
-              <SpecialDateRow key={o.id} contactId={contactId} occ={o} />
+              <SpecialDateRow key={o.id} contactId={contactId} occ={o} google={google} />
             )
           )}
           {adding && <SpecialDateRow contactId={contactId} onClose={() => setAdding(false)} />}
@@ -125,9 +131,56 @@ function CalendarRow({ occ }: { occ: Occasion }) {
   );
 }
 
-function BirthdayEditor({ contactId, manual }: { contactId: string; manual: Occasion | null }) {
+type GoogleTarget = { name: string; calendarId: string | null };
+
+/**
+ * Opens Google Calendar with a yearly "Name Bday" (or "Name Anniversary")
+ * event ready to save. Once it's saved there, the next calendar sync links
+ * it to this contact and it shows as "From your Google Calendar".
+ */
+function AddToGoogle({
+  occ,
+  google,
+  highlight = false,
+  compact = false,
+}: {
+  occ: { kind: "birthday" | "anniversary"; month: number; day: number; year: number | null };
+  google: GoogleTarget;
+  highlight?: boolean;
+  /** Just the link, for a second date on the same page. */
+  compact?: boolean;
+}) {
+  // The event starts on the next occurrence in the viewer's own time zone, so it's built after mount.
+  const today = useToday();
+  if (!today) return null;
+  const href = googleCalendarEventLink({ ...occ, name: google.name, calendarId: google.calendarId }, today);
+  return (
+    <div className={highlight ? "mt-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2" : "mt-2"}>
+      <a href={href} target="_blank" rel="noreferrer" className="text-xs inline-flex items-center gap-1">
+        <span className="text-accent hover:text-accent-hover">Add to Google Calendar ↗</span>
+      </a>
+      {!compact && (
+        <p className="text-[11px] text-muted mt-0.5">
+          Opens a yearly “{google.name.trim()} {occ.kind === "birthday" ? "Bday" : "Anniversary"}” event. Check it&apos;s
+          in your birthdays calendar and repeats yearly, then Save.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function BirthdayEditor({
+  contactId,
+  manual,
+  google,
+}: {
+  contactId: string;
+  manual: Occasion | null;
+  google: GoogleTarget;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [justSaved, setJustSaved] = useState(false);
   const initial: SimpleDate | null = manual ? { month: manual.month, day: manual.day, year: manual.year } : null;
   const [value, setValue] = useState<SimpleDate | null>(initial);
   const [error, setError] = useState("");
@@ -138,6 +191,7 @@ function BirthdayEditor({ contactId, manual }: { contactId: string; manual: Occa
     startTransition(async () => {
       try {
         await setContactOccasion(contactId, "birthday", next);
+        setJustSaved(!!next);
         router.refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't save.");
@@ -174,6 +228,13 @@ function BirthdayEditor({ contactId, manual }: { contactId: string; manual: Occa
         )}
         {error && <span className="text-xs text-rust">{error}</span>}
       </div>
+      {manual && !dirty && (
+        <AddToGoogle
+          occ={{ kind: "birthday", month: manual.month, day: manual.day, year: manual.year }}
+          google={google}
+          highlight={justSaved}
+        />
+      )}
     </div>
   );
 }
@@ -186,10 +247,12 @@ function SpecialDateRow({
   contactId,
   occ,
   onClose,
+  google,
 }: {
   contactId: string;
   occ?: Occasion;
   onClose?: () => void;
+  google?: GoogleTarget;
 }) {
   const router = useRouter();
   const today = useToday();
@@ -246,17 +309,26 @@ function SpecialDateRow({
   if (occ && !editing) {
     const days = today ? daysBetween(today, nextOccurrence(occ.month, occ.day, today)) : null;
     return (
-      <div className="px-3 py-2.5 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs text-muted truncate">{occasionTypeLabel(occ)}</p>
-          <p className="text-sm">
-            {formatMonthDay(occ.month, occ.day, occ.year)}
-            {days !== null && <span className="text-muted"> · {relativeDay(days)}</span>}
-          </p>
+      <div className="px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs text-muted truncate">{occasionTypeLabel(occ)}</p>
+            <p className="text-sm">
+              {formatMonthDay(occ.month, occ.day, occ.year)}
+              {days !== null && <span className="text-muted"> · {relativeDay(days)}</span>}
+            </p>
+          </div>
+          <button type="button" onClick={() => setEditing(true)} className="text-xs text-accent shrink-0">
+            Edit
+          </button>
         </div>
-        <button type="button" onClick={() => setEditing(true)} className="text-xs text-accent shrink-0">
-          Edit
-        </button>
+        {occ.kind === "anniversary" && google && (
+          <AddToGoogle
+            occ={{ kind: "anniversary", month: occ.month, day: occ.day, year: occ.year }}
+            google={google}
+            compact
+          />
+        )}
       </div>
     );
   }
