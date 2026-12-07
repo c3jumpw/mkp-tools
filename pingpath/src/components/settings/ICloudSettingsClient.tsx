@@ -20,6 +20,8 @@ export type ICloudLinkView = {
   last_result: SyncResult | null;
   baseline_done: boolean;
   created_at: string;
+  /** False after the switch to encrypted storage, until a new password is pasted. */
+  has_password?: boolean;
 };
 
 export type WaitingCard = { href: string; data: CardData };
@@ -60,6 +62,7 @@ export default function ICloudSettingsClient({
   const [pending, startTransition] = useTransition();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [changing, setChanging] = useState(false);
+  const needsPassword = !!link && link.has_password === false;
   const busy = syncing || pending;
 
   async function runSync() {
@@ -105,7 +108,15 @@ export default function ICloudSettingsClient({
 
   const connectForm = (
     <section className="rounded-xl border border-line p-4 space-y-3">
-      <h2 className="font-display text-lg">{link ? "Change Apple ID or password" : "Connect your iPhone contacts"}</h2>
+      <h2 className="font-display text-lg">
+        {needsPassword ? "Paste a new app-specific password" : link ? "Change Apple ID or password" : "Connect your iPhone contacts"}
+      </h2>
+      {needsPassword && (
+        <p className="text-sm rounded-lg border border-accent/40 bg-accent/10 px-3 py-2">
+          PingPath now keeps this password encrypted. On account.apple.com, revoke the old PingPath password, make a new
+          one, and paste it below. Your matched contacts and settings stay as they are.
+        </p>
+      )}
       <ol className="text-sm text-muted space-y-1.5 list-decimal pl-5">
         <li>
           On your iPhone, check Settings › your name › iCloud has <b className="text-ink">Contacts</b> turned on.
@@ -148,8 +159,8 @@ export default function ICloudSettingsClient({
           className={`${inputClass} font-mono`}
         />
         <p className="text-xs text-muted mt-1">
-          Not your Apple ID password. PingPath keeps it on the server and never shows it again; you can revoke it on
-          account.apple.com any time.
+          Not your Apple ID password. PingPath encrypts it with a key only its server has, and never shows it again.
+          You can revoke it on account.apple.com any time.
         </p>
       </div>
       {error && <p className="text-sm text-rust">{error}</p>}
@@ -161,7 +172,7 @@ export default function ICloudSettingsClient({
         >
           {pending ? "Checking with iCloud…" : link ? "Save and sync" : "Connect and sync"}
         </button>
-        {link && (
+        {link && !needsPassword && (
           <button onClick={() => setChanging(false)} className="text-sm px-4 py-2 rounded-lg border border-line">
             Cancel
           </button>
@@ -181,7 +192,7 @@ export default function ICloudSettingsClient({
         reads: nothing you do in PingPath changes your iPhone.
       </p>
 
-      {!link || changing ? (
+      {!link || changing || needsPassword ? (
         connectForm
       ) : (
         <>

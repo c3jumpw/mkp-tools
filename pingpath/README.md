@@ -45,6 +45,12 @@ npm run build        # runs tour:check first
 See `.env.example`. Real values live in Vercel › pingpath › Settings ›
 Environment Variables; never commit them.
 
+`ICLOUD_SECRET_KEY` (Sensitive) encrypts each iCloud app-specific password
+(AES-256-GCM, bound to its owner) before it's stored in
+`pingpath_icloud_links.app_password_enc`. The database only ever holds the
+ciphertext, so other apps on the shared Supabase project can't read it.
+Changing the key means reconnecting in Settings › iPhone contacts.
+
 ## Roles
 
 Admins are rows in the `pingpath_roles` table (role `admin`), added in the

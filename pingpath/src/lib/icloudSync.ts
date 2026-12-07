@@ -21,6 +21,11 @@ import { discoverAddressBook, fetchCards, listCards, type DavAuth } from "@/lib/
 import { parseVCard, type CardData } from "@/lib/vcard";
 import { fillFromCard, mergeCardChange, type ContactFields } from "@/lib/icloudMerge";
 import { phoneKey } from "@/lib/contactImport";
+import { openSecret, SecretKeyError } from "@/lib/secretBox";
+
+/** Shown when the saved password is missing or can't be unlocked. */
+export const RECONNECT_MESSAGE =
+  "Make a new app-specific password on account.apple.com and paste it here (Change password). PingPath keeps it encrypted.";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -63,13 +68,19 @@ const nameKey = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
 export async function loadAuth(supabase: Supabase) {
   const { data: link, error } = await supabase
     .from("pingpath_icloud_links")
-    .select("apple_id, book_url, baseline_done")
+    .select("user_id, apple_id, book_url, baseline_done, app_password_enc")
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!link) return null;
-  const { data: password, error: pwError } = await supabase.rpc("pingpath_icloud_password");
-  if (pwError || !password) throw new Error("The saved iCloud password couldn't be read. Connect again.");
-  return { link, auth: { appleId: link.apple_id as string, password: password as string } satisfies DavAuth };
+  // Only ciphertext is stored; the key lives on PingPath's server, not in the database.
+  if (!link.app_password_enc) throw new Error(RECONNECT_MESSAGE);
+  let password: string;
+  try {
+    password = openSecret(link.app_password_enc as string, link.user_id as string);
+  } catch (e) {
+    throw new Error(e instanceof SecretKeyError ? `${e.message} ${RECONNECT_MESSAGE}` : RECONNECT_MESSAGE);
+  }
+  return { link, auth: { appleId: link.apple_id as string, password } satisfies DavAuth };
 }
 
 /** Finds which PingPath contact a card belongs to: same card id, else the one contact with its number, else email. */

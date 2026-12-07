@@ -6,11 +6,14 @@ export const dynamic = "force-dynamic";
 
 export default async function IPhoneContactsPage() {
   const supabase = await createClient();
-  // The app-specific password is never selected here; the browser only sees the Apple ID.
-  const { data: link } = await supabase
+  // Only whether a password is saved reaches the browser; the (encrypted) value never does.
+  const { data: row } = await supabase
     .from("pingpath_icloud_links")
-    .select("apple_id, last_synced_at, last_error, last_result, baseline_done, created_at")
+    .select("apple_id, last_synced_at, last_error, last_result, baseline_done, created_at, app_password_enc")
     .maybeSingle();
+  const link = row
+    ? (({ app_password_enc, ...rest }) => ({ ...rest, has_password: !!app_password_enc }))(row)
+    : null;
 
   let waiting: WaitingCard[] = [];
   let ignored: WaitingCard[] = [];

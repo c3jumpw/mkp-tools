@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { DavError, discoverAddressBook } from "@/lib/carddav";
+import { sealSecret, secretKeyReady } from "@/lib/secretBox";
 import type { CardData } from "@/lib/vcard";
 
 async function signedIn() {
@@ -21,10 +22,17 @@ function refresh() {
 
 /**
  * Checks the Apple ID and app-specific password with iCloud, then saves them.
- * The password is stored for the server only; it's never sent back to a browser.
+ * The password is encrypted with PingPath's server key before it's stored;
+ * the database never holds it in readable form, and it's never sent back to a browser.
  */
 export async function connectICloud(appleId: string, appPassword: string) {
   const { supabase, user } = await signedIn();
+  if (!secretKeyReady()) {
+    return {
+      ok: false as const,
+      error: "PingPath's server isn't set up to store this password securely yet. Try again in a few minutes.",
+    };
+  }
   const email = appleId.trim();
   const password = appPassword.replace(/\s+/g, "");
   if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false as const, error: "Enter the email address you sign in to Apple with." };
@@ -49,11 +57,17 @@ export async function connectICloud(appleId: string, appPassword: string) {
   const { error } = existing && existing.apple_id.toLowerCase() === email.toLowerCase()
     ? await supabase
         .from("pingpath_icloud_links")
-        .update({ apple_id: email, app_password: password, book_url: bookUrl, last_error: null, updated_at: new Date().toISOString() })
+        .update({
+          apple_id: email,
+          app_password_enc: sealSecret(password, user.id),
+          book_url: bookUrl,
+          last_error: null,
+          updated_at: new Date().toISOString(),
+        })
         .eq("user_id", user.id)
     : await supabase
         .from("pingpath_icloud_links")
-        .insert({ user_id: user.id, apple_id: email, app_password: password, book_url: bookUrl });
+        .insert({ user_id: user.id, apple_id: email, app_password_enc: sealSecret(password, user.id), book_url: bookUrl });
   if (error) return { ok: false as const, error: error.message };
   refresh();
   return { ok: true as const };

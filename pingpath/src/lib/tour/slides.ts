@@ -455,7 +455,7 @@ export const SLIDES: Slide[] = [
       { label: "How it works", note: "Changes on your iPhone update PingPath unless you changed that detail in PingPath; your edits win.", at: { sel: "p", text: "How it works", up: "section" } },
       { label: "Add or ignore", note: "iPhone contacts that weren't in PingPath when you connected wait here, so people you cleaned out don't come back.", at: { sel: "#icloud-waiting h2" } },
     ],
-    tip: "It needs an app-specific password from account.apple.com (Sign-In and Security › App-Specific Passwords), not your Apple ID password. PingPath keeps it on the server and never shows it again.",
+    tip: "It needs an app-specific password from account.apple.com (Sign-In and Security › App-Specific Passwords), not your Apple ID password. PingPath encrypts it with a key only its server has, and never shows it again.",
     covers: ["/settings/iphone"],
   },
   {

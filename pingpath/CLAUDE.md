@@ -29,4 +29,7 @@ never goes live.
 
 Supabase project mkp-tools (shared with Circuit Book). PingPath tables are
 `pingpath_*`, all with row-level security scoped to `auth.uid()`. Never print
-or commit environment values.
+or commit environment values. Secrets PingPath stores for a person (the iCloud
+app-specific password) are encrypted in the app with `src/lib/secretBox.ts`
+before they reach the database; don't add SECURITY DEFINER functions that hand
+secrets back (the project is shared, so every app's sign-ins can call them).

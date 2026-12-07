@@ -1023,7 +1023,7 @@ export default function GuidePage() {
             <Place name="The app" where="Vercel" what="Hosts the website at your PingPath link." />
             <Place name="Data and logins" where="Supabase" what="Contacts, blasts, dates and accounts. Each board can only be read by its own login." />
             <Place name="Birthdays calendar" where="Google Calendar" what="Read through its secret link. The link is kept on the server and never shown in full." />
-            <Place name="iPhone contacts" where="iCloud" what="Read with an app-specific password, kept on the server and never shown again." />
+            <Place name="iPhone contacts" where="iCloud" what="Read with an app-specific password, stored encrypted with a key only PingPath's server has, and never shown again." />
           </div>
         </div>
       </Section>

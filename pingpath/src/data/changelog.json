@@ -2,10 +2,35 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.8.1",
+      "date": "2026-12-07",
+      "title": "Your iPhone password, encrypted",
+      "summary": "PingPath now encrypts the app-specific password for your iPhone contacts with a key only its server has. Paste a new one once in Settings › iPhone contacts.",
+      "slides": ["settings-iphone"],
+      "changes": [
+        {
+          "kind": "improved",
+          "area": "Settings",
+          "audience": "everyone",
+          "title": "iPhone password encrypted",
+          "detail": "The app-specific password PingPath uses to read your iPhone contacts is now encrypted before it's stored, and the old copy has been wiped. Make a new app-specific password on account.apple.com (revoke the old PingPath one) and paste it in Settings › iPhone contacts; your matched contacts stay as they are.",
+          "slide": "settings-iphone"
+        },
+        {
+          "kind": "behind-the-scenes",
+          "area": "Settings",
+          "audience": "admin",
+          "title": "No more password-returning function",
+          "detail": "pingpath_icloud_links.app_password (plaintext) and pingpath_icloud_password() (a SECURITY DEFINER function any signed-in session on the shared Supabase project could call) are gone, clearing the security advisor warning. The password is sealed with AES-256-GCM using the Vercel env ICLOUD_SECRET_KEY, bound to the owner's user id, and stored in app_password_enc, which the owner can read directly because it's only ciphertext."
+        }
+      ]
+    },
+    {
       "version": "1.8.0",
       "date": "2026-12-06",
       "title": "Birthdays into Google Calendar, and a birthday list",
       "summary": "A birthday you add in PingPath can go into your Google birthdays calendar in one tap, and you can download everyone's birthdays as a spreadsheet.",
+      "deployments": ["dpl_DnrVhE7koTJ1cS4yuVLP8KpuuTvq"],
       "slides": ["contact-dates", "settings-calendar"],
       "changes": [
         {
