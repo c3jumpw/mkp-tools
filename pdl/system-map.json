@@ -1,13 +1,13 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "My PD system map",
-  "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys.",
+  "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-07",
   "sources": [
-    "c3jumpw/mkp-tools @ 93efdac (pdl/index.html v13)",
+    "c3jumpw/mkp-tools @ 91d3a92 + relay commit (pdl/index.html v15, pdl-relay/ v3)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay-worker.js v2 (last known relay source)",
-    "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools, relay /health"
+    "pdl-relay/worker.js v3 and study.js v1, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
     "version": "Bump on every change to this file.",
@@ -17,7 +17,7 @@
     "groups[]": "id, title, col: a labelled box drawn around its nodes (nodes name their group).",
     "nodes[]": "id (stable, never reused), group (optional), col, row, kind (box | store), title, text (one or two short sentences), details (longer, shown when tapped), links [{label, url}], check (id of a live check that colours its dot).",
     "edges[]": "from, to (node or group ids), kind (key = sends a key or token, public = no key, deploy = publishes or serves), label, fromSide/toSide (left | right | top | bottom; optional, worked out from the grid when left out).",
-    "checks[]": "id, title, what. The checks themselves are code in system.html: site, oldAddress, relay, vault, ai, cdn, github.",
+    "checks[]": "id, title, what. The checks themselves are code in system.html: site, oldAddress, relay, vault, ai, study, cdn, github.",
     "notes[]": "level (warn | info), title, text. Things to know or fix that the live checks can't see. Never secret values."
   },
   "layout": { "colWidth": 250, "colGap": 130, "rowHeight": 104, "rowGap": 36 },
@@ -28,6 +28,13 @@
     { "id": "data", "title": "Data and services", "col": 3 }
   ],
   "nodes": [
+    {
+      "id": "relayCode", "group": "hosting", "col": 0, "row": 0, "kind": "box",
+      "title": "c3jumpw/mkp-tools · pdl-relay/",
+      "text": "The relay's code, tests and database SQL. GitHub Actions deploys it to Cloudflare.",
+      "details": "worker.js (library, streaming, Vault, AI, /health) and study.js (/study/*). The workflow .github/workflows/pdl-relay.yml runs the tests, then wrangler deploy, on every push to pdl-relay/ on main or by hand from the Actions tab. It uses the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. To undo a bad deploy, roll back in Cloudflare → pdl-relay → Deployments, then fix the code here.",
+      "links": [{ "label": "pdl-relay/ on GitHub", "url": "https://github.com/c3jumpw/mkp-tools/tree/main/pdl-relay" }, { "label": "Deploy runs", "url": "https://github.com/c3jumpw/mkp-tools/actions/workflows/pdl-relay.yml" }]
+    },
     {
       "id": "repo", "group": "hosting", "col": 0, "row": 1, "kind": "box",
       "title": "c3jumpw/mkp-tools · pdl/",
@@ -65,13 +72,13 @@
       "details": "Opens guide.html and this map in full-screen sheets, and reads changelog.json for What's new. The passcode and the technical-admin code are soft locks that ship with the site; Organize is a switch, not a sign-in. The relay address and the public app key are set in CONFIG at the top of index.html."
     },
     {
-      "id": "uploader", "group": "phone", "col": 1, "row": 4, "kind": "box",
+      "id": "uploader", "group": "phone", "col": 1, "row": 5, "kind": "box",
       "title": "GitHub Uploader page",
       "text": "A separate tool. The owner pastes the upload key; it can write to any c1jumpw repo.",
       "details": "Not part of the My PD site and not in either repo: a standalone page the owner keeps. It uses the relay's broad Uploader scope with UPLOAD_APP_KEY, which is separate from the app key."
     },
     {
-      "id": "browser", "group": "phone", "col": 1, "row": 5, "kind": "store",
+      "id": "browser", "group": "phone", "col": 1, "row": 6, "kind": "store",
       "title": "This browser",
       "text": "localStorage: unlock, theme, speed, layout, What's new seen, admin device, caches.",
       "details": "Keys start with pdl_. Each device keeps its own; a new address starts fresh. The technical-admin unlock for this map is pdl_techadmin_v1."
@@ -80,7 +87,7 @@
       "id": "rLibrary", "group": "relay", "col": 2, "row": 1, "kind": "box",
       "title": "Library routes",
       "text": "/blob /tree /commit /ref /contents · /stream for 4 MB video parts · /release-asset",
-      "details": "Saves use GitHub's Git Data API so a rename, move or upload lands as one commit. /tree and /contents refuse paths outside ALLOWED_PREFIXES; when that setting is empty they allow every path. /stream joins chunked videos into one seekable file and takes the app key as ?k= because a video tag can't send headers.",
+      "details": "Saves use GitHub's Git Data API so a rename, move or upload lands as one commit. /tree and /contents refuse paths outside ALLOWED_PREFIXES (pdl/media) and any path with empty, . or .. segments. /stream joins chunked videos into one seekable file and takes the app key as ?k= because a video tag can't send headers.",
       "check": "relay"
     },
     {
@@ -91,23 +98,30 @@
       "check": "vault"
     },
     {
-      "id": "rAI", "group": "relay", "col": 2, "row": 3, "kind": "box",
+      "id": "rStudy", "group": "relay", "col": 2, "row": 3, "kind": "box",
+      "title": "Study Buddy routes",
+      "text": "/study/courses /lectures /generate /explain /questions /quizzes /attempts /answers /stats",
+      "details": "Courses imported as mypd.course/v1 packages; their transcripts stay in Supabase and are only read here. /study/generate loads the chosen lectures' text itself, asks Gemini for questions, and keeps only those whose supporting quote is in the transcript. AI work is counted per UTC day in pdl_study_usage before Gemini is called (the app key is public). Edits create a new question version and retire the old one.",
+      "check": "study"
+    },
+    {
+      "id": "rAI", "group": "relay", "col": 2, "row": 4, "kind": "box",
       "title": "AI routes",
       "text": "/define /ask-followup /explain-topic-simple and -full /topic-followup /summarize-idea /idea-followup /summarize-media",
       "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app.",
       "check": "ai"
     },
     {
-      "id": "rUploader", "group": "relay", "col": 2, "row": 4, "kind": "box",
+      "id": "rUploader", "group": "relay", "col": 2, "row": 5, "kind": "box",
       "title": "Uploader scope",
       "text": "/repo-list and /repo/<repo>/… with its own upload key.",
       "details": "Writes to any repo under OWNER with no folder limit, gated by X-Upload-Key (UPLOAD_APP_KEY). My PD itself never calls these routes."
     },
     {
-      "id": "rKeys", "group": "relay", "col": 2, "row": 5, "kind": "box",
+      "id": "rKeys", "group": "relay", "col": 2, "row": 6, "kind": "box",
       "title": "Settings and secrets",
       "text": "GITHUB_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_KEY, GEMINI_API_KEY, APP_KEY, UPLOAD_APP_KEY.",
-      "details": "Plain settings: OWNER (c1jumpw), REPO (mkp-tools), BRANCH (main), ALLOWED_PREFIXES (should be pdl/media). Set in Cloudflare: Workers → pdl-relay → Settings → Variables and Secrets. The relay's code is deployed by hand and is not in Git.",
+      "details": "Plain settings are versioned in pdl-relay/wrangler.toml: OWNER (c1jumpw), REPO (mkp-tools), BRANCH (main), ALLOWED_PREFIXES (pdl/media), and Study Buddy's daily AI limits STUDY_DAILY_LIMIT (150 questions), STUDY_STARTER_DAILY_LIMIT (800) and STUDY_EXPLAIN_DAILY_LIMIT (200). Secrets, plus the APP_KEY and UPLOAD_APP_KEY dashboard variables, stay in Cloudflare: Workers → pdl-relay → Settings → Variables and Secrets. keep_vars stops a deploy from removing them.",
       "links": [{ "label": "Cloudflare dashboard", "url": "https://dash.cloudflare.com/" }],
       "check": "relay"
     },
@@ -130,20 +144,20 @@
     {
       "id": "supabase", "group": "data", "col": 3, "row": 2, "kind": "store",
       "title": "Supabase · project mkp-tools",
-      "text": "Tables pdl_vocabulary, pdl_topics, pdl_ideas. Bucket vault-attachments.",
-      "details": "On 7 Dec 2026: 16 terms, 13 topics, 0 ideas, 1 attachment. The project is shared with PingPath, Circuit Book, DayForge and Mission Control, so change My PD's tables only.",
+      "text": "Vault: pdl_vocabulary, pdl_topics, pdl_ideas, bucket vault-attachments. Study Buddy: pdl_study_* tables and two views.",
+      "details": "On 7 Dec 2026: 16 terms, 13 topics, 0 ideas, 1 attachment. Study Buddy tables: pdl_study_courses, pdl_study_lectures (the private transcripts), pdl_study_questions, pdl_study_quizzes, pdl_study_attempts, pdl_study_answers and pdl_study_usage (daily AI counts), with the views pdl_study_answer_facts and pdl_study_question_stats and the function pdl_study_bump_usage. Every My PD table has row level security on and no public policies; only the relay's service key reads them. SQL lives in pdl-relay/migrations. The project is shared with PingPath, Circuit Book, DayForge and Mission Control, so change My PD's tables only.",
       "links": [{ "label": "Supabase project", "url": "https://supabase.com/dashboard/project/gnhrdsndmjswkmcmoamr" }],
       "check": "vault"
     },
     {
-      "id": "gemini", "group": "data", "col": 3, "row": 3, "kind": "box",
+      "id": "gemini", "group": "data", "col": 3, "row": 4, "kind": "box",
       "title": "Google Gemini API",
-      "text": "Model gemini-3.5-flash: definitions, explanations, summaries and follow-up answers.",
+      "text": "Model gemini-3.5-flash: definitions, explanations, summaries, follow-up answers and Study Buddy questions.",
       "links": [{ "label": "Google AI Studio", "url": "https://aistudio.google.com/" }],
       "check": "ai"
     },
     {
-      "id": "anyRepo", "group": "data", "col": 3, "row": 4, "kind": "store",
+      "id": "anyRepo", "group": "data", "col": 3, "row": 5, "kind": "store",
       "title": "Any repo under c1jumpw",
       "text": "Only through the Uploader page's key."
     }
@@ -160,19 +174,22 @@
     { "from": "rVault", "to": "supabase", "kind": "key", "label": "service key" },
     { "from": "rAI", "to": "gemini", "kind": "key", "label": "Gemini key" },
     { "from": "rUploader", "to": "anyRepo", "kind": "key", "label": "GitHub token" },
-    { "from": "uploader", "to": "rUploader", "kind": "key", "label": "X-Upload-Key" }
+    { "from": "uploader", "to": "rUploader", "kind": "key", "label": "X-Upload-Key" },
+    { "from": "relayCode", "to": "relay", "kind": "deploy", "label": "GitHub Actions" },
+    { "from": "rStudy", "to": "supabase", "kind": "key", "fromSide": "right", "toSide": "left" },
+    { "from": "rStudy", "to": "gemini", "kind": "key", "fromSide": "right", "toSide": "left" }
   ],
   "checks": [
     { "id": "site", "title": "Site and change log", "what": "Loads changelog.json from this site and reads the newest release." },
     { "id": "oldAddress", "title": "Old address", "what": "Opens c1jumpw.github.io/mkp-tools/pdl/ and looks for the forwarding page." },
-    { "id": "relay", "title": "Relay", "what": "Calls the relay's /health with the app key; checks owner, repo, branch and the allowed folders." },
+    { "id": "relay", "title": "Relay", "what": "Calls the relay's /health with the app key; checks owner, repo, branch, the allowed folders and the relay version." },
     { "id": "vault", "title": "Vault", "what": "Reads the terms list through the relay, which reads Supabase." },
     { "id": "ai", "title": "AI", "what": "Reads from /health whether the relay has a Gemini key. Doesn't call Gemini." },
     { "id": "cdn", "title": "CDN reads", "what": "Fetches the library's collections file from jsDelivr." },
-    { "id": "github", "title": "GitHub library", "what": "Reads the library repo from the GitHub API and how many of the hour's 60 keyless requests are left." }
+    { "id": "github", "title": "GitHub library", "what": "Reads the library repo from the GitHub API and how many of the hour's 60 keyless requests are left." },
+    { "id": "study", "title": "Study Buddy", "what": "Reads from /health whether the relay reaches the pdl_study tables, then lists the imported courses." }
   ],
   "notes": [
-    { "level": "warn", "title": "The relay's code isn't in Git", "text": "pdl-relay was deployed by hand in Cloudflare, so its code can't be reviewed or rolled back from a repo. Move it to a repo folder with a deploy workflow, as Dispatch It's Worker has." },
     { "level": "info", "title": "Tidy-ups", "text": "The old Vercel project mkc-mypd (no domain) and the branch mypd-c3-transfer in c1jumpw/mkp-tools are left over from the move and can be deleted." }
   ]
 }

@@ -603,6 +603,37 @@
           "link": "#system-map"
         }
       ]
+    },
+    {
+      "version": "2026.12.07-2",
+      "date": "2026-12-07",
+      "title": "Relay in Git",
+      "summary": "The relay is now deployed from GitHub, only writes inside the library, and is ready for Study Buddy.",
+      "versions": "index.html v15 · system.html v2 · system-map.json v2 · pdl-relay v3",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "The relay deploys from GitHub",
+          "text": "The relay's code, tests and settings now live in c3jumpw/mkp-tools (folder pdl-relay), and GitHub Actions deploys every change. If a deploy misbehaves, roll back from the relay's Deployments page in Cloudflare.",
+          "link": "#system-map"
+        },
+        {
+          "type": "fixed",
+          "audience": "admin",
+          "title": "Saves stay inside the library",
+          "text": "The relay now only writes inside pdl/media. Before this, an empty setting let it write anywhere in the library's repo."
+        },
+        {
+          "type": "improved",
+          "audience": "admin",
+          "title": "System map: relay code and Study Buddy",
+          "text": "The map shows where the relay's code lives and the new Study Buddy routes and tables, with a Study Buddy check. The Relay check names the relay version.",
+          "link": "#system-map"
+        }
+      ]
     }
   ]
 }

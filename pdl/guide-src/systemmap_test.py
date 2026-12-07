@@ -11,6 +11,7 @@ Writes screenshots and the exported HTML and PDF to out_dir, and prints a JSON r
 
 VERSION HISTORY
   v1  2026-12-07  First version: gate, map, live checks, details, preview, exports, app button.
+  v2  2026-12-07  The mock relay answers like relay v3 (version, studyConfigured, /study/courses).
 """
 import functools, http.server, json, os, re, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
@@ -43,8 +44,11 @@ def handler(allowed):
         if request.method == "OPTIONS":
             return route.fulfill(status=204, headers=CORS)
         if "pdl-relay" in u and u.endswith("/health"):
-            return route.fulfill(status=200, headers=CORS, json={"ok": True, "owner": "c1jumpw", "repo": "mkp-tools", "branch": "main",
-                                                                "allowed": allowed, "vaultConfigured": True, "definitionsConfigured": True})
+            return route.fulfill(status=200, headers=CORS, json={"ok": True, "version": 3, "owner": "c1jumpw", "repo": "mkp-tools", "branch": "main",
+                                                                "allowed": allowed, "vaultConfigured": True, "definitionsConfigured": True,
+                                                                "studyConfigured": True, "studyVersion": 1})
+        if "pdl-relay" in u and "/study/courses" in u:
+            return route.fulfill(status=200, headers=CORS, json={"courses": [{"id": "comptia-security-plus-sy0-701"}]})
         if "pdl-relay" in u and "/vault" in u:
             return route.fulfill(status=200, headers=CORS, json=[{"id": i, "term": f"t{i}"} for i in range(16)])
         if "pdl-relay" in u:

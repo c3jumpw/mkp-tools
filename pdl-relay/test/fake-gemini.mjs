@@ -1,0 +1,92 @@
+/**
+ * fake-gemini.mjs — a stand-in for Gemini's generateContent, for offline tests.
+ *
+ * PURPOSE
+ *   Reads the relay's real prompt (the <source> block, the requested count, types and
+ *   lectures) and answers with questions built from that source, so the relay's validation,
+ *   de-duplication and saving run exactly as they would live. Explanation prompts get a
+ *   short canned answer.
+ *
+ * OPTIONS
+ *   badEvery: every Nth question gets a quote that isn't in the source (tests the guard).
+ *   failNext: the next call answers HTTP 500.
+ *
+ * VERSION HISTORY
+ *   v1  2026-12-07  First version.
+ */
+
+/**
+ * Creates the fake. `handle(request)` answers like the Gemini REST API.
+ * @param {{badEvery?: number}} [opts]
+ */
+export function createFakeGemini(opts) {
+  const state = { calls: 0, prompts: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, serial: 0 };
+
+  /** Splits the prompt's <source> block into lectures: { number, title, text }. */
+  function lecturesFrom(prompt) {
+    const m = prompt.match(/<source>\n([\s\S]*?)\n<\/source>/);
+    if (!m) return [];
+    const parts = m[1].split(/\n?(?=\[Lecture \d+ · )/).filter(Boolean);
+    return parts.map(p => {
+      const h = p.match(/^\[Lecture (\d+) · ([^\]·]+?)(?: · OB [^\]]+)?\]\n?/);
+      return h ? { number: Number(h[1]), title: h[2].trim(), text: p.slice(h[0].length) } : null;
+    }).filter(Boolean);
+  }
+
+  /** Sentences of at least six words, used as supporting quotes. */
+  function sentences(text) {
+    return text.replace(/\n…\n/g, " ").split(/(?<=[.?!])\s+/).map(s => s.trim()).filter(s => s.split(/\s+/).length >= 6);
+  }
+
+  /** Builds one question of the given type from a lecture. */
+  function makeQuestion(type, lecture, i, difficulty) {
+    const n = ++state.serial;
+    const ss = sentences(lecture.text);
+    const sentence = ss.length ? ss[(i + n) % ss.length] : lecture.text.slice(0, 80);
+    const words = sentence.replace(/[.?!]$/, "").split(/\s+/);
+    let quote = words.slice(0, Math.min(14, words.length)).join(" ");
+    if (state.badEvery && n % state.badEvery === 0) quote = "this sentence was never said in any lecture at all";
+    // Two serial-based code words keep fake stems distinct enough for the near-duplicate check.
+    const W = ["amber", "birch", "cobalt", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "juniper", "kestrel", "lumen", "maple", "nimbus", "onyx", "prairie", "quartz", "raven", "sierra", "tundra", "umber", "velvet", "willow", "xenon", "yonder", "zephyr"];
+    const tag = `${lecture.title} (${W[n % 26]} ${W[(n * 7 + 3) % 26]} ${n})`;
+    const base = { type, lecture: lecture.number, difficulty, explanation: `The lecture says: "${quote}". That is why the answer fits and the others don't.`, sourceQuote: quote };
+    switch (type) {
+      case "single": return Object.assign(base, { stem: `Which statement about ${tag} matches the lecture?`, options: [`Right idea ${n}`, `Wrong idea A${n}`, `Wrong idea B${n}`, `Wrong idea C${n}`], correctIndex: n % 4 === 0 ? 0 : 1 });
+      case "scenario": return Object.assign(base, { scenario: `A small company is reviewing ${tag} after an incident. The manager wants the option the lecture recommends.`, stem: "What should the team do first?", options: [`Plan step ${n}`, `Skip step ${n}`, `Delay step ${n}`, `Ignore step ${n}`], correctIndex: 0 });
+      case "multi": return Object.assign(base, { stem: `Which two are true about ${tag}? Choose two.`, options: [`True one ${n}`, `False one ${n}`, `True two ${n}`, `False two ${n}`, `False three ${n}`], correctIndexes: [0, 2], selectCount: 2 });
+      case "truefalse": return Object.assign(base, { stem: `${tag}: ${quote}.`, answerTrue: true });
+      case "fill": return Object.assign(base, { stem: `The lecture on ${tag} calls this idea ____.`, accepted: [`term${n}`, `term ${n}`] });
+      case "matching": return Object.assign(base, { stem: `Match each item to its description (${tag}).`, pairs: [1, 2, 3, 4].map(k => ({ left: `Item ${k}-${n}`, right: `Description ${k}-${n}` })) });
+      case "ordering": return Object.assign(base, { stem: `Put these steps for ${tag} in order.`, steps: [1, 2, 3, 4, 5].map(k => `Step ${k} of ${n}`) });
+      default: return base;
+    }
+  }
+
+  /** Answers one generateContent request. */
+  async function handle(request) {
+    state.calls++;
+    if (request.headers.get("x-goog-api-key") !== "gemini-key-test") return new Response(JSON.stringify({ error: { message: "API key not valid" } }), { status: 400 });
+    if (state.failNext) { state.failNext = false; return new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 500 }); }
+    const body = await request.json();
+    const prompt = body.contents[0].parts[0].text;
+    state.prompts.push(prompt);
+    let out;
+    if (prompt.includes('{ "questions": [ ... ] }')) {
+      const count = Number((prompt.match(/Write exactly (\d+) question/) || [])[1] || 1);
+      const types = ((prompt.match(/Write only these types: ([^.]+)\./) || [])[1] || "single").split(",").map(s => s.trim());
+      const diffLine = (prompt.match(/Difficulty: ([^\n]+)/) || [])[1] || "medium";
+      const lectures = lecturesFrom(prompt);
+      const questions = [];
+      for (let i = 0; i < count; i++) {
+        const diff = /mix/.test(diffLine) ? ["easy", "medium", "hard"][i % 3] : diffLine.replace(/\.$/, "").trim();
+        questions.push(makeQuestion(types[i % types.length], lectures[i % lectures.length], i, diff));
+      }
+      out = { questions };
+    } else {
+      out = { answer: "Because the lecture explains it this way: the right option follows from the definition, and the one you chose describes a different control." };
+    }
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }
+
+  return { state, handle };
+}

@@ -1,0 +1,69 @@
+# pdl-relay.yml — tests and deploys My PD's relay (Cloudflare Worker) from pdl-relay/.
+#
+# Runs on pushes to main that touch pdl-relay/ or this file, and by hand (Actions tab →
+# pdl-relay → Run workflow). Needs two repository secrets, added in GitHub under
+# Settings → Secrets and variables → Actions:
+#   CLOUDFLARE_API_TOKEN   a token from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  the account that hosts pdl-relay.c1-jumpw.workers.dev
+# Without them the deploy job is skipped with a warning; the tests still run.
+#
+# VERSION HISTORY
+#   v1  2026-12-07  First version.
+
+name: pdl-relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pdl-relay/**"
+      - ".github/workflows/pdl-relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pdl-relay
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Relay tests
+        run: node --test pdl-relay/test/*.test.mjs
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Cloudflare secrets
+        id: secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "::warning::Skipping deploy: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository secrets."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+      - name: Deploy with Wrangler
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: pdl-relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.166.0 deploy

@@ -6,6 +6,8 @@
                     commenting and versioning, security.
     v2  2026-12-07  System map rule (section 8); the technical-admin code in Security;
                     the System map test before pushing.
+    v3  2026-12-07  The relay is in Git (pdl-relay/): its tests before pushing, and where its
+                    settings live.
 -->
 
 # Working on My PD
@@ -37,7 +39,7 @@ There are no accounts. The passcode gets everyone in, and **Organize** shows the
 
 ## 3. The library stays in c1jumpw/mkp-tools
 
-Media, covers, summaries, transcripts, collections and Trash live in `c1jumpw/mkp-tools/pdl/media`. The relay can only write there (`ALLOWED_PREFIXES`). Don't move the library or change `OWNER`/`REPO` in `index.html` unless the relay's `OWNER`/`REPO` and token move with it, in the same release, with an admin change log note.
+Media, covers, summaries, transcripts, collections and Trash live in `c1jumpw/mkp-tools/pdl/media`. The relay can only write there (`ALLOWED_PREFIXES` in `pdl-relay/wrangler.toml`). Don't move the library or change `OWNER`/`REPO` in `index.html` unless the relay's `OWNER`/`REPO` and token move with it, in the same release, with an admin change log note.
 
 ## 4. The guide
 
@@ -60,6 +62,7 @@ Media, covers, summaries, transcripts, collections and Trash live in `c1jumpw/mk
 - `index.html` script parses: `node -e "new Function(require('fs').readFileSync('pdl/index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1])"`.
 - Open the app with the sample library (`guide-src/whatsnew_test.py`) if What's new or roles changed.
 - Run `guide-src/systemmap_test.py` if `system.html` or `system-map.json` changed.
+- Run `node --test pdl-relay/test/*.test.mjs` if anything in `pdl-relay/` changed. A push to `pdl-relay/` deploys the relay (`.github/workflows/pdl-relay.yml`); after it, check the System map's Relay check.
 - After pushing, check https://mypd.mkcworkspace.com, `/changelog.json` and `/guide.html`.
 
 ## 8. Keep the System map true

@@ -5,6 +5,7 @@
                     hosting on Vercel, updating, the change log, rebuilding the guide.
     v2  2026-12-07  System map for technical admins (system.html, system-map.json) and
                     the technical-admin code.
+    v3  2026-12-07  The relay's code moved into this repo (pdl-relay/) with a deploy workflow.
 -->
 
 # My PD — Personal Development Library
@@ -22,7 +23,7 @@ What's new notes shown by role, and a System map for technical admins.
 | The app (`index.html`), the guide (`guide.html`), the change log (`changelog.json`) | this folder, `c3jumpw/mkp-tools/pdl` |
 | The System map page (`system.html`) and its data (`system-map.json`) | this folder |
 | The library: media, covers, summaries, transcripts, collections, Trash | `c1jumpw/mkp-tools/pdl/media` (stays there) |
-| Saves, uploads, large-file streaming, Vault and AI calls | Cloudflare Worker `pdl-relay`; holds the GitHub token and the Supabase and Gemini keys |
+| Saves, uploads, large-file streaming, Vault and AI calls | Cloudflare Worker `pdl-relay`; holds the GitHub token and the Supabase and Gemini keys. Its code is in `pdl-relay/` at the top of this repo, and GitHub Actions deploys it (see `pdl-relay/README.md`) |
 | Vault entries and attachments | Supabase, reached only through the relay |
 | Old address `c1jumpw.github.io/mkp-tools/pdl/` | `c1jumpw/mkp-tools/pdl/index.html`, a small page that forwards here |
 

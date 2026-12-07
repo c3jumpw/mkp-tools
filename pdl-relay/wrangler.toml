@@ -1,0 +1,29 @@
+# wrangler.toml — deploy settings for the pdl-relay Cloudflare Worker (My PD's relay).
+#
+# Deployed by .github/workflows/pdl-relay.yml on every push to pdl-relay/ on main.
+# Plain variables live here so they are reviewed and versioned with the code.
+# Secrets (GITHUB_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_KEY, GEMINI_API_KEY) and the
+# dashboard variables APP_KEY / UPLOAD_APP_KEY stay in Cloudflare: never add them here.
+#
+# VERSION HISTORY
+#   v1  2026-12-07  First version (relay v3): ALLOWED_PREFIXES set to pdl/media, Study Buddy limits.
+
+name = "pdl-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Keep variables that were set in the Cloudflare dashboard (APP_KEY, UPLOAD_APP_KEY).
+# Without this, a deploy would delete every dashboard variable not listed below.
+keep_vars = true
+
+[vars]
+OWNER = "c1jumpw"
+REPO = "mkp-tools"
+BRANCH = "main"
+# The PDL scope may only write inside the library folder.
+ALLOWED_PREFIXES = "pdl/media"
+# Study Buddy AI allowances per UTC day (the app key is public, so these cap cost).
+STUDY_DAILY_LIMIT = "150"
+STUDY_STARTER_DAILY_LIMIT = "800"
+STUDY_EXPLAIN_DAILY_LIMIT = "200"

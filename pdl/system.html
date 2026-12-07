@@ -27,6 +27,8 @@
   VERSION HISTORY
     v1  2026-12-07  First System map: diagram, live checks, AI update prompt, preview,
                     HTML and PDF export, technical-admin code.
+    v2  2026-12-07  Study Buddy check (study tables and courses through the relay). The relay
+                    check names the relay version and points fixes at pdl-relay/wrangler.toml.
 -->
 <html lang="en">
 <head>
@@ -344,10 +346,20 @@
       if (cfg.owner && (health.owner !== cfg.owner || health.repo !== cfg.repo))
         return ["bad", `The relay writes to ${health.owner}/${health.repo}, but the app reads ${cfg.owner}/${cfg.repo}.`];
       const allowed = health.allowed || [];
-      if (!allowed.length) return ["bad", `ALLOWED_PREFIXES is empty, so the relay can write anywhere in ${health.owner}/${health.repo}. Set it to ${cfg.media || "pdl/media"} in Cloudflare (Workers → pdl-relay → Settings → Variables).`];
+      if (!allowed.length) return ["bad", `ALLOWED_PREFIXES is empty, so the relay can write anywhere in ${health.owner}/${health.repo}. Set it to ${cfg.media || "pdl/media"} in pdl-relay/wrangler.toml and deploy.`];
       if (cfg.media && !allowed.some(p => cfg.media === p || cfg.media.startsWith(p.replace(/\/+$/, "") + "/")))
         return ["warn", `Writes are limited to ${allowed.join(", ")}, which doesn't include ${cfg.media}.`];
-      return ["ok", `Up. Writes ${health.owner}/${health.repo} on ${health.branch}, only inside ${allowed.join(", ")}.`];
+      const ver = health.version ? `Relay v${health.version}. ` : "Relay deployed by hand (no version). ";
+      return ["ok", `${ver}Up. Writes ${health.owner}/${health.repo} on ${health.branch}, only inside ${allowed.join(", ")}.`];
+    },
+    async study(){
+      if (!health) return ["warn", "Waiting for the relay check."];
+      if (health.studyConfigured === undefined) return ["warn", "This relay is older than v3, so Study Buddy's routes aren't deployed yet. Run the pdl-relay workflow."];
+      if (!health.studyConfigured) return ["bad", "The relay can't reach the pdl_study tables in Supabase."];
+      const r = await get(`${cfg.worker}/study/courses`, {headers: relayHeaders()});
+      if (!r.ok) return ["bad", `Study Buddy answered ${r.status}.`];
+      const n = ((await r.json()).courses || []).length;
+      return ["ok", `Reachable: ${n} course${n === 1 ? "" : "s"} imported.`];
     },
     async vault(){
       if (health && health.vaultConfigured === false) return ["bad", "The relay has no Supabase settings."];
