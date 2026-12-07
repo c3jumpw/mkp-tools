@@ -30,7 +30,8 @@ export async function connectICloud(appleId: string, appPassword: string) {
   if (!secretKeyReady()) {
     return {
       ok: false as const,
-      error: "PingPath's server isn't set up to store this password securely yet. Try again in a few minutes.",
+      error:
+        "PingPath's server can't store this password securely yet: the ICLOUD_SECRET_KEY setting in Vercel is missing or shorter than 24 characters. A new or changed setting takes effect after the next deploy.",
     };
   }
   const email = appleId.trim();

@@ -2,10 +2,26 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.8.2",
+      "date": "2026-12-07",
+      "title": "Clearer iPhone setup message",
+      "summary": "Says exactly what's missing when the server key for iPhone passwords isn't set.",
+      "changes": [
+        {
+          "kind": "fixed",
+          "area": "Settings",
+          "audience": "admin",
+          "title": "Clearer message when the server key is missing",
+          "detail": "Connecting iPhone contacts now says that ICLOUD_SECRET_KEY is missing or shorter than 24 characters in Vercel, and that a new setting needs a deploy, instead of “try again in a few minutes”."
+        }
+      ]
+    },
+    {
       "version": "1.8.1",
       "date": "2026-12-07",
       "title": "Your iPhone password, encrypted",
       "summary": "PingPath now encrypts the app-specific password for your iPhone contacts with a key only its server has. Paste a new one once in Settings › iPhone contacts.",
+      "deployments": ["dpl_BzZvZ65VLKX8zkqRkqmsAdkFuNiS"],
       "slides": ["settings-iphone"],
       "changes": [
         {
