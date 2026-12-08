@@ -1004,7 +1004,9 @@
       "summary": "From a chat no longer times out on a long paste.",
       "versions": "index.html v27 · system-map.json v13 · pdl-relay v13",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "8d92f3a"
+      ],
       "items": [
         {
           "type": "fixed",
@@ -1024,6 +1026,30 @@
           "audience": "admin",
           "title": "Relay v13",
           "text": "/figure/import makes two Gemini calls side by side (text; figures). Every list in a figure's answer format has a maximum length and answers have a size cap. Asked for an open-ended list of figures in one answer, Gemini kept writing until the deadline."
+        }
+      ]
+    },
+    {
+      "version": "2026.12.08-7",
+      "date": "2026-12-08",
+      "title": "Figures from long pastes, fixed",
+      "summary": "The last update stopped figures being made. They work again, including from long pastes.",
+      "versions": "index.html v28 · system-map.json v14 · pdl-relay v14",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Figures are made again",
+          "text": "The last update let a long paste finish, but the AI then refused to make any figure, so topics came back with text only. Figures work again. From a chat now first notes which tables and cards your paste holds, then makes each one separately.",
+          "link": "#vault-from-chat"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v14",
+          "text": "Relay v13 put length limits on the lists inside a figure's answer format, and Gemini refused that format (\"too many states\"). The limits are removed. /figure/import asks for a short plan (up to three figures, each a type and what it's about) and makes each figure with its own call; one failing keeps the others."
         }
       ]
     }

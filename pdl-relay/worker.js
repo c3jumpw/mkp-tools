@@ -50,12 +50,14 @@
  *                   reports figureVersion.
  *   v12 2026-12-08  Figures v2: cards, marked cells, icons, up to three figures per import.
  *   v13 2026-12-08  Figures v3: import makes two bounded calls, so a long paste can't hang.
+ *   v14 2026-12-08  Figures v4: no length limits inside figure schemas (Gemini refused them);
+ *                   import plans its figures, then makes each with its own call.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 import { handleFigure, FIGURE_VERSION } from "./figure.js";
 
-export const RELAY_VERSION = 13;
+export const RELAY_VERSION = 14;
 
 function corsHeaders(origin) {
   return {

@@ -28,6 +28,8 @@
  *   v7  2026-12-08  Figures v2: tables with icons, marks and a scale; cards; import answers
  *                   with "figures" (a table and cards).
  *   v8  2026-12-08  Import's two prompts (text; figures) are answered separately.
+ *   v9  2026-12-08  Import's plan and per-figure prompts; refuses a figure schema that has
+ *                   length limits, as live Gemini did.
  */
 
 /**
@@ -111,7 +113,11 @@ export function createFakeGemini(opts) {
     let out;
     if (prompt.includes("Make one small figure") || prompt.includes("pasted the text below from another chat")) {
       // Vault figures: a figure of the asked type (or a table), sometimes deliberately broken.
-      const asked = (prompt.match(/Make a "(\w+)" figure\./) || [])[1] || "table";
+      const asked = (prompt.match(/Make a "(\w+)" figure/) || [])[1] || "table";
+      // Real Gemini refuses a figure schema with length limits on its nested lists.
+      if (/"maxItems"/.test(JSON.stringify(itemProps)) || (body.generationConfig.responseSchema.properties.columns && /maxItems/.test(schemaText))) {
+        return new Response(JSON.stringify({ error: { message: "The specified schema produces a constraint that has too many states for serving." } }), { status: 400 });
+      }
       const figures = {
         table: { type: "table", title: "Sample models compared", scaleLow: "Cheaper", scaleHigh: "Deeper", columns: ["Model", "Best for", "Weakness"], markLabel: "Default",
           rows: [{ icon: "pencil", cells: ["Alpha", "Long writing", "Slower"], mark: 2 }, { icon: "not-an-icon", cells: ["Beta", "Quick answers", "Less depth"], mark: 9 }, { cells: ["Gamma", "Images <b>and</b> text", "Costs more"] }], caption: "Read across each row." },
@@ -126,11 +132,13 @@ export function createFakeGemini(opts) {
       let figure = figures[asked] || figures.table;
       if (state.badFigure) figure = { type: "table", title: "Broken", columns: ["Only one"], rows: [] };
       // Import asks twice: once for the entry's text, once for its figures.
-      const out = prompt.includes("return them as figures")
-        ? { figures: state.badFigure ? [figure] : [figure, figures.cards, figures.flow, figures.tree] }
-        : prompt.includes("pasted the text below from another chat")
+      const out = prompt.includes("List each separate table")
+        ? { figures: [{ type: "table", about: "the comparison" }, { type: "cards", about: "the vehicles" }, { type: "cards", about: "The vehicles" }, { type: "flow", about: "the steps" }, { type: "tree", about: "the parts" }] }
+        : prompt.includes("figure of this part of it")
+          ? figure
+          : prompt.includes("pasted the text below from another chat")
           ? { title: "Sample models compared", subjects: ["AI", "Models, tools"], simple: "Three sample models suit different jobs.", full: "Alpha\n- Best for: long writing\nBeta\n- Best for: quick answers" }
-          : figure;
+            : figure;
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (prompt.includes('{ "questions": [ ... ] }')) {
