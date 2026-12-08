@@ -43,11 +43,12 @@
  *   v5  2026-12-07  Study Buddy v3: fuller batches (quote tolerance, retry when short).
  *   v6  2026-12-07  Study Buddy v4: shuffled answer options, an even mix of question types.
  *   v7  2026-12-07  Study Buddy v5: scenario questions come back with their options.
+ *   v8  2026-12-08  Study Buddy v6: scenario questions requested as single + situation.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 
-export const RELAY_VERSION = 7;
+export const RELAY_VERSION = 8;
 
 function corsHeaders(origin) {
   return {

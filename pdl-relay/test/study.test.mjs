@@ -23,11 +23,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 7, the media prefix and the study tables", async () => {
+test("health reports version 8, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 7);
+  assert.equal(res.body.version, 8);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -245,6 +245,13 @@ test("validateGenerated enforces each type's shape", async () => {
   assert.equal(sit.ok, true);
   assert.match(sit.row.body.scenario, /ransomware/);
   assert.match(ok({ type: "scenario", situation: "A laptop shows ransomware and the team wants to stop it.", stem: "What now?" }).error, /got 0; fields: .*situation/);
+  // How scenarios are asked for now: a single question carrying a situation.
+  const asSingle = ok({ type: "single", situation: "A laptop shows ransomware and the team wants to stop it spreading.", stem: "What now?", options: ["Contain", "B", "C", "D"].map((t, k) => ({ text: t, correct: k === 0 })) });
+  assert.equal(asSingle.row.type, "scenario");
+  const onlyScen = { types: ["scenario"], difficulty: "mixed", lectureMap: ctx.lectureMap, rand: ctx.rand };
+  assert.match(validateGenerated(Object.assign({}, base, { type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"].map((t, k) => ({ text: t, correct: k === 0 })) }), onlyScen).error, /need a situation/);
+  const plainSingle = ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"].map((t, k) => ({ text: t, correct: k === 0 })) });
+  assert.equal(plainSingle.row.type, "single");
   assert.equal(ok({ type: "single", stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 0, sourceQuote: "a pepper is a secret value" }).ok, false);
   assert.equal(ok({ type: "single", lecture: 5, stem: "What is a salt?", options: ["A", "B", "C", "D"], correctIndex: 0 }).ok, false);
   assert.equal(validateGenerated(Object.assign({}, base, { type: "essay", stem: "Write about salts." }), ctx).ok, false);

@@ -61,9 +61,13 @@
  *                   type's name, "scenario"). The situation now goes in "situation" (the old
  *                   "scenario" field is still read), the guide says scenario questions are
  *                   multiple choice, and a missing-options error lists the fields that came back.
+ *   v6  2026-12-08  That wasn't enough: asked for type "scenario", the model sent its answers
+ *                   as "steps" with no options. Scenario questions are now requested as single-
+ *                   answer questions that carry a "situation"; the relay files those as
+ *                   scenario. A "scenario" with real options is still accepted.
  */
 
-export const STUDY_VERSION = 5;
+export const STUDY_VERSION = 6;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
 export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
@@ -613,7 +617,7 @@ function lectureHeader(l) {
 /** What each type's fields look like, for the prompt. */
 const TYPE_GUIDE = {
   single: 'single: "stem", "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true.',
-  scenario: 'scenario (multiple choice about a situation): "situation" (a short workplace situation, 2-4 sentences), "stem" (the question about it), and "options": exactly 4 objects { "text", "correct" }, exactly one with "correct": true. A scenario question without options is invalid.',
+  scenario: 'scenario: written as a single question with a "situation" (see below).',
   multi: 'multi: "stem" ending with "Choose two." or "Choose three.", "options": 5 or 6 objects { "text", "correct" }, with 2 or 3 marked "correct": true (as many as the stem says).',
   truefalse: 'truefalse: "stem" (a statement), "answerTrue" (true or false).',
   fill: 'fill: "stem" with exactly one blank written as ____, "accepted" (1-5 accepted answers, the standard term first).',
@@ -626,7 +630,14 @@ const TYPE_GUIDE = {
  * @param {object} ctx
  */
 export function buildGeneratePrompt(ctx) {
-  const { course, lectures, source, count, types, difficulty, stems, like, problems } = ctx;
+  const { course, lectures, source, count, difficulty, stems, like, problems } = ctx;
+  // Scenario questions are asked for as single-answer questions with a "situation": asked for
+  // type "scenario" directly, the model answered with "steps" and no options.
+  const wantsScenario = ctx.types.includes("scenario");
+  const types = ctx.types.filter(t => t !== "scenario");
+  if (wantsScenario && !types.includes("single")) types.unshift("single");
+  const onlyScenario = wantsScenario && ctx.types.length === 1;
+  const scenarioShare = wantsScenario ? Math.max(1, Math.round(count / ctx.types.length)) : 0;
   const cert = course.certification && course.certification.name
     ? ` for the ${course.certification.name}${course.certification.exam ? " " + course.certification.exam : ""} exam` : "";
   const lines = [];
@@ -652,6 +663,11 @@ export function buildGeneratePrompt(ctx) {
   lines.push("");
   lines.push("Fields by type (fill only the fields of the question's own type, plus type, lecture, difficulty, explanation and sourceQuote):");
   types.forEach(t => lines.push(`- ${TYPE_GUIDE[t]}`));
+  if (wantsScenario) {
+    lines.push(onlyScenario
+      ? '- Every question is a single question that starts from a situation: put a short workplace situation (2-4 sentences) in "situation" and ask about it in "stem".'
+      : `- Make about ${scenarioShare} of the single questions scenarios: put a short workplace situation (2-4 sentences) in "situation" and ask about it in "stem". Other questions leave "situation" out.`);
+  }
   if (problems && problems.length) {
     lines.push("");
     lines.push("Your previous answer had these problems. Avoid them this time:");
@@ -715,7 +731,11 @@ function badOptions(options) {
 export function validateGenerated(g, ctx) {
   const fail = error => ({ ok: false, error });
   if (!g || typeof g !== "object") return fail("not an object");
-  const type = g.type;
+  let type = g.type;
+  // A single question with a situation is a scenario question (that's how they're asked for).
+  const situation = typeof g.situation === "string" && g.situation.trim() ? g.situation : (typeof g.scenario === "string" ? g.scenario : "");
+  if (type === "single" && situation.trim() && ctx.types.includes("scenario")) type = "scenario";
+  if (type === "single" && !ctx.types.includes("single") && ctx.types.includes("scenario")) return fail("scenario questions need a situation");
   if (!ctx.types.includes(type)) return fail(`type "${type}" wasn't requested`);
   const lecture = ctx.lectureMap.get(Number(g.lecture));
   if (!lecture) return fail(`lecture ${g.lecture} isn't one of the chosen lectures`);
@@ -745,8 +765,7 @@ export function validateGenerated(g, ctx) {
     const sh = shuffledOptions(options, correct, ctx.rand || Math.random);
     body = { stem, options: sh.options, correct: sh.correct[0] };
     if (type === "scenario") {
-      const raw = typeof g.situation === "string" && g.situation.trim() ? g.situation : g.scenario;
-      const scenario = typeof raw === "string" ? raw.trim() : "";
+      const scenario = situation.trim();
       if (scenario.length < 20 || scenario.length > 1200) return fail("scenario needs a short situation");
       body = Object.assign({ scenario }, body);
     }

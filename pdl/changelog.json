@@ -1,7 +1,7 @@
 {
   "app": "My PD - Personal Development Library",
   "address": "https://mypd.mkcworkspace.com/",
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "announceSince": "2026.11.20",
   "about": "Every update to My PD, oldest first. The app's files live in c3jumpw/mkp-tools (folder pdl) and Vercel publishes them to mypd.mkcworkspace.com on every push. The library itself (media, covers, summaries, transcripts, collections, Trash) stays in c1jumpw/mkp-tools/pdl/media. Releases up to 2026.10.10 were rebuilt from the commit history of pdl/index.html in c1jumpw/mkp-tools; the commits listed there are the uploads that make up each release. The app reads this file to show What's new: items for everyone after unlocking, admin items on devices that use Organize. A device that has never seen What's new (a new phone, or any device at a new address) is shown only the newest release. Releases older than announceSince are history only and are never announced.",
   "fields": {
@@ -820,6 +820,30 @@
           "audience": "admin",
           "title": "Relay v7",
           "text": "The relay asks for a scenario's situation in its own field and lists the fields that came back when a question is missing its options."
+        }
+      ]
+    },
+    {
+      "version": "2026.12.08",
+      "date": "2026-12-08",
+      "title": "Scenario questions, fixed for real",
+      "summary": "Scenario questions now come through.",
+      "versions": "index.html v22 · system-map.json v8 · pdl-relay v8",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Scenario questions come through",
+          "text": "The last update didn't fully fix scenario questions. They're now asked for in a way that comes back with answer options, so quizzes include them again.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v8",
+          "text": "Scenario questions are requested as single-answer questions with a situation and saved as scenarios. Asked for directly, Gemini answered with steps and no options."
         }
       ]
     }
