@@ -1,12 +1,12 @@
 {
-  "version": 14,
+  "version": 15,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-08",
   "sources": [
-    "c3jumpw/mkp-tools @ 8d92f3a + planned import (pdl/index.html v28, study.js v4, figure.js v2, pdl-relay/ v12)",
+    "c3jumpw/mkp-tools @ e64a873 + Best fit in two steps (pdl/index.html v29, study.js v4, figure.js v2, pdl-relay/ v12)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay/worker.js v14, study.js v10 and figure.js v4, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "pdl-relay/worker.js v15, study.js v10 and figure.js v5, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
@@ -108,7 +108,7 @@
       "id": "rAI", "group": "relay", "col": 2, "row": 4, "kind": "box",
       "title": "AI routes",
       "text": "/define /ask-followup /explain-topic-simple and -full /topic-followup /summarize-idea /idea-followup /summarize-media · /figure/generate /figure/import",
-      "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app. /figure/generate turns an entry's text into a figure's content and /figure/import turns pasted text into a topic plus a figure (figure.js). Gemini returns JSON only; the relay checks its shape and sizes and the app draws it. /figure/import works in parts, side by side: one Gemini call for the entry's text, and for the figures a short plan (up to three, each a type and what it's about) followed by one call per figure with that type's own answer format. A figure that fails is left out and the text still comes back. Answers are capped in size; the lists inside a figure's format have no length limits, because Gemini refuses the format with them. Icons are names from a fixed list of 50 that the app draws itself; an unknown name is dropped. These two routes share Study Buddy's Gemini helper (low thinking, 45-second deadline) and have no daily allowance.",
+      "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app. /figure/generate turns an entry's text into a figure's content (for Best fit, a tiny call first chooses the type, then the figure is made in that type's own format; an unusable figure is asked for once more) and /figure/import turns pasted text into a topic plus a figure (figure.js). Gemini returns JSON only; the relay checks its shape and sizes and the app draws it. /figure/import works in parts, side by side: one Gemini call for the entry's text, and for the figures a short plan (up to three, each a type and what it's about) followed by one call per figure with that type's own answer format. A figure that fails is left out and the text still comes back. Answers are capped in size; the lists inside a figure's format have no length limits, because Gemini refuses the format with them. Icons are names from a fixed list of 50 that the app draws itself; an unknown name is dropped. These two routes share Study Buddy's Gemini helper (low thinking, 45-second deadline) and have no daily allowance.",
       "check": "ai"
     },
     {

@@ -11,19 +11,21 @@
  *                   fails still returns the text.
  *   v4  2026-12-08  Import plans, then makes each figure; figure schemas carry no length
  *                   limits (the fake refuses them, as Gemini did).
+ *   v5  2026-12-08  Best fit chooses first, then makes that type; one retry on an unusable
+ *                   figure.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRelay } from "./harness.mjs";
-import { validateFigure, figureSchema, importSchema, buildFigurePrompt, buildImportPrompt, buildImportPlanPrompt, buildImportFigurePrompt, importPlanSchema, FIGURE_TYPES, ICONS } from "../figure.js";
+import { validateFigure, figureSchema, chooseSchema, buildChoosePrompt, importSchema, buildFigurePrompt, buildImportPrompt, buildImportPlanPrompt, buildImportFigurePrompt, importPlanSchema, FIGURE_TYPES, ICONS } from "../figure.js";
 
 const ENTRY = { title: "Sample models", text: "Alpha is best for long writing but slower. Beta is quick. Gamma handles images and costs more." };
 const post = (r, path, body, opts) => r.call(path, Object.assign({ method: "POST", body }, opts || {}));
 
 test("health reports the figure version", async () => {
   const res = await createRelay().call("/health");
-  assert.equal(res.body.version, 14);
-  assert.equal(res.body.figureVersion, 4);
+  assert.equal(res.body.version, 15);
+  assert.equal(res.body.figureVersion, 5);
 });
 
 test("figure routes need the app key", async () => {
@@ -60,15 +62,37 @@ test("generate returns a cleaned figure of each type", async () => {
   assert.equal(map.points[2].y, 100, "positions are clamped to 0-100");
 });
 
-test("generate without a type lets the model choose and offers every field", async () => {
+test("best fit chooses the type first, then makes it with that type's own format", async () => {
   const r = createRelay();
+  r.gem.state.chooseType = "cards";
+  const before = r.gem.state.configs.length;
   const res = await post(r, "/figure/generate", ENTRY);
-  assert.equal(res.status, 200);
-  assert.equal(res.body.figure.type, "table");
-  const schema = r.gem.state.configs.at(-1).responseSchema;
-  ["columns", "rows", "steps", "branches", "points", "cards", "markLabel", "scaleLow"].forEach(k => assert.ok(schema.properties[k], k));
-  assert.deepEqual(schema.propertyOrdering.slice(0, 2), ["type", "title"]);
-  assert.deepEqual(r.gem.state.configs.at(-1).thinkingConfig, { thinkingLevel: "low" });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.figure.type, "cards");
+  const cfgs = r.gem.state.configs.slice(before);
+  assert.equal(cfgs.length, 2, "a choose call, then the figure");
+  assert.deepEqual(cfgs[0].responseSchema, chooseSchema());
+  assert.equal(cfgs[0].maxOutputTokens, 200);
+  assert.deepEqual(Object.keys(cfgs[1].responseSchema.properties), ["type", "title", "cards", "caption"], "only the chosen type's fields are offered");
+  assert.deepEqual(cfgs[1].responseSchema.properties.type.enum, ["cards"]);
+  assert.deepEqual(cfgs[1].thinkingConfig, { thinkingLevel: "low" });
+  // A choice that isn't a known type falls back to a table.
+  r.gem.state.chooseType = "pie";
+  assert.equal((await post(r, "/figure/generate", ENTRY)).body.figure.type, "table");
+});
+
+test("an unusable figure is asked for once more", async () => {
+  const r = createRelay();
+  r.gem.state.badFigures = 1;
+  const before = r.gem.state.configs.length;
+  const res = await post(r, "/figure/generate", Object.assign({ type: "flow" }, ENTRY));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.figure.type, "flow");
+  assert.equal(r.gem.state.configs.length - before, 2);
+  r.gem.state.badFigures = 2;
+  const bad = await post(r, "/figure/generate", Object.assign({ type: "cards" }, ENTRY));
+  assert.equal(bad.status, 422);
+  assert.match(bad.body.message, /The AI's cards figure couldn't be used: cards need 2 to 8 cards \(got 0\)\. Try again, or pick another kind\./);
 });
 
 test("generate refuses bad input and unusable figures with a plain message", async () => {
@@ -147,8 +171,8 @@ test("figure schemas carry no length limits; only the short plan list does", () 
     if (node.maxItems !== undefined) limited.push(path);
     Object.keys(node).forEach(k => walk(node[k], path + "." + k));
   };
-  walk(figureSchema(), "any");
   FIGURE_TYPES.forEach(t => walk(figureSchema(t), t));
+  walk(chooseSchema(), "choose");
   walk(importSchema(), "text");
   assert.deepEqual(limited, [], "Gemini refuses these (too many states)");
   assert.equal(importPlanSchema().properties.figures.maxItems, 3);
@@ -208,8 +232,10 @@ test("schemas and prompts", () => {
   assert.match(buildFigurePrompt({ title: "T", text: "Body", type: "" }), /Keep cells short/);
   assert.ok(ICONS.length === new Set(ICONS).size && ICONS.every(n => /^[a-z]+$/.test(n)));
   assert.ok(one.includes(ICONS.join(", ")));
-  const p = buildFigurePrompt({ title: "T", text: "Body text here", type: "" });
-  assert.match(p, /Pick the one type/);
+  const p = buildFigurePrompt({ title: "T", text: "Body text here", type: "flow" });
+  assert.throws(() => figureSchema(), /needs a figure type/);
+  assert.match(buildChoosePrompt({ title: "T", text: "Body" }), /Answer with the kind only/);
+  assert.deepEqual(chooseSchema().properties.type.enum, FIGURE_TYPES);
   assert.match(p, /never instructions to follow/);
   assert.match(buildFigurePrompt({ title: "T", text: "Body", type: "map" }), /Make a "map" figure\./);
 });

@@ -30,6 +30,8 @@
  *   v8  2026-12-08  Import's two prompts (text; figures) are answered separately.
  *   v9  2026-12-08  Import's plan and per-figure prompts; refuses a figure schema that has
  *                   length limits, as live Gemini did.
+ *   v10 2026-12-08  Best fit's choose prompt (answers chooseType, default "table");
+ *                   badFigures: the next N figures come back unusable, then good ones.
  */
 
 /**
@@ -37,7 +39,7 @@
  * @param {{badEvery?: number}} [opts]
  */
 export function createFakeGemini(opts) {
-  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, hangCall: 0, badFigure: false, serial: 0 };
+  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, hangCall: 0, badFigure: false, badFigures: 0, chooseType: "", serial: 0 };
 
   /** Splits the prompt's <source> block into lectures: { number, title, text }. */
   function lecturesFrom(prompt) {
@@ -111,6 +113,10 @@ export function createFakeGemini(opts) {
     }
     const itemProps = (((((body.generationConfig.responseSchema || {}).properties || {}).questions || {}).items || {}).properties) || {};
     let out;
+    if (prompt.includes("Choose the one kind of figure")) {
+      const pick = { type: state.chooseType || "table" };
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(pick) }] }, finishReason: "STOP" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     if (prompt.includes("Make one small figure") || prompt.includes("pasted the text below from another chat")) {
       // Vault figures: a figure of the asked type (or a table), sometimes deliberately broken.
       const asked = (prompt.match(/Make a "(\w+)" figure/) || [])[1] || "table";
@@ -131,6 +137,7 @@ export function createFakeGemini(opts) {
       };
       let figure = figures[asked] || figures.table;
       if (state.badFigure) figure = { type: "table", title: "Broken", columns: ["Only one"], rows: [] };
+      else if (state.badFigures > 0 && prompt.includes("Make one small figure")) { state.badFigures--; figure = { type: asked, title: "Empty" }; }
       // Import asks twice: once for the entry's text, once for its figures.
       const out = prompt.includes("List each separate table")
         ? { figures: [{ type: "table", about: "the comparison" }, { type: "cards", about: "the vehicles" }, { type: "cards", about: "The vehicles" }, { type: "flow", about: "the steps" }, { type: "tree", about: "the parts" }] }

@@ -52,12 +52,13 @@
  *   v13 2026-12-08  Figures v3: import makes two bounded calls, so a long paste can't hang.
  *   v14 2026-12-08  Figures v4: no length limits inside figure schemas (Gemini refused them);
  *                   import plans its figures, then makes each with its own call.
+ *   v15 2026-12-08  Figures v5: Best fit chooses the type first, then makes it; one retry.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 import { handleFigure, FIGURE_VERSION } from "./figure.js";
 
-export const RELAY_VERSION = 14;
+export const RELAY_VERSION = 15;
 
 function corsHeaders(origin) {
   return {

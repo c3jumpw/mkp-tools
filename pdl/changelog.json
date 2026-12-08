@@ -1054,6 +1054,30 @@
           "text": "Relay v13 put length limits on the lists inside a figure's answer format, and Gemini refused that format (\"too many states\"). The limits are removed. /figure/import asks for a short plan (up to three figures, each a type and what it's about) and makes each figure with its own call; one failing keeps the others."
         }
       ]
+    },
+    {
+      "version": "2026.12.08-8",
+      "date": "2026-12-08",
+      "title": "Best fit figures, fixed",
+      "summary": "Best fit no longer fails with “cards need 2 to 8 cards”.",
+      "versions": "index.html v29 · system-map.json v15 · pdl-relay v15",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Best fit works on existing entries",
+          "text": "Generate figure with Best fit could fail with “cards need 2 to 8 cards (got 0)” or run out of room. The AI now picks the kind of figure first and then makes it, and an unusable figure is tried once more before you see an error.",
+          "link": "#vault-figures"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v15",
+          "text": "Best fit no longer offers every figure type's fields in one answer format: Gemini named one type and filled another's fields, or kept writing until the size cap. It now makes a tiny choose call, then uses the chosen type's own format. A figure that comes back unusable or cut off is asked for once more."
+        }
+      ]
     }
   ]
 }
