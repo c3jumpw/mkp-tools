@@ -37,7 +37,10 @@
  *     attempts still review correctly.
  *   - Needs SUPABASE_URL + SUPABASE_SERVICE_KEY (secrets). GEMINI_API_KEY for AI routes.
  *     Optional vars: STUDY_DAILY_LIMIT (default 150 questions), STUDY_STARTER_DAILY_LIMIT
- *     (default 800), STUDY_EXPLAIN_DAILY_LIMIT (default 200).
+ *     (default 800), STUDY_EXPLAIN_DAILY_LIMIT (default 200), STUDY_GEMINI_TIMEOUT_MS
+ *     (default 45000).
+ *   - A Gemini call that doesn't answer in time is abandoned (504), so the app never waits
+ *     on a request that will not come back.
  *
  * VERSION HISTORY
  *   v1  2026-12-07  First version: courses, lectures, generate, explain, questions, quizzes,
@@ -72,9 +75,15 @@
  *                   order (situation, stem, then options) and requires options when every
  *                   requested type is multiple choice. If Gemini refuses the field order, the
  *                   call is made again without it.
+ *   v8  2026-12-08  No more hangs. One starter-bank request never came back and stalled the
+ *                   whole run, so every Gemini call now gives up after 45 seconds (504 with
+ *                   a message; STUDY_GEMINI_TIMEOUT_MS overrides it). When the top-up call of
+ *                   /study/generate fails, the questions from the first call are still saved.
  */
 
-export const STUDY_VERSION = 7;
+export const STUDY_VERSION = 8;
+/** How long one Gemini call may take before it's abandoned (a low-thinking call takes 5-15 s). */
+export const GEMINI_TIMEOUT_MS = 45000;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
 export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
@@ -606,32 +615,47 @@ async function gemini(env, prompt, opts) {
   if (opts.schema) generationConfig.responseSchema = opts.schema;
   // Gemini 3.5: keep the default temperature; think less, so answers come back in seconds.
   const withThinking = Object.assign({}, generationConfig, { thinkingConfig: { thinkingLevel: THINKING_LEVEL } });
-  const call = cfg => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg })
-  });
+  const timeoutMs = Number(env.STUDY_GEMINI_TIMEOUT_MS) > 0 ? Number(env.STUDY_GEMINI_TIMEOUT_MS) : GEMINI_TIMEOUT_MS;
+  // Each attempt gets its own deadline, covering the reply's body too: a call that never
+  // answers becomes a 504, not a hang. Returns { status, ok, text }.
+  const call = async cfg => {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg }),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      return { status: res.status, ok: res.ok, text: await res.text() };
+    } catch (e) {
+      if (e && (e.name === "TimeoutError" || e.name === "AbortError")) {
+        throw new HttpError(504, `Gemini didn't answer within ${Math.round(timeoutMs / 1000)} seconds. Try again.`);
+      }
+      throw new HttpError(502, `Couldn't reach Gemini (${e && e.message ? e.message : e}).`);
+    }
+  };
   let cfg = withThinking;
   let res = await call(cfg);
   // A model that refuses a setting answers 400 naming it: drop that setting and ask again
   // (thinkingLevel, then the schema's propertyOrdering), at most twice.
   for (let tries = 0; res.status === 400 && tries < 2; tries++) {
-    const errText = await res.text();
-    if (/thinking/i.test(errText) && cfg.thinkingConfig) {
+    if (/thinking/i.test(res.text) && cfg.thinkingConfig) {
       cfg = Object.assign({}, cfg);
       delete cfg.thinkingConfig;
-    } else if (/propertyOrdering|property_ordering/i.test(errText) && cfg.responseSchema) {
+    } else if (/propertyOrdering|property_ordering/i.test(res.text) && cfg.responseSchema) {
       cfg = Object.assign({}, cfg, { responseSchema: withoutOrdering(cfg.responseSchema) });
     } else {
-      throw new HttpError(502, `Gemini error: ${errText.slice(0, 300)}`);
+      break;
     }
     res = await call(cfg);
   }
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new HttpError(502, `Gemini error: ${errText.slice(0, 300)}`);
+  if (!res.ok) throw new HttpError(502, `Gemini error: ${res.text.slice(0, 300)}`);
+  let data;
+  try {
+    data = JSON.parse(res.text);
+  } catch (e) {
+    throw new HttpError(502, "Gemini's reply couldn't be read. Try again.");
   }
-  const data = await res.json();
   const cand = data && data.candidates && data.candidates[0];
   const parts = (cand && cand.content && cand.content.parts) || [];
   // Thinking models can return several parts; the answer is the non-thought text.
@@ -939,7 +963,14 @@ async function generate(env, body) {
       like: like ? { type: like.type, stem: like.body && like.body.stem } : null,
       problems: round ? errors : null
     });
-    const out = await gemini(env, prompt, { schema: questionSchema(types) });
+    let out;
+    try {
+      out = await gemini(env, prompt, { schema: questionSchema(types) });
+    } catch (e) {
+      // The top-up call failing (timeout, overload) mustn't lose the questions already written.
+      if (round && accepted.length) { errors.push(`the top-up call failed: ${e.message}`); break; }
+      throw e;
+    }
     const list = Array.isArray(out && out.questions) ? out.questions.slice(0, want + 2) : [];
     errors = [];
     list.forEach((g, i) => {

@@ -13,6 +13,8 @@
  *   refuseThinking / refuseOrdering: answer 400 when thinkingConfig / propertyOrdering is sent.
  *   stepsBug: copy what live Gemini did (relay v8): when the schema offers "steps", scenario
  *             questions put their answers there and leave out "options".
+ *   hangCall: the call with this number (1 = the first) never answers; it ends only when the
+ *             relay's deadline aborts it, like the request that stalled a live starter run.
  *
  * VERSION HISTORY
  *   v1  2026-12-07  First version.
@@ -20,6 +22,7 @@
  *                   part before the answer; records generationConfig; refuseThinking option.
  *   v3  2026-12-07  Scenario text in "situation"; scenarios come back as single + situation.
  *   v4  2026-12-08  stepsBug and refuseOrdering options; records each call's schema fields.
+ *   v5  2026-12-08  hangCall option (a call that only ends when the relay gives up on it).
  */
 
 /**
@@ -27,7 +30,7 @@
  * @param {{badEvery?: number}} [opts]
  */
 export function createFakeGemini(opts) {
-  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, serial: 0 };
+  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, hangCall: 0, serial: 0 };
 
   /** Splits the prompt's <source> block into lectures: { number, title, text }. */
   function lecturesFrom(prompt) {
@@ -78,6 +81,16 @@ export function createFakeGemini(opts) {
     state.calls++;
     if (request.headers.get("x-goog-api-key") !== "gemini-key-test") return new Response(JSON.stringify({ error: { message: "API key not valid" } }), { status: 400 });
     if (state.failNext) { state.failNext = false; return new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 500 }); }
+    if (state.hangCall && state.calls === state.hangCall) {
+      // Never answers: wait for the caller's abort signal, then fail the way fetch does.
+      // (Node doesn't keep the process alive for AbortSignal.timeout, so a plain timer holds
+      // the event loop open while we wait; it never fires before the relay's deadline.)
+      await new Promise((resolve, reject) => {
+        const keepAlive = setTimeout(() => reject(new Error("fake Gemini: the relay never gave up")), 5000);
+        const fail = () => { clearTimeout(keepAlive); reject(request.signal.reason); };
+        if (request.signal.aborted) fail(); else request.signal.addEventListener("abort", fail);
+      });
+    }
     const body = await request.json();
     const prompt = body.contents[0].parts[0].text;
     state.prompts.push(prompt);

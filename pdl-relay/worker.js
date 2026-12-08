@@ -45,11 +45,12 @@
  *   v7  2026-12-07  Study Buddy v5: scenario questions come back with their options.
  *   v8  2026-12-08  Study Buddy v6: scenario questions requested as single + situation.
  *   v9  2026-12-08  Study Buddy v7: a response schema per request, fields in reading order.
+ *   v10 2026-12-08  Study Buddy v8: Gemini calls give up after 45 s instead of hanging.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 
-export const RELAY_VERSION = 9;
+export const RELAY_VERSION = 10;
 
 function corsHeaders(origin) {
   return {

@@ -870,6 +870,30 @@
           "text": "Each request now gets an answer format built for the question types it asks for, with its fields in reading order (situation, question, then options). Gemini read the fields alphabetically, reached the options before the question, skipped them and put the answers under ordering steps. If Gemini ever refuses the field order, the relay asks again without it."
         }
       ]
+    },
+    {
+      "version": "2026.12.08-3",
+      "date": "2026-12-08",
+      "title": "Question writing never hangs",
+      "summary": "A request the AI never answers is retried instead of stalling everything.",
+      "versions": "index.html v24 · study.js v4 · system-map.json v10 · pdl-relay v10",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Writing questions no longer gets stuck",
+          "text": "If the AI doesn't answer, Study Buddy gives up on that request after two minutes and tries it once more, instead of waiting forever. New quizzes and the starter bank keep going.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v10",
+          "text": "Each Gemini call is abandoned after 45 seconds and reported as a timeout. If the top-up call of a batch fails, the questions from the first call are still saved. A starter bank run had stalled at 9 of 42 batches on one request that never came back."
+        }
+      ]
     }
   ]
 }

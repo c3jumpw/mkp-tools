@@ -5,6 +5,8 @@
  * VERSION HISTORY
  *   v1  2026-12-07  First version.
  *   v2  2026-12-08  Relay v9: the per-request schema, its field order and the stepsBug case.
+ *   v3  2026-12-08  Relay v10: a Gemini call that never answers ends as a 504, and a hung
+ *                   top-up call keeps the first call's questions.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,11 +26,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 9, the media prefix and the study tables", async () => {
+test("health reports version 10, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 9);
+  assert.equal(res.body.version, 10);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -431,6 +433,29 @@ test("a model that refuses the field order is asked again without it", async () 
   assert.equal(res.body.questions.length, 2);
   assert.ok(!JSON.stringify(r.gem.state.configs.at(-1).responseSchema).includes("propertyOrdering"));
   assert.deepEqual(r.gem.state.configs.at(-1).thinkingConfig, { thinkingLevel: "low" }, "thinking stays low");
+});
+
+test("a Gemini call that never answers ends as a 504 instead of hanging", async () => {
+  const r = await withCourse({ STUDY_GEMINI_TIMEOUT_MS: "60" });
+  r.gem.state.hangCall = r.gem.state.calls + 1;
+  const t0 = Date.now();
+  const res = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [2], count: 2, types: ["single"] } });
+  assert.equal(res.status, 504, JSON.stringify(res.body));
+  assert.match(res.body.message, /didn't answer within/);
+  assert.ok(Date.now() - t0 < 2000, "gave up at the deadline");
+  // The next request works as usual.
+  const ok = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [2], count: 2, types: ["single"] } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.questions.length, 2);
+});
+
+test("a hung top-up call keeps the questions the first call wrote", async () => {
+  const r = await withCourse({ STUDY_GEMINI_TIMEOUT_MS: "60" }, { badEvery: 2 });
+  r.gem.state.hangCall = r.gem.state.calls + 2;   // the first call answers, the top-up hangs
+  const res = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [4], count: 4, types: ["single"] } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.ok(res.body.questions.length >= 1 && res.body.questions.length < 4, String(res.body.questions.length));
+  assert.ok(res.body.errors.some(e => /top-up call failed: Gemini didn't answer/.test(e)), JSON.stringify(res.body.errors));
 });
 
 test("Gemini failures come back as 502 with a message", async () => {

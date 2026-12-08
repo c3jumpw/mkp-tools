@@ -36,6 +36,10 @@
                     questions) and run three at a time, the working screen moves and counts
                     seconds, Back cancels it, and when nothing comes back it says why (the
                     relay's reason) instead of "No questions match".
+    v4  2026-12-08  A request that never comes back no longer stalls anything: question
+                    writing (starter bank and new quizzes) gives up on a request after two
+                    minutes and tries it once more. The relay itself now abandons a Gemini call
+                    after 45 seconds (relay v10).
 */
 (function(){
   "use strict";
@@ -138,13 +142,36 @@
   /** A small stable hash of a string (for per-question shuffle seeds). */
   function strHash(str){ let x = 2166136261; for (let i = 0; i < str.length; i++){ x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; }
 
-  /** Calls the relay and returns JSON; errors carry .status and the relay's message. */
+  /** How long a question-writing request may take (the relay's own worst case is about 95 s). */
+  const WRITE_TIMEOUT_MS = 120000;
+
+  /**
+   * Calls the relay and returns JSON; errors carry .status and the relay's message.
+   * opts.timeout (ms) abandons a request that hasn't finished by then: the error has status
+   * 504 and .timedOut, so callers can try again instead of waiting forever.
+   */
   async function api(path, opts){
     opts = opts || {};
     const init = { method: opts.method || "GET", headers: {} };
     if (opts.body !== undefined){ init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
-    const res = await window.MyPD.relayFetch(path, init);
-    const text = await res.text();
+    let timer = null, timedOut = false;
+    if (opts.timeout){
+      const ac = new AbortController();
+      init.signal = ac.signal;
+      timer = setTimeout(() => { timedOut = true; ac.abort(); }, opts.timeout);
+    }
+    let res, text;
+    try{
+      res = await window.MyPD.relayFetch(path, init);
+      text = await res.text();
+    } catch(e){
+      if (!timedOut) throw e;
+      const err = new Error(`The relay didn't answer within ${Math.round(opts.timeout / 1000)} seconds.`);
+      err.status = 504; err.timedOut = true;
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
     let data = null;
     try{ data = text ? JSON.parse(text) : null; } catch(e){ data = { message: text.slice(0, 200) }; }
     if (!res.ok){
@@ -928,15 +955,21 @@
     let done = 0, stop = null;
     const run = async b => {
       if (stop || (isCancelled && isCancelled())) return;
-      try{
-        const out = await api("/study/generate", { method: "POST", body: { course: S.course.id, lectures: b.lectures, count: b.count, types: b.types, difficulty, origin: origin || "generated" } });
-        saved.push(...(out.questions || []));
-        if (!(out.questions || []).length && (out.errors || []).length) reasons.push(out.errors[0]);
-        const qk = S.stats.quota && S.stats.quota.generate;
-        if (qk) qk.used += b.count;   // the relay counts what was asked for
-      } catch(e){
-        if (e.status === 429) stop = e.message;
-        else if (!stop) stop = e.message;
+      // A batch that times out (or hits a gateway error) gets one more try before it counts as failed.
+      for (let attempt = 0; attempt < 2; attempt++){
+        try{
+          const out = await api("/study/generate", { method: "POST", timeout: WRITE_TIMEOUT_MS, body: { course: S.course.id, lectures: b.lectures, count: b.count, types: b.types, difficulty, origin: origin || "generated" } });
+          saved.push(...(out.questions || []));
+          if (!(out.questions || []).length && (out.errors || []).length) reasons.push(out.errors[0]);
+          const qk = S.stats.quota && S.stats.quota.generate;
+          if (qk) qk.used += b.count;   // the relay counts what was asked for
+          break;
+        } catch(e){
+          if (attempt === 0 && (e.status === 504 || e.status === 502) && !(isCancelled && isCancelled())) continue;
+          if (e.status === 429) stop = e.message;
+          else if (!stop) stop = e.message;
+          break;
+        }
       }
       done++;
       if (onProgress) onProgress(saved.length, count, done, batches.length);
@@ -2225,7 +2258,7 @@
           const want = lecs.reduce((a, n) => a + 3 - (per.get(n) || 0), 0);
           for (let attempt = 0; attempt < 2; attempt++){
             try{
-              const out = await api("/study/generate", { method: "POST", body: { course: S.course.id, lectures: lecs, count: Math.min(10, want), types: STARTER_TYPES, difficulty: "mixed", origin: "starter" } });
+              const out = await api("/study/generate", { method: "POST", timeout: WRITE_TIMEOUT_MS, body: { course: S.course.id, lectures: lecs, count: Math.min(10, want), types: STARTER_TYPES, difficulty: "mixed", origin: "starter" } });
               (out.questions || []).forEach(n => { const idx = indexOf(n); S.bank.push(idx); S.bankById.set(idx.id, idx); });
               run.saved += (out.questions || []).length;
               break;

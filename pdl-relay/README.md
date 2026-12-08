@@ -2,6 +2,7 @@
   README.md — pdl-relay, My PD's Cloudflare Worker
   VERSION HISTORY
     v1  2026-12-07  First version: the relay moves into Git with a deploy workflow (relay v3).
+    v2  2026-12-08  STUDY_GEMINI_TIMEOUT_MS (relay v10).
 -->
 
 # pdl-relay
@@ -36,6 +37,7 @@ To undo a bad deploy, use Cloudflare's dashboard: Workers & Pages → pdl-relay 
   - `STUDY_DAILY_LIMIT`: new questions per day, default 150
   - `STUDY_STARTER_DAILY_LIMIT`: the one-time starter bank, default 800
   - `STUDY_EXPLAIN_DAILY_LIMIT`: Ask why answers per day, default 200
+  - `STUDY_GEMINI_TIMEOUT_MS`: how long one Gemini call may take before it's abandoned, default 45000 (not set in `wrangler.toml`; the default suits Gemini 3.5 Flash at low thinking)
 - **In Cloudflare only (never in this repo or in chat):**
   - Secrets: `GITHUB_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `GEMINI_API_KEY`
   - Dashboard variables: `APP_KEY`, `UPLOAD_APP_KEY`
