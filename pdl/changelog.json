@@ -1062,7 +1062,9 @@
       "summary": "Best fit no longer fails with “cards need 2 to 8 cards”.",
       "versions": "index.html v29 · system-map.json v15 · pdl-relay v15",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "d694412"
+      ],
       "items": [
         {
           "type": "fixed",
