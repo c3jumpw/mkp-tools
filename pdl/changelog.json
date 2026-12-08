@@ -725,7 +725,9 @@
       "summary": "Writing new questions is faster, shows its progress, and no longer gets stuck.",
       "versions": "index.html v18 · study.js v3 · guide.html v5 · system-map.json v4 · pdl-relay v4",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "b68e976"
+      ],
       "items": [
         {
           "type": "fixed",
@@ -757,7 +759,9 @@
       "summary": "New questions come back closer to the number you asked for.",
       "versions": "index.html v19 · system-map.json v5 · pdl-relay v5",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "03af641"
+      ],
       "items": [
         {
           "type": "improved",
@@ -782,7 +786,9 @@
       "summary": "New questions mix their types more evenly, and the right answer can be any option.",
       "versions": "index.html v20 · system-map.json v6 · pdl-relay v6",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "8d2d338"
+      ],
       "items": [
         {
           "type": "improved",
@@ -806,7 +812,9 @@
       "summary": "Scenario questions are written again.",
       "versions": "index.html v21 · system-map.json v7 · pdl-relay v7",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "d2a172d"
+      ],
       "items": [
         {
           "type": "fixed",
@@ -830,7 +838,9 @@
       "summary": "Scenario questions now come through.",
       "versions": "index.html v22 · system-map.json v8 · pdl-relay v8",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "83bb38d"
+      ],
       "items": [
         {
           "type": "fixed",
@@ -854,7 +864,9 @@
       "summary": "Scenario questions now come back with their answer options.",
       "versions": "index.html v23 · system-map.json v9 · pdl-relay v9",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "256952d"
+      ],
       "items": [
         {
           "type": "fixed",
@@ -878,7 +890,9 @@
       "summary": "A request the AI never answers is retried instead of stalling everything.",
       "versions": "index.html v24 · study.js v4 · system-map.json v10 · pdl-relay v10",
       "repo": "c3jumpw/mkp-tools",
-      "commits": [],
+      "commits": [
+        "a9f4906"
+      ],
       "items": [
         {
           "type": "fixed",
