@@ -10,6 +10,7 @@ VERSION HISTORY
   v4  2026-12-07  System map figures; the System map button on the Organize figure.
   v5  2026-12-07  Study Buddy figures (home, builder, player, results, exam, progress, tools).
   v6  2026-12-07  Starter bank callout says what it's for.
+  v7  2026-12-08  Vault figures: two new figures, two more callouts on the Vault list.
 """
 
 FIGS = {
@@ -123,6 +124,27 @@ FIGS = {
             ("jump", "▶ Jump to source", "Plays the track from that moment."),
             ("edit", "✎ Edit", ""),
             ("delete", "🗑 Delete", "Asks first. Vault entries don't go to Trash."),
+            ("paste", "📋 From a chat", "Turns a table or an answer pasted from another chat into a topic with a figure."),
+            ("figure", "Figure", "Every open entry can have one table or diagram. Generate it, or paste from a chat."),
+        ],
+    },
+    "vault-figure": {
+        "shots": ["vault-figure"],
+        "alt": "An open topic, Second-order thinking, with a saved figure: four numbered steps joined by arrows, and Edit figure, Redo and Remove under it.",
+        "items": [
+            ("fig", "The figure", "Drawn by My PD from the entry: a table, a flow of steps, a tree of parts or a two-scale map."),
+            ("editfig", "✎ Edit figure", "Change any word as plain lines of text."),
+            ("redo", "↻ Redo", "Make it again, as the same kind or another. The saved one stays until you save the new one."),
+            ("remove", "Remove", "Takes the figure off. The entry's text stays."),
+        ],
+    },
+    "vault-from-chat": {
+        "shots": ["vault-from-chat"],
+        "alt": "Check your new topic sheet: a name, a simple explanation, a three-column comparison table and the full text, with Save as topic.",
+        "items": [
+            ("name", "Name", "Change it if you like."),
+            ("figure", "Figure", "Keeps what you pasted. A pasted table stays a table."),
+            ("save", "Save as topic", "Nothing is saved until you tap this."),
         ],
     },
     "vault-subjects": {

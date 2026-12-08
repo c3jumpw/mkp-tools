@@ -179,7 +179,13 @@ TOPICS = [
     {"id": 11, "topic": "Second-order thinking",
      "simple_explanation": "Looking past the immediate result of a decision and asking “and then what?” — what happens next, and what happens after that.",
      "full_explanation": "Most decisions are judged by their first effect: does this help right now? Second-order thinking keeps going. It asks what the first effect will cause, and what that will cause in turn...",
-     "subject": "Decision-making", "personal_notes": "", "created_at": iso(3)},
+     "subject": "Decision-making", "personal_notes": "", "created_at": iso(3),
+     "figure": {"type": "flow", "title": "Asking “and then what?”",
+                "steps": [{"label": "The decision", "detail": "What you're about to do."},
+                          {"label": "First effect", "detail": "The result most people stop at."},
+                          {"label": "And then what?", "detail": "What the first effect causes."},
+                          {"label": "And after that?", "detail": "Where it leaves you in a year."}],
+                "caption": "Judge the decision by the last step, not the first."}},
     {"id": 12, "topic": "Habit stacking",
      "simple_explanation": "Attaching a new habit to one you already do every day, so the old habit becomes the reminder for the new one.",
      "full_explanation": "", "subject": "Habits, Productivity", "personal_notes": "",
@@ -198,6 +204,16 @@ IDEAS = [
      "original_note": "Explaining a track to someone else after listening — would make me listen differently.",
      "summary": "", "reflection": "", "subject": "Learning", "created_at": iso(6)},
 ]
+
+# What the relay's /figure/import answers for the guide's "From a chat" shot (invented content).
+FIGURE_IMPORT = {
+    "title": "Three ways to learn a skill", "subjects": ["Learning"],
+    "simple": "Reading gives you the map, practice builds the skill, and teaching shows what you still don't understand.",
+    "full": "Reading\n- Best for: getting the overall picture\n- Watch out for: feeling ready before you are\nPractice\n- Best for: building the skill itself\n- Watch out for: repeating mistakes\nTeaching\n- Best for: finding gaps\n- Watch out for: needing someone to teach",
+    "figure": {"type": "table", "title": "Three ways to learn a skill", "columns": ["Method", "Best for", "Watch out for"],
+               "rows": [["Reading", "The overall picture", "Feeling ready too soon"], ["Practice", "Building the skill", "Repeating mistakes"],
+                        ["Teaching", "Finding the gaps", "Needs a listener"]]},
+}
 
 DEFINE_KAIZEN = {
     "definition": "Continuous improvement through small, incremental changes made consistently over time.",

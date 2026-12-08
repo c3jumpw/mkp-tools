@@ -79,9 +79,11 @@
  *                   whole run, so every Gemini call now gives up after 45 seconds (504 with
  *                   a message; STUDY_GEMINI_TIMEOUT_MS overrides it). When the top-up call of
  *                   /study/generate fails, the questions from the first call are still saved.
+ *   v9  2026-12-08  gemini() and HttpError are exported for figure.js (Vault figures). No
+ *                   change to Study Buddy's behaviour.
  */
 
-export const STUDY_VERSION = 8;
+export const STUDY_VERSION = 9;
 /** How long one Gemini call may take before it's abandoned (a low-thinking call takes 5-15 s). */
 export const GEMINI_TIMEOUT_MS = 45000;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
@@ -113,7 +115,7 @@ export const LIMITS = {
 };
 
 /** An error with an HTTP status, turned into a JSON response by handleStudy. */
-class HttpError extends Error {
+export class HttpError extends Error {
   /**
    * @param {number} status HTTP status to return.
    * @param {string} message Plain-language message the app can show.
@@ -609,7 +611,7 @@ function withoutOrdering(schema) {
  * @param {string} prompt
  * @param {{schema?: object, temperature?: number}} [opts]
  */
-async function gemini(env, prompt, opts) {
+export async function gemini(env, prompt, opts) {
   opts = opts || {};
   const generationConfig = { responseMimeType: "application/json" };
   if (opts.schema) generationConfig.responseSchema = opts.schema;

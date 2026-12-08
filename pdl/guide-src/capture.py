@@ -13,6 +13,7 @@ VERSION HISTORY
   v4  2026-12-07  System map shots (system.html with healthy live checks) and its header button.
   v5  2026-12-07  Study Buddy shots: serves study.js and sends /study/ calls to a mock relay
                   (pdl-relay/test/mock-relay.mjs --demo) holding the invented sample course.
+  v6  2026-12-08  Serves figure.js; Vault figure shots (a topic with a saved figure, From a chat).
 """
 import json, os, sys, datetime
 from urllib.parse import urlparse, unquote, parse_qs
@@ -32,7 +33,7 @@ WEBM = open(os.path.join(ASSETS, "sunrise.webm"), "rb").read()
 APP_SRC = open(APP_HTML, "rb").read()
 APP_DIR = os.path.dirname(os.path.abspath(APP_HTML))
 SYSTEM_FILES = {"/pdl/system.html": "text/html; charset=utf-8", "/pdl/system-map.json": "application/json",
-                "/pdl/study.js": "text/javascript; charset=utf-8"}
+                "/pdl/study.js": "text/javascript; charset=utf-8", "/pdl/figure.js": "application/javascript"}
 # Study Buddy's /study/ calls go to a mock relay started in run() (the real Worker code over
 # fake Supabase and Gemini, with the invented sample course and a few weeks of history).
 STUDY = {"port": None, "proc": None}
@@ -182,6 +183,10 @@ def handler(route, request):
             if s:
                 rows = [r for r in rows if s in json.dumps(r).lower()]
             return fulfill_json(route, sort_rows(rows, (q.get("sort") or [None])[0], key))
+        if method == "POST" and p == "/figure/import":
+            return fulfill_json(route, M.FIGURE_IMPORT)
+        if method == "POST" and p == "/figure/generate":
+            return fulfill_json(route, {"figure": M.TOPICS[0]["figure"]})
         if method == "POST" and p == "/define":
             return fulfill_json(route, M.DEFINE_KAIZEN)
         if method == "POST" and p == "/ask-followup":
@@ -386,7 +391,7 @@ def run(browser):
         ("subtabs", ".vault-subtabs", "!tr"), ("new", "#vaultNewBtn"), ("sort", ".vault-sort-chip", "c", 1),
         ("card", ".vault-card .vault-term", "l", 0), ("subjects", ".vault-card .vault-subject", "c", 0),
         ("source", ".vault-card .vault-source", "l", 0), ("jump", ".vault-jump"), ("edit", ".vault-edit"),
-        ("delete", ".vault-delete"),
+        ("delete", ".vault-delete"), ("paste", "#vaultPasteBtn"), ("figure", ".fig-block .fig-btn", "l", 0),
     ])
     # by subject
     page.locator(".vault-card", has_text="Kaizen").first.click()
@@ -401,6 +406,28 @@ def run(browser):
         ("none", "#vaultSubjectFilterBar .reset-chip"),
     ])
     page.locator('.vault-sort-chip[data-sort="created_at.desc"]').click()
+
+    # a topic with a saved figure
+    page.locator("#vaultSubtabTopics").click()
+    page.wait_for_selector(".vault-card")
+    page.locator(".vault-card", has_text="Second-order thinking").first.click()
+    page.wait_for_selector(".fig-block .fig-flow")
+    scroll_to(page, ".fig-block", 70)
+    cap(page, "vault-figure", [
+        ("fig", ".fig-block .fig-title", "l"), ("editfig", ".fig-block .fig-btn", "c", 0),
+        ("redo", ".fig-block .fig-btn", "c", 1), ("remove", ".fig-block .fig-btn", "c", 2),
+    ])
+    # From a chat: the check step, before the topic is saved
+    page.evaluate("window.scrollTo(0,0)")
+    page.locator("#vaultPasteBtn").click()
+    page.locator(".fig-sheet textarea").fill("| Method | Best for | Watch out for |\n| Reading | The overall picture | Feeling ready too soon |\n| Practice | Building the skill | Repeating mistakes |\n| Teaching | Finding the gaps | Needs a listener |")
+    page.locator(".fig-sheet .fig-btn-main").click()
+    page.wait_for_selector(".fig-sheet .fig-table")
+    cap(page, "vault-from-chat", [
+        ("name", ".fig-sheet .fig-input", "tl"), ("figure", ".fig-sheet .fig-title", "l"),
+        ("save", ".fig-sheet .fig-btn-main"),
+    ])
+    page.keyboard.press("Escape")
     page.context.close()
 
     # term editor (opened while a track plays, so it links back to it)

@@ -46,11 +46,14 @@
  *   v8  2026-12-08  Study Buddy v6: scenario questions requested as single + situation.
  *   v9  2026-12-08  Study Buddy v7: a response schema per request, fields in reading order.
  *   v10 2026-12-08  Study Buddy v8: Gemini calls give up after 45 s instead of hanging.
+ *   v11 2026-12-08  Vault figures: /figure/generate and /figure/import (figure.js). /health
+ *                   reports figureVersion.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
+import { handleFigure, FIGURE_VERSION } from "./figure.js";
 
-export const RELAY_VERSION = 10;
+export const RELAY_VERSION = 11;
 
 function corsHeaders(origin) {
   return {
@@ -372,6 +375,11 @@ export default {
       // ---- Study Buddy (study.js): courses, questions, quizzes, attempts, analytics ----
       if (url.pathname.startsWith("/study/")) {
         return handleStudy(request, env, url, cors);
+      }
+
+      // ---- Vault figures (figure.js): a drawable figure from an entry or from pasted text ----
+      if (url.pathname.startsWith("/figure/")) {
+        return handleFigure(request, env, url, cors);
       }
 
       if (url.pathname === "/blob" && request.method === "POST") {
@@ -899,7 +907,7 @@ Respond with ONLY a JSON object, no other text, with exactly these keys:
 
       if (url.pathname === "/" || url.pathname === "/health") {
         const study = await studyHealth(env);
-        return jsonResponse(Object.assign({ ok: true, version: RELAY_VERSION, owner: OWNER, repo: REPO, branch: BRANCH, allowed: ALLOWED_PREFIXES, vaultConfigured: vaultConfigured(), definitionsConfigured: !!env.GEMINI_API_KEY }, study), 200, cors);
+        return jsonResponse(Object.assign({ ok: true, version: RELAY_VERSION, owner: OWNER, repo: REPO, branch: BRANCH, allowed: ALLOWED_PREFIXES, vaultConfigured: vaultConfigured(), definitionsConfigured: !!env.GEMINI_API_KEY, figureVersion: FIGURE_VERSION }, study), 200, cors);
       }
 
       return jsonResponse({ message: "Not found" }, 404, cors);

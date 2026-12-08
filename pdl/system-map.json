@@ -1,12 +1,12 @@
 {
-  "version": 10,
+  "version": 11,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-08",
   "sources": [
-    "c3jumpw/mkp-tools @ 256952d + request timeouts (pdl/index.html v24, study.js v4, pdl-relay/ v10)",
+    "c3jumpw/mkp-tools @ 3af4413 + Vault figures (pdl/index.html v25, study.js v4, figure.js v1, pdl-relay/ v11)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay/worker.js v10 and study.js v8, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "pdl-relay/worker.js v11, study.js v9 and figure.js v1, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
@@ -32,7 +32,7 @@
       "id": "relayCode", "group": "hosting", "col": 0, "row": 0, "kind": "box",
       "title": "c3jumpw/mkp-tools · pdl-relay/",
       "text": "The relay's code, tests and database SQL. GitHub Actions deploys it to Cloudflare.",
-      "details": "worker.js (library, streaming, Vault, AI, /health) and study.js (/study/*). The workflow .github/workflows/pdl-relay.yml runs the tests, then wrangler deploy, on every push to pdl-relay/ on main or by hand from the Actions tab. It uses the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. To undo a bad deploy, roll back in Cloudflare → pdl-relay → Deployments, then fix the code here.",
+      "details": "worker.js (library, streaming, Vault, AI, /health), study.js (/study/*) and figure.js (/figure/*). The workflow .github/workflows/pdl-relay.yml runs the tests, then wrangler deploy, on every push to pdl-relay/ on main or by hand from the Actions tab. It uses the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. To undo a bad deploy, roll back in Cloudflare → pdl-relay → Deployments, then fix the code here.",
       "links": [{ "label": "pdl-relay/ on GitHub", "url": "https://github.com/c3jumpw/mkp-tools/tree/main/pdl-relay" }, { "label": "Deploy runs", "url": "https://github.com/c3jumpw/mkp-tools/actions/workflows/pdl-relay.yml" }]
     },
     {
@@ -68,8 +68,8 @@
     {
       "id": "app", "group": "phone", "col": 1, "row": 3, "kind": "box",
       "title": "My PD app",
-      "text": "index.html (+ study.js for the Study tab) in the browser. Passcode lock; Organize marks an admin device.",
-      "details": "Opens guide.html and this map in full-screen sheets, and reads changelog.json for What's new. The Study tab (study.js) talks only to the relay's /study/ routes; it never holds course text beyond the lecture it's showing. The passcode and the technical-admin code are soft locks that ship with the site; Organize is a switch, not a sign-in. The relay address and the public app key are set in CONFIG at the top of index.html."
+      "text": "index.html (+ study.js for the Study tab, figure.js for Vault figures) in the browser. Passcode lock; Organize marks an admin device.",
+      "details": "Opens guide.html and this map in full-screen sheets, and reads changelog.json for What's new. The Study tab (study.js) talks only to the relay's /study/ routes; it never holds course text beyond the lecture it's showing. The passcode and the technical-admin code are soft locks that ship with the site; Organize is a switch, not a sign-in. The relay address and the public app key are set in CONFIG at the top of index.html. Vault figures (figure.js) are drawn from checked data with text nodes only; nothing the AI or the database returns is used as markup."
     },
     {
       "id": "uploader", "group": "phone", "col": 1, "row": 5, "kind": "box",
@@ -94,7 +94,7 @@
       "id": "rVault", "group": "relay", "col": 2, "row": 2, "kind": "box",
       "title": "Vault routes",
       "text": "/vault (terms) · /topics · /ideas · /vault-attachment and /vault-attachment-url",
-      "details": "Reads and writes Supabase tables over its REST API with the service key, so the tables need no public access. Attachments go to the vault-attachments bucket; the app gets short-lived signed links.",
+      "details": "Reads and writes Supabase tables over its REST API with the service key, so the tables need no public access. Attachments go to the vault-attachments bucket; the app gets short-lived signed links. Each of the three tables has a nullable figure column (jsonb, migration 003) holding one figure: a table, flow, tree or map.",
       "check": "vault"
     },
     {
@@ -107,8 +107,8 @@
     {
       "id": "rAI", "group": "relay", "col": 2, "row": 4, "kind": "box",
       "title": "AI routes",
-      "text": "/define /ask-followup /explain-topic-simple and -full /topic-followup /summarize-idea /idea-followup /summarize-media",
-      "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app.",
+      "text": "/define /ask-followup /explain-topic-simple and -full /topic-followup /summarize-idea /idea-followup /summarize-media · /figure/generate /figure/import",
+      "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app. /figure/generate turns an entry's text into a figure's content and /figure/import turns pasted text into a topic plus a figure (figure.js). Gemini returns JSON only; the relay checks its shape and sizes and the app draws it. These two routes share Study Buddy's Gemini helper (low thinking, 45-second deadline) and have no daily allowance.",
       "check": "ai"
     },
     {

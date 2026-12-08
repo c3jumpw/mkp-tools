@@ -908,6 +908,45 @@
           "text": "Each Gemini call is abandoned after 45 seconds and reported as a timeout. If the top-up call of a batch fails, the questions from the first call are still saved. A starter bank run had stalled at 9 of 42 batches on one request that never came back."
         }
       ]
+    },
+    {
+      "version": "2026.12.08-4",
+      "date": "2026-12-08",
+      "title": "Figures in the Vault",
+      "summary": "Any Vault entry can carry a table or diagram, and a table from another chat becomes a topic in one paste.",
+      "versions": "index.html v25 · figure.js v1 · guide.html v6 · system-map.json v11 · pdl-relay v11",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "✨ Generate figure",
+          "text": "Open any term, topic or idea and tap Generate figure. My PD draws a table, a flow of steps, a tree of parts or a two-scale map from what the entry says. You see it first and it's saved only when you tap Save figure.",
+          "link": "#vault-figures"
+        },
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "📋 From a chat",
+          "text": "Paste a table or an answer from another AI chat. My PD turns it into a topic with a name, a simple explanation, the full text and a figure that keeps what you pasted.",
+          "link": "#vault-from-chat"
+        },
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "Edit, redo or remove a figure",
+          "text": "Edit figure lets you change any word as plain lines of text. Redo makes it again, as the same kind or another. Copy prompt gives you a request for a custom graphic to make in another chat and attach.",
+          "link": "#vault-figures"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v11 and a new Vault column",
+          "text": "The relay has two new routes, /figure/generate and /figure/import. The Vault's three tables each have a new figure column (migration 003, already applied). The AI returns the figure's content only; the relay checks it and the app draws it.",
+          "link": "#system-map"
+        }
+      ]
     }
   ]
 }

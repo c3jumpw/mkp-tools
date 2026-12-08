@@ -23,6 +23,8 @@
  *   v3  2026-12-07  Scenario text in "situation"; scenarios come back as single + situation.
  *   v4  2026-12-08  stepsBug and refuseOrdering options; records each call's schema fields.
  *   v5  2026-12-08  hangCall option (a call that only ends when the relay gives up on it).
+ *   v6  2026-12-08  Vault figures: answers /figure/generate and /figure/import prompts;
+ *                   badFigure makes the figure unusable.
  */
 
 /**
@@ -30,7 +32,7 @@
  * @param {{badEvery?: number}} [opts]
  */
 export function createFakeGemini(opts) {
-  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, hangCall: 0, serial: 0 };
+  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, hangCall: 0, badFigure: false, serial: 0 };
 
   /** Splits the prompt's <source> block into lectures: { number, title, text }. */
   function lecturesFrom(prompt) {
@@ -104,6 +106,22 @@ export function createFakeGemini(opts) {
     }
     const itemProps = (((((body.generationConfig.responseSchema || {}).properties || {}).questions || {}).items || {}).properties) || {};
     let out;
+    if (prompt.includes("Make one small figure") || prompt.includes("pasted the text below from another chat")) {
+      // Vault figures: a figure of the asked type (or a table), sometimes deliberately broken.
+      const asked = (prompt.match(/Make a "(\w+)" figure\./) || [])[1] || "table";
+      const figures = {
+        table: { type: "table", title: "Sample models compared", columns: ["Model", "Best for", "Weakness"], rows: [{ cells: ["Alpha", "Long writing", "Slower"] }, { cells: ["Beta", "Quick answers", "Less depth"] }, { cells: ["Gamma", "Images <b>and</b> text", "Costs more"] }], caption: "Read across each row." },
+        flow: { type: "flow", title: "Sample steps", steps: [{ label: "Collect", detail: "Gather what you have." }, { label: "Sort" }, { label: "Review", detail: "Check it weekly." }] },
+        tree: { type: "tree", title: "Sample parts", root: "Sample idea", branches: [{ label: "Part one", items: ["First point", "Second point"] }, { label: "Part two", items: ["Third point"] }] },
+        map: { type: "map", title: "Sample map", xLabel: "Cost", yLabel: "Capability", points: [{ label: "Alpha", x: 80, y: 90 }, { label: "Beta", x: 20, y: 45 }, { label: "Gamma", x: 55, y: 140 }] }
+      };
+      let figure = figures[asked] || figures.table;
+      if (state.badFigure) figure = { type: "table", title: "Broken", columns: ["Only one"], rows: [] };
+      const out = prompt.includes("pasted the text below from another chat")
+        ? { title: "Sample models compared", subjects: ["AI", "Models, tools"], simple: "Three sample models suit different jobs.", full: "Alpha\n- Best for: long writing\nBeta\n- Best for: quick answers", figure }
+        : figure;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     if (prompt.includes('{ "questions": [ ... ] }')) {
       const count = Number((prompt.match(/Write exactly (\d+) question/) || [])[1] || 1);
       let types = ((prompt.match(/Write only these types: ([^.]+)\./) || [])[1] || "single").split(",").map(s => s.trim());

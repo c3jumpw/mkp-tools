@@ -9,7 +9,9 @@
     v3  2026-12-07  The relay is in Git (pdl-relay/): its tests before pushing, and where its
                     settings live.
     v4  2026-12-07  Study Buddy (study.js): the parse check covers it, its test before pushing,
-                    and course content stays private (section 6).    v5  2026-12-07  Stored text is escaped before innerHTML (section 6); vault_test.py.
+                    and course content stays private (section 6).
+    v5  2026-12-07  Stored text is escaped before innerHTML (section 6); vault_test.py.
+    v6  2026-12-08  Vault figures (figure.js): its test and the parse check.
 -->
 
 # Working on My PD
@@ -63,9 +65,10 @@ Media, covers, summaries, transcripts, collections and Trash live in `c1jumpw/mk
 
 ## 7. Before pushing
 
-- The scripts parse: `node -e "new Function(require('fs').readFileSync('pdl/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1])" && node --check pdl/study.js`.
+- The scripts parse: `node -e "new Function(require('fs').readFileSync('pdl/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1])" && node --check pdl/study.js && node --check pdl/figure.js`.
 - Run `guide-src/study_test.py` if `study.js` or the Study tab changed (Study Buddy against the mock relay).
 - Run `guide-src/vault_test.py` if the Vault's lists or editors changed (saved text must show as plain text).
+- Run `guide-src/figure_test.py` if `figure.js` or the Vault's cards changed (figures: generate, edit, paste, From a chat; figure text must show as plain text).
 - Open the app with the sample library (`guide-src/whatsnew_test.py`) if What's new or roles changed.
 - Run `guide-src/systemmap_test.py` if `system.html` or `system-map.json` changed.
 - Run `node --test pdl-relay/test/*.test.mjs` if anything in `pdl-relay/` changed. A push to `pdl-relay/` deploys the relay (`.github/workflows/pdl-relay.yml`); after it, check the System map's Relay check.

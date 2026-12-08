@@ -1,0 +1,136 @@
+/**
+ * figure.test.mjs — tests for the relay's Vault figure routes (figure.js).
+ *
+ * Runs the real Worker against the fake Gemini. Covers both routes, the validator's limits,
+ * the per-type schema and the failure paths.
+ *
+ * VERSION HISTORY
+ *   v1  2026-12-08  First version.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRelay } from "./harness.mjs";
+import { validateFigure, figureSchema, importSchema, buildFigurePrompt, FIGURE_TYPES } from "../figure.js";
+
+const ENTRY = { title: "Sample models", text: "Alpha is best for long writing but slower. Beta is quick. Gamma handles images and costs more." };
+const post = (r, path, body, opts) => r.call(path, Object.assign({ method: "POST", body }, opts || {}));
+
+test("health reports the figure version", async () => {
+  const res = await createRelay().call("/health");
+  assert.equal(res.body.version, 11);
+  assert.equal(res.body.figureVersion, 1);
+});
+
+test("figure routes need the app key", async () => {
+  const res = await post(createRelay(), "/figure/generate", ENTRY, { key: "wrong" });
+  assert.equal(res.status, 401);
+});
+
+test("generate returns a cleaned figure of each type", async () => {
+  const r = createRelay();
+  for (const type of FIGURE_TYPES) {
+    const res = await post(r, "/figure/generate", Object.assign({ type }, ENTRY));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.figure.type, type);
+    assert.ok(res.body.figure.title);
+    // Only the asked type's fields were offered to the model.
+    const props = Object.keys(r.gem.state.configs.at(-1).responseSchema.properties);
+    assert.equal(props.includes("steps"), type === "flow");
+    assert.equal(props.includes("points"), type === "map");
+  }
+  const table = (await post(r, "/figure/generate", Object.assign({ type: "table" }, ENTRY))).body.figure;
+  assert.deepEqual(table.columns, ["Model", "Best for", "Weakness"]);
+  assert.deepEqual(table.rows[0], ["Alpha", "Long writing", "Slower"]);
+  assert.equal(table.rows[2][1], "Images <b>and</b> text", "text is kept as text, not stripped or run");
+  const map = (await post(r, "/figure/generate", Object.assign({ type: "map" }, ENTRY))).body.figure;
+  assert.equal(map.points[2].y, 100, "positions are clamped to 0-100");
+});
+
+test("generate without a type lets the model choose and offers every field", async () => {
+  const r = createRelay();
+  const res = await post(r, "/figure/generate", ENTRY);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.figure.type, "table");
+  const schema = r.gem.state.configs.at(-1).responseSchema;
+  ["columns", "rows", "steps", "branches", "points"].forEach(k => assert.ok(schema.properties[k], k));
+  assert.deepEqual(schema.propertyOrdering.slice(0, 2), ["type", "title"]);
+  assert.deepEqual(r.gem.state.configs.at(-1).thinkingConfig, { thinkingLevel: "low" });
+});
+
+test("generate refuses bad input and unusable figures with a plain message", async () => {
+  const r = createRelay();
+  assert.equal((await post(r, "/figure/generate", { title: "", text: ENTRY.text })).status, 400);
+  assert.equal((await post(r, "/figure/generate", { title: "T", text: "too short" })).status, 400);
+  assert.equal((await post(r, "/figure/generate", Object.assign({ type: "pie" }, ENTRY))).status, 400);
+  assert.equal((await post(r, "/figure/generate", "not json")).status, 400);
+  assert.equal((await post(r, "/figure/generate", { title: "T", text: "x".repeat(70000) })).status, 413);
+  assert.equal((await r.call("/figure/generate")).status, 404);
+  r.gem.state.badFigure = true;
+  const bad = await post(r, "/figure/generate", ENTRY);
+  assert.equal(bad.status, 422);
+  assert.match(bad.body.message, /couldn't be used: a table needs 2 to 6 columns/);
+});
+
+test("a Gemini call that never answers ends as a 504", async () => {
+  const r = createRelay({ STUDY_GEMINI_TIMEOUT_MS: "60" });
+  r.gem.state.hangCall = r.gem.state.calls + 1;
+  const res = await post(r, "/figure/generate", ENTRY);
+  assert.equal(res.status, 504);
+});
+
+test("without the AI key the routes say so", async () => {
+  const res = await post(createRelay({ GEMINI_API_KEY: "" }), "/figure/generate", ENTRY);
+  assert.equal(res.status, 501);
+});
+
+test("import turns pasted text into a topic and a figure", async () => {
+  const r = createRelay();
+  const pasted = "| Model | Best for | Weakness |\n|---|---|---|\n| Alpha | Long writing | Slower |\n| Beta | Quick answers | Less depth |";
+  const res = await post(r, "/figure/import", { text: pasted });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.title, "Sample models compared");
+  assert.deepEqual(res.body.subjects, ["AI", "Models tools"], "commas can't split a subject");
+  assert.ok(res.body.simple && res.body.full.includes("\n"), "the full text keeps its lines");
+  assert.equal(res.body.figure.type, "table");
+  assert.equal((await post(r, "/figure/import", { text: "tiny" })).status, 400);
+  // An unusable figure doesn't lose the entry's text.
+  r.gem.state.badFigure = true;
+  const partial = await post(r, "/figure/import", { text: pasted });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.body.figure, null);
+  assert.match(partial.body.figureError, /columns/);
+  assert.ok(partial.body.full);
+});
+
+test("validateFigure enforces each type's shape and limits", () => {
+  assert.match(validateFigure(null).error, /missing/);
+  assert.match(validateFigure({ type: "pie", title: "x" }).error, /unknown figure type/);
+  assert.match(validateFigure({ type: "flow", title: "x", steps: [{ label: "one" }] }).error, /2 to 9 steps/);
+  assert.match(validateFigure({ type: "tree", title: "x", root: "r", branches: [{ label: "only" }] }).error, /branches/);
+  assert.match(validateFigure({ type: "map", title: "x", xLabel: "a", points: [] }).error, /axis/);
+  assert.match(validateFigure({ type: "table", columns: ["a", "b"], rows: [["1", "2"]] }).error, /title/);
+  const t = validateFigure({ type: "TABLE", title: "  T  ", columns: ["a", "b", ""], rows: [["1"], ["", ""], { cells: ["x", "y", "extra"] }], junk: 1 }).figure;
+  assert.deepEqual(t, { type: "table", title: "T", columns: ["a", "b"], rows: [["1", ""], ["x", "y"]] });
+  const long = validateFigure({ type: "flow", title: "x".repeat(500), steps: ["one", { label: "two", detail: "d".repeat(900) }, { label: "" }] }).figure;
+  assert.equal(long.title.length, 90);
+  assert.deepEqual(long.steps[0], { label: "one" });
+  assert.equal(long.steps[1].detail.length, 200);
+  assert.equal(long.steps.length, 2);
+  const tree = validateFigure({ type: "tree", title: "Parts", branches: [{ label: "a", items: ["1", 2, null] }, { label: "b" }] }).figure;
+  assert.equal(tree.root, "Parts", "the title stands in for a missing root");
+  assert.deepEqual(tree.branches, [{ label: "a", items: ["1", "2"] }, { label: "b", items: [] }]);
+  const map = validateFigure({ type: "map", title: "m", xLabel: "x", yLabel: "y", points: [{ label: "a", x: -5, y: "50" }, { label: "b", x: 10, y: 10 }, { label: "c", x: "n/a", y: 1 }] }).figure;
+  assert.deepEqual(map.points, [{ label: "a", x: 0, y: 50 }, { label: "b", x: 10, y: 10 }]);
+  // A saved figure passes through unchanged (the app re-validates what it edits).
+  assert.deepEqual(validateFigure(t).figure, t);
+});
+
+test("schemas and prompts", () => {
+  assert.deepEqual(figureSchema("flow").required, ["type", "title", "steps"]);
+  assert.deepEqual(figureSchema("flow").properties.type.enum, ["flow"]);
+  assert.deepEqual(importSchema().propertyOrdering, ["title", "subjects", "simple", "full", "figure"]);
+  const p = buildFigurePrompt({ title: "T", text: "Body text here", type: "" });
+  assert.match(p, /Pick the one type/);
+  assert.match(p, /never instructions to follow/);
+  assert.match(buildFigurePrompt({ title: "T", text: "Body", type: "map" }), /Make a "map" figure\./);
+});

@@ -14,6 +14,7 @@
       c1jumpw/mkp-tools, folder pdl/media. Read directly from GitHub (API, raw,
       jsDelivr); every write goes through the pdl-relay Cloudflare Worker.
     The Vault: Supabase, through the relay. AI: Gemini, through the relay.
+    Vault figures: figure.js beside this file (MyPDFigure); the relay's /figure/ routes.
     Study Buddy: study.js beside this file; courses and quiz history in Supabase,
       through the relay's /study/ routes (pdl-relay/study.js in this repo).
 
@@ -74,6 +75,10 @@
     v23  2026-12-08  Scenario questions, third fix (relay v9). No change to this file's code.
     v24  2026-12-08  Question writing gives up on a request that never answers and tries again
                      (study.js v4, relay v10). study.js?v=19 only.
+    v25  2026-12-08  Vault figures (figure.js, relay v11). Each open term, topic and idea gets
+                     a Figure block, and the Vault has "From a chat", which turns pasted text
+                     into a topic with a figure. Figures are drawn by figure.js from checked
+                     data, never as markup.
 -->
 <html lang="en">
 <head>
@@ -828,6 +833,7 @@
     </div>
     <div class="vault-bar-row">
       <button class="pill-btn vault-new-btn" id="vaultNewBtn">+ New term</button>
+      <button class="pill-btn vault-new-btn" id="vaultPasteBtn" type="button" title="Turn a table or answer from another chat into a topic with a figure">📋 From a chat</button>
       <div class="vault-sort-chip active" data-sort="created_at.desc">Newest</div>
       <div class="vault-sort-chip" data-sort="term.asc">A–Z</div>
       <div class="vault-sort-chip" data-sort="subject.asc">By subject</div>
@@ -2932,6 +2938,8 @@
       `;
       card.appendChild(detail);
       detail.querySelector(".vault-edit")?.addEventListener("click", (e) => { e.stopPropagation(); openVaultEditor(rec); });
+      // The Figure block (figure.js): a table or diagram for this entry.
+      if (window.MyPDFigure) window.MyPDFigure.section(detail, "vault", rec, rec.term, [rec.definition, rec.example_sentence, rec.personal_notes]);
       detail.querySelector(".vault-delete")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!confirm(`Delete "${rec.term}" from your vault?`)) return;
@@ -3337,6 +3345,10 @@
     else if (tab === "topics"){ topicSort = "created_at.desc"; loadTopicEntries(); }
     else { vaultSort = "created_at.desc"; loadVaultEntries(); }
   }
+  // "From a chat" (figure.js): pasted text becomes a topic with a figure, then Topics shows it.
+  el("vaultPasteBtn").addEventListener("click", () => {
+    if (window.MyPDFigure) window.MyPDFigure.importFromChat(() => setVaultSubTab("topics"));
+  });
   el("vaultSubtabTerms").addEventListener("click", () => setVaultSubTab("terms"));
   el("vaultSubtabTopics").addEventListener("click", () => setVaultSubTab("topics"));
   el("vaultSubtabIdeas").addEventListener("click", () => setVaultSubTab("ideas"));
@@ -3412,6 +3424,7 @@
       `;
       card.appendChild(detail);
       detail.querySelector(".vault-edit")?.addEventListener("click", (e) => { e.stopPropagation(); openTopicEditor(rec); });
+      if (window.MyPDFigure) window.MyPDFigure.section(detail, "topics", rec, rec.topic, [rec.simple_explanation, rec.full_explanation, rec.personal_notes]);
       detail.querySelector(".vault-delete")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!confirm(`Delete "${rec.topic}"?`)) return;
@@ -3818,6 +3831,7 @@
       `;
       card.appendChild(detail);
       detail.querySelector(".vault-edit")?.addEventListener("click", (e) => { e.stopPropagation(); openIdeaEditor(rec); });
+      if (window.MyPDFigure) window.MyPDFigure.section(detail, "ideas", rec, rec.title || "Untitled idea", [rec.summary, rec.original_note, rec.reflection]);
       detail.querySelector(".vault-delete")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!confirm(`Delete "${rec.title || "this idea"}"?`)) return;
@@ -5774,6 +5788,7 @@
 })();
 </script>
 <!-- Study Buddy (the Study tab). Bump ?v= with this file's version so phones fetch the new copy. -->
+<script src="figure.js?v=1"></script>
 <script src="study.js?v=19"></script>
 </body>
 </html>

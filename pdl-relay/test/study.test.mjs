@@ -26,11 +26,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 10, the media prefix and the study tables", async () => {
+test("health reports version 11, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 10);
+  assert.equal(res.body.version, 11);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);

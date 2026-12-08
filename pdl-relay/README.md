@@ -3,6 +3,7 @@
   VERSION HISTORY
     v1  2026-12-07  First version: the relay moves into Git with a deploy workflow (relay v3).
     v2  2026-12-08  STUDY_GEMINI_TIMEOUT_MS (relay v10).
+    v3  2026-12-08  figure.js (Vault figures, relay v11).
 -->
 
 # pdl-relay
@@ -15,6 +16,7 @@ It writes the library, reads and writes the Vault and Study Buddy tables in Supa
 |---|---|
 | `worker.js` | The Worker: library writes (GitHub), streaming, the uploader scope, Vault, AI routes, `/health` |
 | `study.js` | Study Buddy routes (`/study/*`): courses, questions, quizzes, attempts, analytics |
+| `figure.js` | Vault figure routes (`/figure/generate`, `/figure/import`): the AI writes a figure's content, this file checks it |
 | `wrangler.toml` | Deploy settings and the plain variables (`OWNER`, `REPO`, `BRANCH`, `ALLOWED_PREFIXES`, Study limits) |
 | `migrations/` | The Supabase SQL for the `pdl_study_*` tables, applied in order (re-runnable) |
 | `test/` | Node tests that run the real Worker against fake Supabase and Gemini, plus `mock-relay.mjs` for the app's browser tests |
