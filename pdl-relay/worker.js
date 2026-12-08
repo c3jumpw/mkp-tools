@@ -48,12 +48,13 @@
  *   v10 2026-12-08  Study Buddy v8: Gemini calls give up after 45 s instead of hanging.
  *   v11 2026-12-08  Vault figures: /figure/generate and /figure/import (figure.js). /health
  *                   reports figureVersion.
+ *   v12 2026-12-08  Figures v2: cards, marked cells, icons, up to three figures per import.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 import { handleFigure, FIGURE_VERSION } from "./figure.js";
 
-export const RELAY_VERSION = 11;
+export const RELAY_VERSION = 12;
 
 function corsHeaders(origin) {
   return {

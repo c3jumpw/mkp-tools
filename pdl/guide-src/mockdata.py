@@ -193,6 +193,21 @@ TOPICS = [
      "created_at": iso(8)},
     {"id": 13, "topic": "Delayed gratification", "simple_explanation": "", "full_explanation": "",
      "subject": "Mindset", "personal_notes": "", "created_at": iso(12)},
+    # Two richer figures (invented content): a marked table with icons and a scale, and cards.
+    {"id": 14, "topic": "Choosing how to learn something",
+     "simple_explanation": "Reading gives you the map, practice builds the skill, and teaching shows what you still don't understand. Pick by what you need next.",
+     "full_explanation": "", "subject": "Learning", "personal_notes": "", "created_at": iso(20),
+     "figure": [
+         {"type": "table", "title": "Which method for which goal", "scale": {"low": "Less effort", "high": "More effort"}, "markLabel": "Start here",
+          "columns": ["Goal", "Reading", "Practice", "Teaching"], "rowIcons": ["book", "target", "search"], "marks": [1, 2, 3],
+          "rows": [["Get the big picture", "A good overview book", "A small first project", "Explain it to a friend"],
+                   ["Build the skill", "Worked examples", "Short daily drills", "Coach a beginner"],
+                   ["Find the gaps", "Re-read the hard parts", "Timed self-tests", "Teach a full lesson"]]},
+         {"type": "cards", "title": "Three ways to learn", "cards": [
+             {"icon": "book", "name": "Reading", "tagline": "Gives you the map", "meters": [{"label": "Effort", "value": 1}, {"label": "Depth", "value": 2}], "points": ["Best first step on a new subject"]},
+             {"icon": "target", "name": "Practice", "tagline": "Builds the skill", "badge": "Start here", "meters": [{"label": "Effort", "value": 3}, {"label": "Depth", "value": 4}], "points": ["Small, daily and checked"]},
+             {"icon": "users", "name": "Teaching", "tagline": "Shows the gaps", "meters": [{"label": "Effort", "value": 5}, {"label": "Depth", "value": 5}], "points": ["Needs someone to teach"]}]},
+     ]},
 ]
 
 IDEAS = [

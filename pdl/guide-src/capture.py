@@ -14,6 +14,7 @@ VERSION HISTORY
   v5  2026-12-07  Study Buddy shots: serves study.js and sends /study/ calls to a mock relay
                   (pdl-relay/test/mock-relay.mjs --demo) holding the invented sample course.
   v6  2026-12-08  Serves figure.js; Vault figure shots (a topic with a saved figure, From a chat).
+  v7  2026-12-08  A topic with a marked table and cards (vault-figure-rich).
 """
 import json, os, sys, datetime
 from urllib.parse import urlparse, unquote, parse_qs
@@ -416,6 +417,15 @@ def run(browser):
     cap(page, "vault-figure", [
         ("fig", ".fig-block .fig-title", "l"), ("editfig", ".fig-block .fig-btn", "c", 0),
         ("redo", ".fig-block .fig-btn", "c", 1), ("remove", ".fig-block .fig-btn", "c", 2),
+    ])
+    # a topic with two richer figures: a marked table (one row at a time on a phone) and cards
+    page.locator(".vault-card", has_text="Choosing how to learn").first.click()
+    page.wait_for_selector(".fig-block .fig-one")
+    page.locator(".fig-block .fig-one-row", has_text="Build the skill").click()
+    scroll_to(page, ".vault-card .fig-block", 60)
+    cap(page, "vault-figure-rich", [
+        ("scale", ".fig-block .fig-scale", "!R"), ("rows", ".fig-block .fig-one-row.on", "c"), ("mark", ".fig-block .fig-one-cell.fig-mark", "!R"),
+        ("switch", ".fig-block .fig-switch", "l"), ("card", ".fig-block .fig-card-icon", "l", 0), ("meter", ".fig-block .fig-meter", "c", 0),
     ])
     # From a chat: the check step, before the topic is saved
     page.evaluate("window.scrollTo(0,0)")

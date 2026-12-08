@@ -11,6 +11,7 @@ VERSION HISTORY
   v5  2026-12-07  Study Buddy figures (home, builder, player, results, exam, progress, tools).
   v6  2026-12-07  Starter bank callout says what it's for.
   v7  2026-12-08  Vault figures: two new figures, two more callouts on the Vault list.
+  v8  2026-12-08  Richer figures: the marked table and cards figure.
 """
 
 FIGS = {
@@ -132,10 +133,22 @@ FIGS = {
         "shots": ["vault-figure"],
         "alt": "An open topic, Second-order thinking, with a saved figure: four numbered steps joined by arrows, and Edit figure, Redo and Remove under it.",
         "items": [
-            ("fig", "The figure", "Drawn by My PD from the entry: a table, a flow of steps, a tree of parts or a two-scale map."),
+            ("fig", "The figure", "Drawn by My PD from the entry: a table, cards, a flow of steps, a tree of parts or a two-scale map."),
             ("editfig", "✎ Edit figure", "Change any word as plain lines of text."),
             ("redo", "↻ Redo", "Make it again, as the same kind or another. The saved one stays until you save the new one."),
             ("remove", "Remove", "Takes the figure off. The entry's text stays."),
+        ],
+    },
+    "vault-figure-rich": {
+        "shots": ["vault-figure-rich"],
+        "alt": "A topic with two figures: a table shown one row at a time, with Build the skill chosen and its Practice cell marked Start here, and below it three cards with icons and dot meters.",
+        "items": [
+            ("scale", "Scale", "Says which way the columns run, from one end to the other."),
+            ("rows", "Pick a row", "On a phone, a wide table shows one row at a time. Tap a name to see its columns stacked underneath."),
+            ("mark", "Highlighted cell", "The default or recommended choice in that row, with its label."),
+            ("switch", "Show the whole table", "Switches to the full grid and back. On a wide screen the grid shows first."),
+            ("card", "Cards", "A few things side by side, each with an icon, a name and a line about it."),
+            ("meter", "Meters", "A score from 1 to 5, shown as dots."),
         ],
     },
     "vault-from-chat": {

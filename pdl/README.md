@@ -8,6 +8,7 @@
     v3  2026-12-07  The relay's code moved into this repo (pdl-relay/) with a deploy workflow.
     v4  2026-12-07  Study Buddy (study.js, the Study tab) and where course content lives.
     v5  2026-12-08  Vault figures (figure.js) and where a figure is stored.
+    v6  2026-12-08  Up to three figures per entry; cards and icons.
 -->
 
 # My PD — Personal Development Library
@@ -27,7 +28,7 @@ What's new notes shown by role, and a System map for technical admins.
 | The library: media, covers, summaries, transcripts, collections, Trash | `c1jumpw/mkp-tools/pdl/media` (stays there) |
 | Saves, uploads, large-file streaming, Vault and AI calls | Cloudflare Worker `pdl-relay`; holds the GitHub token and the Supabase and Gemini keys. Its code is in `pdl-relay/` at the top of this repo, and GitHub Actions deploys it (see `pdl-relay/README.md`) |
 | Vault entries and attachments | Supabase, reached only through the relay |
-| Vault figures: one table, flow, tree or map per entry | The `figure` column (jsonb) of the Vault's three Supabase tables (`pdl-relay/migrations/003_vault_figures.sql`). The relay's `/figure/` routes ask the AI for a figure's content; `figure.js` beside `index.html` draws and edits it |
+| Vault figures: up to three per entry (table, cards, flow, tree or map) | The `figure` column (jsonb) of the Vault's three Supabase tables (`pdl-relay/migrations/003_vault_figures.sql`). The relay's `/figure/` routes ask the AI for a figure's content; `figure.js` beside `index.html` draws and edits it |
 | Study Buddy: courses, private transcripts, question bank, quizzes, answers | Supabase tables `pdl_study_*` (SQL in `pdl-relay/migrations/`), reached only through the relay's `/study/` routes. `study.js` beside `index.html` draws the Study tab |
 | Old address `c1jumpw.github.io/mkp-tools/pdl/` | `c1jumpw/mkp-tools/pdl/index.html`, a small page that forwards here |
 

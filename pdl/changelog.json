@@ -949,6 +949,51 @@
           "link": "#system-map"
         }
       ]
+    },
+    {
+      "version": "2026.12.08-5",
+      "date": "2026-12-08",
+      "title": "Richer figures",
+      "summary": "Cards, highlighted cells, icons, a phone-friendly table view, and up to three figures on an entry.",
+      "versions": "index.html v26 · figure.js v2 · guide.html v7 · system-map.json v12 · pdl-relay v12",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "Cards",
+          "text": "A new kind of figure for a few things side by side. Each card has an icon, a name, a line about it, dot meters from 1 to 5 and a few points. The one to start with can carry a badge.",
+          "link": "#vault-figures-rich"
+        },
+        {
+          "type": "improved",
+          "audience": "everyone",
+          "title": "Tables that fit a phone",
+          "text": "On a phone, a table with four or more columns opens one row at a time: tap a row's name and its columns stack underneath. Show the whole table switches to the grid.",
+          "link": "#vault-figures-rich"
+        },
+        {
+          "type": "new",
+          "audience": "everyone",
+          "title": "Highlights, icons and a scale",
+          "text": "A table can highlight the default choice in each row, show a small icon beside each row's name, and say which way its columns run. In Edit figure, put * in front of a cell to highlight it and [icon] in front of a name.",
+          "link": "#vault-figures-rich"
+        },
+        {
+          "type": "improved",
+          "audience": "everyone",
+          "title": "Up to three figures, and pastes kept word for word",
+          "text": "An entry can now hold up to three figures. From a chat keeps each table or set of cards it finds in what you paste, and copies the cells as written instead of shortening them.",
+          "link": "#vault-from-chat"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v12",
+          "text": "The figure routes know the new shapes, and /figure/import answers with a list of figures. Icons are names from a fixed list that the app draws itself. An entry's figure field now holds a list; a single figure saved earlier still shows."
+        }
+      ]
     }
   ]
 }

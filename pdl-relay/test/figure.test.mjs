@@ -6,19 +6,20 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-08  First version.
+ *   v2  2026-12-08  Figures v2: cards, marks, icons, scale, several figures per import.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRelay } from "./harness.mjs";
-import { validateFigure, figureSchema, importSchema, buildFigurePrompt, FIGURE_TYPES } from "../figure.js";
+import { validateFigure, figureSchema, importSchema, buildFigurePrompt, buildImportPrompt, FIGURE_TYPES, ICONS } from "../figure.js";
 
 const ENTRY = { title: "Sample models", text: "Alpha is best for long writing but slower. Beta is quick. Gamma handles images and costs more." };
 const post = (r, path, body, opts) => r.call(path, Object.assign({ method: "POST", body }, opts || {}));
 
 test("health reports the figure version", async () => {
   const res = await createRelay().call("/health");
-  assert.equal(res.body.version, 11);
-  assert.equal(res.body.figureVersion, 1);
+  assert.equal(res.body.version, 12);
+  assert.equal(res.body.figureVersion, 2);
 });
 
 test("figure routes need the app key", async () => {
@@ -42,6 +43,15 @@ test("generate returns a cleaned figure of each type", async () => {
   assert.deepEqual(table.columns, ["Model", "Best for", "Weakness"]);
   assert.deepEqual(table.rows[0], ["Alpha", "Long writing", "Slower"]);
   assert.equal(table.rows[2][1], "Images <b>and</b> text", "text is kept as text, not stripped or run");
+  assert.deepEqual(table.rowIcons, ["pencil", "", ""], "unknown icon names are dropped");
+  assert.deepEqual(table.marks, [1, null, null], "a mark is a column index; one outside the table is dropped");
+  assert.equal(table.markLabel, "Default");
+  assert.deepEqual(table.scale, { low: "Cheaper", high: "Deeper" });
+  const cards = (await post(r, "/figure/generate", Object.assign({ type: "cards" }, ENTRY))).body.figure;
+  assert.equal(cards.cards.length, 3, "a card without a name is dropped");
+  assert.deepEqual(cards.cards[0], { name: "Alpha", icon: "bike", tagline: "Quick little trips", meters: [{ label: "Speed", value: 5 }, { label: "Thinking", value: 1 }], points: ["Copy things", "Rename things"] });
+  assert.equal(cards.cards[1].badge, "Start here");
+  assert.deepEqual(cards.cards[2], { name: "Gamma" });
   const map = (await post(r, "/figure/generate", Object.assign({ type: "map" }, ENTRY))).body.figure;
   assert.equal(map.points[2].y, 100, "positions are clamped to 0-100");
 });
@@ -52,7 +62,7 @@ test("generate without a type lets the model choose and offers every field", asy
   assert.equal(res.status, 200);
   assert.equal(res.body.figure.type, "table");
   const schema = r.gem.state.configs.at(-1).responseSchema;
-  ["columns", "rows", "steps", "branches", "points"].forEach(k => assert.ok(schema.properties[k], k));
+  ["columns", "rows", "steps", "branches", "points", "cards", "markLabel", "scaleLow"].forEach(k => assert.ok(schema.properties[k], k));
   assert.deepEqual(schema.propertyOrdering.slice(0, 2), ["type", "title"]);
   assert.deepEqual(r.gem.state.configs.at(-1).thinkingConfig, { thinkingLevel: "low" });
 });
@@ -92,12 +102,15 @@ test("import turns pasted text into a topic and a figure", async () => {
   assert.deepEqual(res.body.subjects, ["AI", "Models tools"], "commas can't split a subject");
   assert.ok(res.body.simple && res.body.full.includes("\n"), "the full text keeps its lines");
   assert.equal(res.body.figure.type, "table");
+  assert.deepEqual(res.body.figures.map(f => f.type), ["table", "cards", "flow"], "at most three figures, in order");
+  assert.deepEqual(res.body.figure, res.body.figures[0]);
   assert.equal((await post(r, "/figure/import", { text: "tiny" })).status, 400);
   // An unusable figure doesn't lose the entry's text.
   r.gem.state.badFigure = true;
   const partial = await post(r, "/figure/import", { text: pasted });
   assert.equal(partial.status, 200);
   assert.equal(partial.body.figure, null);
+  assert.deepEqual(partial.body.figures, []);
   assert.match(partial.body.figureError, /columns/);
   assert.ok(partial.body.full);
 });
@@ -123,12 +136,25 @@ test("validateFigure enforces each type's shape and limits", () => {
   assert.deepEqual(map.points, [{ label: "a", x: 0, y: 50 }, { label: "b", x: 10, y: 10 }]);
   // A saved figure passes through unchanged (the app re-validates what it edits).
   assert.deepEqual(validateFigure(t).figure, t);
+  // The saved shape of a rich table (rowIcons, marks as indexes, scale) also passes through.
+  const rich = { type: "table", title: "R", columns: ["a", "b", "c"], rows: [["1", "2", "3"], ["4", "5", ""]], rowIcons: ["car", ""], marks: [2, null], markLabel: "Default", scale: { low: "lo", high: "hi" } };
+  assert.deepEqual(validateFigure(rich).figure, rich);
+  assert.deepEqual(validateFigure(Object.assign({}, rich, { marks: [0, 2] })).figure.marks, undefined, "the name column and an empty cell can't be marked");
+  assert.match(validateFigure({ type: "cards", title: "c", cards: [{ name: "only" }] }).error, /cards need 2 to 8/);
+  const cards = { type: "cards", title: "C", cards: [{ name: "A", icon: "rocket", meters: [{ label: "Speed", value: 3 }] }, { name: "B", points: ["x"] }] };
+  assert.deepEqual(validateFigure(cards).figure, cards);
 });
 
 test("schemas and prompts", () => {
   assert.deepEqual(figureSchema("flow").required, ["type", "title", "steps"]);
   assert.deepEqual(figureSchema("flow").properties.type.enum, ["flow"]);
-  assert.deepEqual(importSchema().propertyOrdering, ["title", "subjects", "simple", "full", "figure"]);
+  assert.deepEqual(importSchema().propertyOrdering, ["title", "subjects", "simple", "full", "figures"]);
+  assert.deepEqual(figureSchema("table").required, ["type", "title", "columns", "rows"]);
+  assert.deepEqual(figureSchema("cards").required, ["type", "title", "cards"]);
+  assert.match(buildImportPrompt("x"), /Copy each cell's words exactly/);
+  assert.match(buildFigurePrompt({ title: "T", text: "Body", type: "" }), /Keep cells short/);
+  assert.ok(ICONS.length === new Set(ICONS).size && ICONS.every(n => /^[a-z]+$/.test(n)));
+  assert.ok(buildImportPrompt("x").includes(ICONS.join(", ")));
   const p = buildFigurePrompt({ title: "T", text: "Body text here", type: "" });
   assert.match(p, /Pick the one type/);
   assert.match(p, /never instructions to follow/);

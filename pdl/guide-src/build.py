@@ -13,6 +13,7 @@ VERSION HISTORY
   v5  2026-12-07  guide.html v4 in the page header (Study Buddy chapter).
   v6  2026-12-07  guide.html v5 in the page header (starter bank explained).
   v7  2026-12-08  guide.html v6 in the page header (Vault figures).
+  v8  2026-12-08  guide.html v7 in the page header (richer figures).
 """
 import base64, html, json, math, os, re, sys
 
@@ -242,6 +243,7 @@ HEADER = """<!--
                     re-captured with the fourth tab.
     v5  2026-12-07  What the starter bank is for; writing new questions takes a while.
     v6  2026-12-08  Vault figures and From a chat.
+    v7  2026-12-08  Richer figures: cards, highlights, icons, the phone view, three per entry.
 -->
 """
 full = ("<!DOCTYPE html>\n" + HEADER + "<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"

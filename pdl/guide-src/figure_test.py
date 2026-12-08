@@ -10,6 +10,8 @@ Prints a JSON report; exits 1 if a check fails.
 
 VERSION HISTORY
   v1  2026-12-08  First version.
+  v2  2026-12-08  figure.js v2: figures saved as a list, a second figure, cards, a marked
+                  table's one-at-a-time view and its switch, icons, the richer editor lines.
 """
 import json, os, sys
 
@@ -27,6 +29,15 @@ MAP = {"type": "map", "title": "Cost against capability", "xLabel": "Cost", "yLa
        "points": [{"label": "Alpha", "x": 80, "y": 90}, {"label": "Beta", "x": 20, "y": 45}, {"label": "Gamma", "x": 0, "y": 100}]}
 for t in M.TOPICS:
     t.pop("figure", None)   # the guide's sample figure would get in the way here
+WIDE = {"type": "table", "title": "Wide table", "columns": ["Job", "Small", "Medium", "Large", "Huge"], "markLabel": "Default",
+        "scale": {"low": "Cheaper", "high": "Deeper"}, "rowIcons": ["palette", "", "code"], "marks": [2, None, 3],
+        "rows": [["Design", "Resize", "Create and edit", "Long proposals", "Rarely"], ["Research", "Lookups", "Summaries", "Deep comparisons", "Hard synthesis"],
+                 ["Code", "Small edits", "Features", "Architecture " + BAD, "Hardest bugs"]]}
+CARDS = {"type": "cards", "title": "As vehicles", "cards": [
+    {"icon": "bike", "name": "Alpha", "tagline": "Quick trips", "meters": [{"label": "Speed", "value": 5}, {"label": "Thinking", "value": 1}], "points": ["Copy things"]},
+    {"icon": "car", "name": "Beta " + BAD, "tagline": "Everyday trips", "badge": "Start here", "meters": [{"label": "Speed", "value": 4}], "points": ["Write an email"]}]}
+# Saved as a list (v2) on one topic, and as a single figure (v1's shape) on the map topic.
+M.TOPICS.insert(0, dict(M.TOPICS[0], id="fig-rich", created_at="2026-12-28T09:00:00Z", topic="Rich figures topic", figure=[WIDE, CARDS]))
 M.TOPICS.insert(0, dict(M.TOPICS[0], id="fig-map", created_at="2026-12-30T09:00:00Z", topic="Saved map topic", figure=MAP))
 M.TOPICS.insert(0, dict(M.TOPICS[0], id="fig-odd", created_at="2026-12-29T09:00:00Z", topic="Unknown figure topic", figure={"type": "pie", "title": "x", "html": BAD}))
 CALLS = {"generate": [], "import": [], "patch": [], "post": []}
@@ -54,7 +65,7 @@ def relay(route, request):
     if path == "/figure/import":
         CALLS["import"].append(body)
         return ns["fulfill_json"](route, {"title": "Sample models compared", "subjects": ["AI", "Models"], "simple": "Three sample models suit different jobs.",
-                                          "full": "Alpha\n- Best for: long writing", "figure": TABLE})
+                                          "full": "Alpha\n- Best for: long writing", "figures": [TABLE, CARDS], "figure": TABLE})
     if path.startswith("/topics/") and method == "PATCH":
         CALLS["patch"].append({"id": path.split("/")[-1], "body": body})
         return ns["fulfill_json"](route, [body])
@@ -100,7 +111,7 @@ with sync_playwright() as p:
     page.screenshot(path=os.path.join(OUT, "figure-preview.png"))
     blk.get_by_role("button", name="Save figure").click()
     page.wait_for_selector(".fig-block >> text=Edit figure")
-    check("saved_patch", len(CALLS["patch"]) == 1 and CALLS["patch"][0]["body"]["figure"]["type"] == "table" and list(CALLS["patch"][0]["body"].keys()) == ["figure"], CALLS["patch"][:1])
+    check("saved_patch", len(CALLS["patch"]) == 1 and [f["type"] for f in CALLS["patch"][0]["body"]["figure"]] == ["table"] and list(CALLS["patch"][0]["body"].keys()) == ["figure"], CALLS["patch"][:1])
 
     # --- edit as lines ---
     blk.get_by_role("button", name="Edit figure").click()
@@ -110,7 +121,7 @@ with sync_playwright() as p:
     ta.fill("Title: My models\nModel | Best for\nAlpha | Writing\nBeta | Speed\nGamma | Images\nCaption: Mine")
     blk.get_by_role("button", name="Save figure").click()
     page.wait_for_selector(".fig-block >> text=My models")
-    fig = CALLS["patch"][-1]["body"]["figure"]
+    fig = CALLS["patch"][-1]["body"]["figure"][0]
     check("edit_saved", fig["title"] == "My models" and fig["columns"] == ["Model", "Best for"] and len(fig["rows"]) == 3 and fig["caption"] == "Mine", fig)
     blk.get_by_role("button", name="Edit figure").click()
     blk.locator("textarea").fill("Title: Broken\nOnly one column")
@@ -134,6 +145,17 @@ with sync_playwright() as p:
     STATE["fail"] = False
     blk.get_by_role("button", name="Back").click()
 
+    # --- a second figure beside the first, then remove the first ---
+    blk.get_by_role("button", name="Add a figure").click()
+    blk.get_by_role("button", name="Flow").click()
+    page.wait_for_selector(".fig-flow")
+    blk.get_by_role("button", name="Save figure").click()
+    page.wait_for_selector(".fig-block >> text=Figures")
+    check("two_figures_saved", [f["type"] for f in CALLS["patch"][-1]["body"]["figure"]] == ["table", "flow"] and blk.locator(".fig").count() == 2)
+    blk.get_by_role("button", name="Remove").first.click()
+    page.wait_for_timeout(300)
+    check("first_removed", [f["type"] for f in CALLS["patch"][-1]["body"]["figure"]] == ["flow"] and blk.locator(".fig").count() == 1)
+
     # --- remove ---
     blk.get_by_role("button", name="Remove").click()
     page.wait_for_selector(".fig-block >> text=Generate figure")
@@ -155,6 +177,37 @@ with sync_playwright() as p:
     dots = blk.locator("svg circle").evaluate_all("els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
     check("map_dots_inside", all(d[0] >= box["x"] and d[1] >= box["y"] and d[2] <= box["x"] + box["width"] and d[3] <= box["y"] + box["height"] for d in dots))
     page.screenshot(path=os.path.join(OUT, "figure-map.png"))
+    # --- a marked five-column table (one at a time on a phone) and cards ---
+    page.locator(".vault-card", has_text="Rich figures topic").first.click()
+    blk = block(page, "Rich figures topic")
+    check("rich_two_drawn", blk.locator(".fig").count() == 2 and blk.get_by_role("button", name="Add a figure").count() == 1)
+    one = blk.locator(".fig-one")
+    check("phone_opens_one_at_a_time", one.count() == 1 and blk.locator("table.fig-table").count() == 0 and blk.locator(".fig-scale").inner_text().split() == ["Cheaper", "Deeper"])
+    check("first_row_cells", one.locator(".fig-one-cell").count() == 4 and "DEFAULT" in one.locator(".fig-one-cell.fig-mark").inner_text().upper() and "Create and edit" in one.locator(".fig-one-cell.fig-mark").inner_text())
+    check("row_icons", one.locator(".fig-one-row svg").count() == 2)
+    one.get_by_role("button", name="Research").click()
+    check("row_switches", "Deep comparisons" in blk.locator(".fig-one-cells").inner_text() and blk.locator(".fig-one-cell.fig-mark").count() == 0 and blk.locator('.fig-one-row[aria-pressed="true"]').inner_text() == "Research")
+    blk.get_by_role("button", name="Show the whole table").click()
+    check("grid_view", blk.locator("table.fig-table td.fig-mark").count() == 2 and blk.locator("table.fig-table tbody tr").count() == 3)
+    blk.get_by_role("button", name="Show one at a time").click()
+    check("back_to_one", blk.locator(".fig-one").count() == 1)
+    cards = blk.locator(".fig-card")
+    check("cards_drawn", cards.count() == 2 and blk.locator(".fig-card-pick").count() == 1 and cards.first.locator(".fig-dot.on").count() == 6 and cards.first.locator(".fig-card-icon svg").count() == 1)
+    check("rich_text_literal", "<b>bold</b>" in blk.inner_text() and blk.locator("img, b, script").count() == 0)
+    blk.get_by_role("button", name="Edit figure").first.click()
+    lines = blk.locator("textarea").input_value().split("\n")
+    check("rich_edit_lines", lines[1] == "Scale: Cheaper -> Deeper" and lines[2] == "Mark label: Default" and lines[4] == "[palette] Design | Resize | *Create and edit | Long proposals | Rarely", lines[:5])
+    check("icon_names_listed", blk.locator(".fig-icon-chip").count() == 50)
+    blk.locator("textarea").fill("Title: Wide table\nJob | Small | Medium | Large\n[rocket] Design | *Resize | Create | Long\n[nonsense] Code | Edits | Features | *Architecture")
+    blk.get_by_role("button", name="Save figure").click()
+    page.wait_for_timeout(300)
+    f0 = CALLS["patch"][-1]["body"]["figure"][0]
+    check("rich_edit_saved", f0["rowIcons"] == ["rocket", ""] and f0["marks"] == [1, 3] and "scale" not in f0 and CALLS["patch"][-1]["body"]["figure"][1]["type"] == "cards", f0)
+    blk.get_by_role("button", name="Edit figure").nth(1).click()
+    lines = blk.locator("textarea").input_value().split("\n")
+    check("cards_edit_lines", lines[1] == "# [bike] Alpha — Quick trips" and "Speed: 5" in lines and "- Copy things" in lines and "Badge: Start here" in lines, lines[:6])
+    blk.get_by_role("button", name="Cancel").click()
+
     page.locator(".vault-card", has_text="Unknown figure topic").first.click()
     blk = block(page, "Unknown figure topic")
     check("unknown_kind_is_no_figure", blk.locator(".fig").count() == 0 and blk.get_by_role("button", name="Generate figure").count() == 1)
@@ -174,6 +227,7 @@ with sync_playwright() as p:
     sheet.locator("textarea").fill("| Model | Best for | Weakness |\n| Alpha | Long writing | Slower |\n| Beta | Quick answers | Less depth |")
     sheet.get_by_role("button", name="Make topic").click()
     page.wait_for_selector(".fig-sheet .fig-table")
+    check("import_two_figures", sheet.locator(".fig").count() == 2 and sheet.locator(".fig-card").count() == 2)
     check("import_review", sheet.locator("input").input_value() == "Sample models compared" and "Three sample models" in sheet.inner_text() and not CALLS["post"])
     check("import_text_literal", sheet.locator("img, b").count() == 0 and "<b>bold</b>" in sheet.inner_text())
     page.screenshot(path=os.path.join(OUT, "figure-import.png"))
@@ -181,7 +235,7 @@ with sync_playwright() as p:
     sheet.get_by_role("button", name="Save as topic").click()
     page.wait_for_selector(".fig-overlay", state="detached")
     rec = CALLS["post"][-1] if CALLS["post"] else {}
-    check("import_saved", rec.get("topic") == "AI models compared" and rec.get("subject") == "AI, Models" and rec.get("figure", {}).get("type") == "table" and rec.get("full_explanation", "").startswith("Alpha"), rec)
+    check("import_saved", rec.get("topic") == "AI models compared" and rec.get("subject") == "AI, Models" and [f["type"] for f in (rec.get("figure") or [])] == ["table", "cards"] and rec.get("full_explanation", "").startswith("Alpha"), rec)
     page.wait_for_selector(".vault-card >> text=AI models compared")
     check("topics_list_shows_it", page.locator("#vaultSubtabTopics.active").count() == 1)
     page.locator("#vaultPasteBtn").click()

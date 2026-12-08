@@ -25,6 +25,8 @@
  *   v5  2026-12-08  hangCall option (a call that only ends when the relay gives up on it).
  *   v6  2026-12-08  Vault figures: answers /figure/generate and /figure/import prompts;
  *                   badFigure makes the figure unusable.
+ *   v7  2026-12-08  Figures v2: tables with icons, marks and a scale; cards; import answers
+ *                   with "figures" (a table and cards).
  */
 
 /**
@@ -110,7 +112,12 @@ export function createFakeGemini(opts) {
       // Vault figures: a figure of the asked type (or a table), sometimes deliberately broken.
       const asked = (prompt.match(/Make a "(\w+)" figure\./) || [])[1] || "table";
       const figures = {
-        table: { type: "table", title: "Sample models compared", columns: ["Model", "Best for", "Weakness"], rows: [{ cells: ["Alpha", "Long writing", "Slower"] }, { cells: ["Beta", "Quick answers", "Less depth"] }, { cells: ["Gamma", "Images <b>and</b> text", "Costs more"] }], caption: "Read across each row." },
+        table: { type: "table", title: "Sample models compared", scaleLow: "Cheaper", scaleHigh: "Deeper", columns: ["Model", "Best for", "Weakness"], markLabel: "Default",
+          rows: [{ icon: "pencil", cells: ["Alpha", "Long writing", "Slower"], mark: 2 }, { icon: "not-an-icon", cells: ["Beta", "Quick answers", "Less depth"], mark: 9 }, { cells: ["Gamma", "Images <b>and</b> text", "Costs more"] }], caption: "Read across each row." },
+        cards: { type: "cards", title: "Sample models as vehicles", cards: [
+          { icon: "bike", name: "Alpha", tagline: "Quick little trips", meters: [{ label: "Speed", value: 5 }, { label: "Thinking", value: 1 }, { label: "Bad", value: 9 }], points: ["Copy things", "Rename things"] },
+          { icon: "car", name: "Beta", tagline: "Everyday trips", badge: "Start here", meters: [{ label: "Speed", value: 4 }], points: ["Write an email"] },
+          { icon: "unknown", name: "Gamma" }, { name: "" }] },
         flow: { type: "flow", title: "Sample steps", steps: [{ label: "Collect", detail: "Gather what you have." }, { label: "Sort" }, { label: "Review", detail: "Check it weekly." }] },
         tree: { type: "tree", title: "Sample parts", root: "Sample idea", branches: [{ label: "Part one", items: ["First point", "Second point"] }, { label: "Part two", items: ["Third point"] }] },
         map: { type: "map", title: "Sample map", xLabel: "Cost", yLabel: "Capability", points: [{ label: "Alpha", x: 80, y: 90 }, { label: "Beta", x: 20, y: 45 }, { label: "Gamma", x: 55, y: 140 }] }
@@ -118,7 +125,7 @@ export function createFakeGemini(opts) {
       let figure = figures[asked] || figures.table;
       if (state.badFigure) figure = { type: "table", title: "Broken", columns: ["Only one"], rows: [] };
       const out = prompt.includes("pasted the text below from another chat")
-        ? { title: "Sample models compared", subjects: ["AI", "Models, tools"], simple: "Three sample models suit different jobs.", full: "Alpha\n- Best for: long writing\nBeta\n- Best for: quick answers", figure }
+        ? { title: "Sample models compared", subjects: ["AI", "Models, tools"], simple: "Three sample models suit different jobs.", full: "Alpha\n- Best for: long writing\nBeta\n- Best for: quick answers", figures: state.badFigure ? [figure] : [figure, figures.cards, figures.flow, figures.tree] }
         : figure;
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }

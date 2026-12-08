@@ -1,12 +1,12 @@
 {
-  "version": 11,
+  "version": 12,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-08",
   "sources": [
-    "c3jumpw/mkp-tools @ 3af4413 + Vault figures (pdl/index.html v25, study.js v4, figure.js v1, pdl-relay/ v11)",
+    "c3jumpw/mkp-tools @ c62579f + richer figures (pdl/index.html v26, study.js v4, figure.js v2, pdl-relay/ v12)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay/worker.js v11, study.js v9 and figure.js v1, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "pdl-relay/worker.js v12, study.js v9 and figure.js v2, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
@@ -94,7 +94,7 @@
       "id": "rVault", "group": "relay", "col": 2, "row": 2, "kind": "box",
       "title": "Vault routes",
       "text": "/vault (terms) · /topics · /ideas · /vault-attachment and /vault-attachment-url",
-      "details": "Reads and writes Supabase tables over its REST API with the service key, so the tables need no public access. Attachments go to the vault-attachments bucket; the app gets short-lived signed links. Each of the three tables has a nullable figure column (jsonb, migration 003) holding one figure: a table, flow, tree or map.",
+      "details": "Reads and writes Supabase tables over its REST API with the service key, so the tables need no public access. Attachments go to the vault-attachments bucket; the app gets short-lived signed links. Each of the three tables has a nullable figure column (jsonb, migration 003) holding a list of up to three figures (table, cards, flow, tree or map); a single figure saved by the first version still reads.",
       "check": "vault"
     },
     {
@@ -108,7 +108,7 @@
       "id": "rAI", "group": "relay", "col": 2, "row": 4, "kind": "box",
       "title": "AI routes",
       "text": "/define /ask-followup /explain-topic-simple and -full /topic-followup /summarize-idea /idea-followup /summarize-media · /figure/generate /figure/import",
-      "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app. /figure/generate turns an entry's text into a figure's content and /figure/import turns pasted text into a topic plus a figure (figure.js). Gemini returns JSON only; the relay checks its shape and sizes and the app draws it. These two routes share Study Buddy's Gemini helper (low thinking, 45-second deadline) and have no daily allowance.",
+      "details": "Each route sends one prompt to Gemini with the Gemini key and returns plain JSON to the app. /figure/generate turns an entry's text into a figure's content and /figure/import turns pasted text into a topic plus a figure (figure.js). Gemini returns JSON only; the relay checks its shape and sizes and the app draws it. /figure/import returns up to three figures. Icons are names from a fixed list of 50 that the app draws itself; an unknown name is dropped. These two routes share Study Buddy's Gemini helper (low thinking, 45-second deadline) and have no daily allowance.",
       "check": "ai"
     },
     {
