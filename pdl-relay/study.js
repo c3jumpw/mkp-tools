@@ -81,9 +81,11 @@
  *                   /study/generate fails, the questions from the first call are still saved.
  *   v9  2026-12-08  gemini() and HttpError are exported for figure.js (Vault figures). No
  *                   change to Study Buddy's behaviour.
+ *   v10 2026-12-08  gemini() takes an optional maxOutputTokens (figure.js uses it). No change
+ *                   to Study Buddy's behaviour.
  */
 
-export const STUDY_VERSION = 9;
+export const STUDY_VERSION = 10;
 /** How long one Gemini call may take before it's abandoned (a low-thinking call takes 5-15 s). */
 export const GEMINI_TIMEOUT_MS = 45000;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
@@ -615,6 +617,7 @@ export async function gemini(env, prompt, opts) {
   opts = opts || {};
   const generationConfig = { responseMimeType: "application/json" };
   if (opts.schema) generationConfig.responseSchema = opts.schema;
+  if (opts.maxOutputTokens) generationConfig.maxOutputTokens = opts.maxOutputTokens;
   // Gemini 3.5: keep the default temperature; think less, so answers come back in seconds.
   const withThinking = Object.assign({}, generationConfig, { thinkingConfig: { thinkingLevel: THINKING_LEVEL } });
   const timeoutMs = Number(env.STUDY_GEMINI_TIMEOUT_MS) > 0 ? Number(env.STUDY_GEMINI_TIMEOUT_MS) : GEMINI_TIMEOUT_MS;

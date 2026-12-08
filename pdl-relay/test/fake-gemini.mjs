@@ -27,6 +27,7 @@
  *                   badFigure makes the figure unusable.
  *   v7  2026-12-08  Figures v2: tables with icons, marks and a scale; cards; import answers
  *                   with "figures" (a table and cards).
+ *   v8  2026-12-08  Import's two prompts (text; figures) are answered separately.
  */
 
 /**
@@ -124,9 +125,12 @@ export function createFakeGemini(opts) {
       };
       let figure = figures[asked] || figures.table;
       if (state.badFigure) figure = { type: "table", title: "Broken", columns: ["Only one"], rows: [] };
-      const out = prompt.includes("pasted the text below from another chat")
-        ? { title: "Sample models compared", subjects: ["AI", "Models, tools"], simple: "Three sample models suit different jobs.", full: "Alpha\n- Best for: long writing\nBeta\n- Best for: quick answers", figures: state.badFigure ? [figure] : [figure, figures.cards, figures.flow, figures.tree] }
-        : figure;
+      // Import asks twice: once for the entry's text, once for its figures.
+      const out = prompt.includes("return them as figures")
+        ? { figures: state.badFigure ? [figure] : [figure, figures.cards, figures.flow, figures.tree] }
+        : prompt.includes("pasted the text below from another chat")
+          ? { title: "Sample models compared", subjects: ["AI", "Models, tools"], simple: "Three sample models suit different jobs.", full: "Alpha\n- Best for: long writing\nBeta\n- Best for: quick answers" }
+          : figure;
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (prompt.includes('{ "questions": [ ... ] }')) {

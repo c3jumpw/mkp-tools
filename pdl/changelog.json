@@ -996,6 +996,36 @@
           "text": "The figure routes know the new shapes, and /figure/import answers with a list of figures. Icons are names from a fixed list that the app draws itself. An entry's figure field now holds a list; a single figure saved earlier still shows."
         }
       ]
+    },
+    {
+      "version": "2026.12.08-6",
+      "date": "2026-12-08",
+      "title": "Long pastes come through",
+      "summary": "From a chat no longer times out on a long paste.",
+      "versions": "index.html v27 · system-map.json v13 · pdl-relay v13",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "From a chat handles long pastes",
+          "text": "A long paste with a big table could run for 45 seconds and then fail. My PD now reads the text and draws the figures as two separate jobs at the same time, so it finishes. If the figures can't be made, the topic's text still comes back.",
+          "link": "#vault-from-chat"
+        },
+        {
+          "type": "improved",
+          "audience": "everyone",
+          "title": "More icons on figures",
+          "text": "New figures get an icon on each row or card whenever one fits."
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v13",
+          "text": "/figure/import makes two Gemini calls side by side (text; figures). Every list in a figure's answer format has a maximum length and answers have a size cap. Asked for an open-ended list of figures in one answer, Gemini kept writing until the deadline."
+        }
+      ]
     }
   ]
 }

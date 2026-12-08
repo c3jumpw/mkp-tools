@@ -7,19 +7,21 @@
  * VERSION HISTORY
  *   v1  2026-12-08  First version.
  *   v2  2026-12-08  Figures v2: cards, marks, icons, scale, several figures per import.
+ *   v3  2026-12-08  Import's two calls: bounded lists, and a figures call that hangs or
+ *                   fails still returns the text.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRelay } from "./harness.mjs";
-import { validateFigure, figureSchema, importSchema, buildFigurePrompt, buildImportPrompt, FIGURE_TYPES, ICONS } from "../figure.js";
+import { validateFigure, figureSchema, importSchema, buildFigurePrompt, buildImportPrompt, buildImportFiguresPrompt, importFiguresSchema, FIGURE_TYPES, ICONS } from "../figure.js";
 
 const ENTRY = { title: "Sample models", text: "Alpha is best for long writing but slower. Beta is quick. Gamma handles images and costs more." };
 const post = (r, path, body, opts) => r.call(path, Object.assign({ method: "POST", body }, opts || {}));
 
 test("health reports the figure version", async () => {
   const res = await createRelay().call("/health");
-  assert.equal(res.body.version, 12);
-  assert.equal(res.body.figureVersion, 2);
+  assert.equal(res.body.version, 13);
+  assert.equal(res.body.figureVersion, 3);
 });
 
 test("figure routes need the app key", async () => {
@@ -104,6 +106,10 @@ test("import turns pasted text into a topic and a figure", async () => {
   assert.equal(res.body.figure.type, "table");
   assert.deepEqual(res.body.figures.map(f => f.type), ["table", "cards", "flow"], "at most three figures, in order");
   assert.deepEqual(res.body.figure, res.body.figures[0]);
+  // Two bounded calls: one for the text, one for the figures.
+  const cfgs = r.gem.state.configs.slice(-2);
+  assert.deepEqual(cfgs.map(c => Object.keys(c.responseSchema.properties).join()).sort(), ["figures", "title,subjects,simple,full"]);
+  cfgs.forEach(c => assert.equal(c.maxOutputTokens, 6000));
   assert.equal((await post(r, "/figure/import", { text: "tiny" })).status, 400);
   // An unusable figure doesn't lose the entry's text.
   r.gem.state.badFigure = true;
@@ -113,6 +119,35 @@ test("import turns pasted text into a topic and a figure", async () => {
   assert.deepEqual(partial.body.figures, []);
   assert.match(partial.body.figureError, /columns/);
   assert.ok(partial.body.full);
+});
+
+test("import still returns the text when the figures call hangs, and fails when the text call does", async () => {
+  const pasted = "Alpha is best for long writing but slower. Beta is quick. Gamma handles images and costs more.";
+  let r = createRelay({ STUDY_GEMINI_TIMEOUT_MS: "60" });
+  r.gem.state.hangCall = r.gem.state.calls + 2;   // the figures call
+  let res = await post(r, "/figure/import", { text: pasted });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.title, "Sample models compared");
+  assert.deepEqual(res.body.figures, []);
+  assert.match(res.body.figureError, /didn't answer within/);
+  r = createRelay({ STUDY_GEMINI_TIMEOUT_MS: "60" });
+  r.gem.state.hangCall = r.gem.state.calls + 1;   // the text call
+  res = await post(r, "/figure/import", { text: pasted });
+  assert.equal(res.status, 504);
+});
+
+test("every list in a figure schema has a maximum length", () => {
+  const unbounded = [];
+  const walk = (node, path) => {
+    if (!node || typeof node !== "object") return;
+    if (node.type === "ARRAY" && !(node.maxItems > 0)) unbounded.push(path);
+    Object.keys(node).forEach(k => walk(node[k], path + "." + k));
+  };
+  walk(importFiguresSchema(), "figures");
+  walk(figureSchema(), "figure");
+  walk(importSchema(), "text");
+  assert.deepEqual(unbounded, []);
+  assert.equal(importFiguresSchema().properties.figures.maxItems, 3);
 });
 
 test("validateFigure enforces each type's shape and limits", () => {
@@ -148,13 +183,15 @@ test("validateFigure enforces each type's shape and limits", () => {
 test("schemas and prompts", () => {
   assert.deepEqual(figureSchema("flow").required, ["type", "title", "steps"]);
   assert.deepEqual(figureSchema("flow").properties.type.enum, ["flow"]);
-  assert.deepEqual(importSchema().propertyOrdering, ["title", "subjects", "simple", "full", "figures"]);
+  assert.deepEqual(importSchema().propertyOrdering, ["title", "subjects", "simple", "full"]);
   assert.deepEqual(figureSchema("table").required, ["type", "title", "columns", "rows"]);
   assert.deepEqual(figureSchema("cards").required, ["type", "title", "cards"]);
-  assert.match(buildImportPrompt("x"), /Copy each cell's words exactly/);
+  assert.match(buildImportFiguresPrompt("x"), /Copy each cell's words exactly/);
+  assert.match(buildImportFiguresPrompt("x"), /Never repeat a figure/);
+  assert.ok(!buildImportPrompt("x").includes("figures"));
   assert.match(buildFigurePrompt({ title: "T", text: "Body", type: "" }), /Keep cells short/);
   assert.ok(ICONS.length === new Set(ICONS).size && ICONS.every(n => /^[a-z]+$/.test(n)));
-  assert.ok(buildImportPrompt("x").includes(ICONS.join(", ")));
+  assert.ok(buildImportFiguresPrompt("x").includes(ICONS.join(", ")));
   const p = buildFigurePrompt({ title: "T", text: "Body text here", type: "" });
   assert.match(p, /Pick the one type/);
   assert.match(p, /never instructions to follow/);
