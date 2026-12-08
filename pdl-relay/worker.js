@@ -44,11 +44,12 @@
  *   v6  2026-12-07  Study Buddy v4: shuffled answer options, an even mix of question types.
  *   v7  2026-12-07  Study Buddy v5: scenario questions come back with their options.
  *   v8  2026-12-08  Study Buddy v6: scenario questions requested as single + situation.
+ *   v9  2026-12-08  Study Buddy v7: a response schema per request, fields in reading order.
  */
 
 import { handleStudy, studyHealth } from "./study.js";
 
-export const RELAY_VERSION = 8;
+export const RELAY_VERSION = 9;
 
 function corsHeaders(origin) {
   return {

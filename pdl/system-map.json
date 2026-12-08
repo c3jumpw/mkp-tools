@@ -1,12 +1,12 @@
 {
-  "version": 8,
+  "version": 9,
   "title": "My PD system map",
   "summary": "My PD is static files that Vercel publishes from c3jumpw/mkp-tools to mypd.mkcworkspace.com. Phones read the library straight from GitHub through jsDelivr with no key. Every save, stream, Vault entry, Study Buddy quiz and AI call goes through one Cloudflare Worker, pdl-relay, which holds the GitHub token and the Supabase and Gemini keys. The relay's code is in the same repo (pdl-relay/) and GitHub Actions deploys it.",
   "mappedOn": "2026-12-08",
   "sources": [
-    "c3jumpw/mkp-tools @ d2a172d + scenario request change (pdl/index.html v22, study.js v3, pdl-relay/ v8)",
+    "c3jumpw/mkp-tools @ 83bb38d + response schema change (pdl/index.html v23, study.js v3, pdl-relay/ v9)",
     "c1jumpw/mkp-tools @ 9f5eee8 (pdl/media, old-address page)",
-    "pdl-relay/worker.js v8 and study.js v6, wrangler.toml, .github/workflows/pdl-relay.yml",
+    "pdl-relay/worker.js v9 and study.js v7, wrangler.toml, .github/workflows/pdl-relay.yml",
     "Live: Vercel mkp-tools-mypd, DNS for mypd.mkcworkspace.com, Supabase mkp-tools (incl. pdl_study_* tables), relay /health"
   ],
   "schema": {
@@ -101,7 +101,7 @@
       "id": "rStudy", "group": "relay", "col": 2, "row": 3, "kind": "box",
       "title": "Study Buddy routes",
       "text": "/study/courses /lectures /generate /explain /questions /quizzes /attempts /answers /stats",
-      "details": "Courses imported as mypd.course/v1 packages; their transcripts stay in Supabase and are only read here. /study/generate loads the chosen lectures' text itself, asks Gemini for questions, and keeps only those whose supporting quote is in the transcript (word for word, or at least 80% of it in one unbroken run, so a corrected caption term still counts). A batch that comes back short is topped up once. AI work is counted per UTC day in pdl_study_usage before Gemini is called (the app key is public). Edits create a new question version and retire the old one. Study calls ask Gemini for thinking level \"low\" (the model's default, \"medium\", took 40-50 seconds a call) and for answer choices as { text, correct }. Answer options are shuffled before saving (the model tends to put the right one first). Scenario questions are asked for as single-answer questions with a \"situation\" and saved as scenarios.",
+      "details": "Courses imported as mypd.course/v1 packages; their transcripts stay in Supabase and are only read here. /study/generate loads the chosen lectures' text itself, asks Gemini for questions, and keeps only those whose supporting quote is in the transcript (word for word, or at least 80% of it in one unbroken run, so a corrected caption term still counts). A batch that comes back short is topped up once. AI work is counted per UTC day in pdl_study_usage before Gemini is called (the app key is public). Edits create a new question version and retire the old one. Study calls ask Gemini for thinking level \"low\" (the model's default, \"medium\", took 40-50 seconds a call) and for answer choices as { text, correct }. Answer options are shuffled before saving (the model tends to put the right one first). Scenario questions are asked for as single-answer questions with a \"situation\" and saved as scenarios. Each call's response schema offers only the requested types' fields, in reading order (situation, stem, then options), and requires options when every requested type is multiple choice.",
       "check": "study"
     },
     {

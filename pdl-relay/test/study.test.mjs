@@ -4,12 +4,13 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-07  First version.
+ *   v2  2026-12-08  Relay v9: the per-request schema, its field order and the stepsBug case.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRelay } from "./harness.mjs";
-import { validateGenerated, normalize, stemHash, sampleText, quoteInText } from "../study.js";
+import { validateGenerated, normalize, stemHash, sampleText, quoteInText, questionSchema } from "../study.js";
 
 const SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/sample-course.json", import.meta.url), "utf8"));
 const COURSE = SAMPLE.id;
@@ -23,11 +24,11 @@ async function withCourse(env, gemOpts) {
   return r;
 }
 
-test("health reports version 8, the media prefix and the study tables", async () => {
+test("health reports version 9, the media prefix and the study tables", async () => {
   const r = createRelay();
   const res = await r.call("/health");
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, 8);
+  assert.equal(res.body.version, 9);
   assert.deepEqual(res.body.allowed, ["pdl/media"]);
   assert.equal(res.body.studyConfigured, true);
   assert.equal(res.body.vaultConfigured, true);
@@ -385,6 +386,51 @@ test("another like this, and explanations with their own allowance", async () =>
   assert.match(r.gem.state.prompts.at(-1), /annualized loss expectancy/i, "the relay sent the lecture text");
   const over = await r.call("/study/explain", { method: "POST", body: { question_id: q.id, followup: "Why?" } });
   assert.equal(over.status, 429);
+});
+
+test("the response schema offers only the requested types' fields, in reading order", () => {
+  const items = types => questionSchema(types).properties.questions.items;
+  const scen = items(["scenario"]);
+  assert.deepEqual(scen.propertyOrdering, ["type", "lecture", "difficulty", "situation", "stem", "options", "explanation", "sourceQuote"]);
+  assert.deepEqual(Object.keys(scen.properties), scen.propertyOrdering);
+  assert.equal(scen.properties.steps, undefined, "no steps to put a scenario's answers in");
+  assert.ok(scen.required.includes("options") && scen.required.includes("situation"));
+  const starter = items(["single", "scenario", "multi", "truefalse", "fill"]);
+  assert.equal(starter.properties.steps, undefined);
+  assert.equal(starter.properties.pairs, undefined);
+  assert.ok(!starter.required.includes("options"), "true/false and fill have no options");
+  assert.ok(starter.propertyOrdering.indexOf("situation") < starter.propertyOrdering.indexOf("stem"));
+  assert.ok(starter.propertyOrdering.indexOf("stem") < starter.propertyOrdering.indexOf("options"));
+  const all = items(ALL_TYPES);
+  ["situation", "options", "answerTrue", "accepted", "pairs", "steps"].forEach(k => assert.ok(all.properties[k], k));
+  assert.equal(items(["single"]).properties.situation, undefined);
+});
+
+test("scenarios keep their options even when the model would misuse steps", async () => {
+  const r = await withCourse(undefined, { });
+  r.gem.state.stepsBug = true;
+  const res = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [3, 4], count: 2, types: ["scenario"] } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.questions.length, 2, JSON.stringify(res.body.errors));
+  res.body.questions.forEach(q => { assert.equal(q.type, "scenario"); assert.equal(q.body.options.length, 4); assert.ok(q.body.scenario.length > 20); });
+  assert.equal(r.gem.state.configs.at(-1).responseSchema.properties.questions.items.properties.steps, undefined);
+  // Offered steps (ordering asked for too), the same model breaks its scenarios: the relay
+  // refuses those rather than saving a scenario with no options.
+  const mixed = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [5], count: 3, types: ["scenario", "ordering"] } });
+  assert.equal(mixed.status, 200);
+  assert.ok(r.gem.state.configs.at(-1).responseSchema.properties.questions.items.properties.steps);
+  assert.ok(mixed.body.questions.every(q => q.type !== "scenario" || q.body.options.length === 4));
+  assert.ok(!mixed.body.questions.some(q => q.type === "scenario"), "no broken scenario saved");
+});
+
+test("a model that refuses the field order is asked again without it", async () => {
+  const r = await withCourse();
+  r.gem.state.refuseOrdering = true;
+  const res = await r.call("/study/generate", { method: "POST", body: { course: COURSE, lectures: [6], count: 2, types: ["single", "scenario"] } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.questions.length, 2);
+  assert.ok(!JSON.stringify(r.gem.state.configs.at(-1).responseSchema).includes("propertyOrdering"));
+  assert.deepEqual(r.gem.state.configs.at(-1).thinkingConfig, { thinkingLevel: "low" }, "thinking stays low");
 });
 
 test("Gemini failures come back as 502 with a message", async () => {

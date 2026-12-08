@@ -10,12 +10,16 @@
  * OPTIONS
  *   badEvery: every Nth question gets a quote that isn't in the source (tests the guard).
  *   failNext: the next call answers HTTP 500.
+ *   refuseThinking / refuseOrdering: answer 400 when thinkingConfig / propertyOrdering is sent.
+ *   stepsBug: copy what live Gemini did (relay v8): when the schema offers "steps", scenario
+ *             questions put their answers there and leave out "options".
  *
  * VERSION HISTORY
  *   v1  2026-12-07  First version.
  *   v2  2026-12-07  Options as { text, correct } (scenario keeps the old index shape); a thought
  *                   part before the answer; records generationConfig; refuseThinking option.
  *   v3  2026-12-07  Scenario text in "situation"; scenarios come back as single + situation.
+ *   v4  2026-12-08  stepsBug and refuseOrdering options; records each call's schema fields.
  */
 
 /**
@@ -23,7 +27,7 @@
  * @param {{badEvery?: number}} [opts]
  */
 export function createFakeGemini(opts) {
-  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, serial: 0 };
+  const state = { calls: 0, prompts: [], configs: [], badEvery: (opts && opts.badEvery) || 0, failNext: false, refuseThinking: false, refuseOrdering: false, stepsBug: false, serial: 0 };
 
   /** Splits the prompt's <source> block into lectures: { number, title, text }. */
   function lecturesFrom(prompt) {
@@ -57,8 +61,10 @@ export function createFakeGemini(opts) {
       // Options come back as { text, correct } (what the relay asks for since v2)...
       case "single": return Object.assign(base, { stem: `Which statement about ${tag} matches the lecture?`, options: [`Right idea ${n}`, `Wrong idea A${n}`, `Wrong idea B${n}`, `Wrong idea C${n}`].map((t, k) => ({ text: t, correct: k === 0 })) });
       case "multi": return Object.assign(base, { stem: `Which two are true about ${tag}? Choose two.`, options: [`True one ${n}`, `False one ${n}`, `True two ${n}`, `False two ${n}`, `False three ${n}`].map((t, k) => ({ text: t, correct: k === 0 || k === 2 })) });
-      // ...and scenario keeps the old index shape, which the relay still accepts.
-      case "scenario": return Object.assign(base, { type: "single", situation: `A small company is reviewing ${tag} after an incident. The manager wants the option the lecture recommends.`, stem: "What should the team do first?", options: [`Plan step ${n}`, `Skip step ${n}`, `Delay step ${n}`, `Ignore step ${n}`], correctIndex: 0 });
+      // Scenarios come back the way the relay asks for them: a single with a situation. (The
+      // old index shape is covered by validateGenerated's unit tests; under a schema it can't
+      // come back.)
+      case "scenario": return Object.assign(base, { type: "single", situation: `A small company is reviewing ${tag} after an incident. The manager wants the option the lecture recommends.`, stem: "What should the team do first?", options: [`Plan step ${n}`, `Skip step ${n}`, `Delay step ${n}`, `Ignore step ${n}`].map((t, k) => ({ text: t, correct: k === 0 })) });
       case "truefalse": return Object.assign(base, { stem: `${tag}: ${quote}.`, answerTrue: true });
       case "fill": return Object.assign(base, { stem: `The lecture on ${tag} calls this idea ____.`, accepted: [`term${n}`, `term ${n}`] });
       case "matching": return Object.assign(base, { stem: `Match each item to its description (${tag}).`, pairs: [1, 2, 3, 4].map(k => ({ left: `Item ${k}-${n}`, right: `Description ${k}-${n}` })) });
@@ -79,6 +85,11 @@ export function createFakeGemini(opts) {
     if (state.refuseThinking && body.generationConfig.thinkingConfig) {
       return new Response(JSON.stringify({ error: { message: "Invalid JSON payload received. Unknown name \"thinkingLevel\" at 'generation_config.thinking_config'" } }), { status: 400 });
     }
+    const schemaText = JSON.stringify(body.generationConfig.responseSchema || {});
+    if (state.refuseOrdering && schemaText.includes("propertyOrdering")) {
+      return new Response(JSON.stringify({ error: { message: "Invalid JSON payload received. Unknown name \"propertyOrdering\" at 'generation_config.response_schema'" } }), { status: 400 });
+    }
+    const itemProps = (((((body.generationConfig.responseSchema || {}).properties || {}).questions || {}).items || {}).properties) || {};
     let out;
     if (prompt.includes('{ "questions": [ ... ] }')) {
       const count = Number((prompt.match(/Write exactly (\d+) question/) || [])[1] || 1);
@@ -91,7 +102,12 @@ export function createFakeGemini(opts) {
       const questions = [];
       for (let i = 0; i < count; i++) {
         const diff = /mix/.test(diffLine) ? ["easy", "medium", "hard"][i % 3] : diffLine.replace(/\.$/, "").trim();
-        questions.push(makeQuestion(types[i % types.length], lectures[i % lectures.length], i, diff));
+        const q = makeQuestion(types[i % types.length], lectures[i % lectures.length], i, diff);
+        // Live Gemini (relay v8): offered "steps", a scenario's answers went there, no options.
+        if (state.stepsBug && q.situation && itemProps.steps) { q.steps = (q.options || []).map(o => (typeof o === "string" ? o : o.text)); delete q.options; delete q.correctIndex; }
+        // Constrained output: fields the schema doesn't offer never come back.
+        if (Object.keys(itemProps).length) Object.keys(q).forEach(k => { if (!(k in itemProps)) delete q[k]; });
+        questions.push(q);
       }
       out = { questions };
     } else {

@@ -65,9 +65,16 @@
  *                   as "steps" with no options. Scenario questions are now requested as single-
  *                   answer questions that carry a "situation"; the relay files those as
  *                   scenario. A "scenario" with real options is still accepted.
+ *   v7  2026-12-08  Still no options: Gemini orders schema fields alphabetically, so it reached
+ *                   "options" before the situation and stem, skipped it, then put the answers
+ *                   in "steps". The response schema is now built for the requested types only
+ *                   (no "steps" unless ordering was asked for), lists its fields in reading
+ *                   order (situation, stem, then options) and requires options when every
+ *                   requested type is multiple choice. If Gemini refuses the field order, the
+ *                   call is made again without it.
  */
 
-export const STUDY_VERSION = 6;
+export const STUDY_VERSION = 7;
 /** Gemini thinking level for Study calls: "low" keeps latency down (the model default is "medium"). */
 export const THINKING_LEVEL = "low";
 export const GEMINI_MODEL = "gemini-3.5-flash";
@@ -528,34 +535,64 @@ async function getLecture(env, course, n) {
 // Generating questions
 // ======================================================================================
 
-/** Gemini's response schema for generated questions (only the type's own fields get filled). */
-const QUESTION_SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    questions: {
-      type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          type: { type: "STRING" },
-          lecture: { type: "INTEGER" },
-          difficulty: { type: "STRING" },
-          situation: { type: "STRING" },
-          stem: { type: "STRING" },
-          options: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, correct: { type: "BOOLEAN" } }, required: ["text", "correct"] } },
-          answerTrue: { type: "BOOLEAN" },
-          accepted: { type: "ARRAY", items: { type: "STRING" } },
-          pairs: { type: "ARRAY", items: { type: "OBJECT", properties: { left: { type: "STRING" }, right: { type: "STRING" } }, required: ["left", "right"] } },
-          steps: { type: "ARRAY", items: { type: "STRING" } },
-          explanation: { type: "STRING" },
-          sourceQuote: { type: "STRING" }
-        },
-        required: ["type", "lecture", "difficulty", "stem", "explanation", "sourceQuote"]
-      }
-    }
-  },
-  required: ["questions"]
+/** Choice types: their answers are "options". */
+const CHOICE_TYPES = ["single", "multi", "scenario"];
+
+/** Each type's own answer fields, with their Gemini schema. */
+const TYPE_FIELDS = {
+  situation: { type: "STRING" },
+  options: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, correct: { type: "BOOLEAN" } }, required: ["text", "correct"], propertyOrdering: ["text", "correct"] } },
+  answerTrue: { type: "BOOLEAN" },
+  accepted: { type: "ARRAY", items: { type: "STRING" } },
+  pairs: { type: "ARRAY", items: { type: "OBJECT", properties: { left: { type: "STRING" }, right: { type: "STRING" } }, required: ["left", "right"], propertyOrdering: ["left", "right"] } },
+  steps: { type: "ARRAY", items: { type: "STRING" } }
 };
+
+/**
+ * Gemini's response schema for one generate call, built for the requested types only.
+ * - Only the requested types' fields are offered: a scenario-only batch has no "steps" to put
+ *   its answers in (relay v8 saw exactly that).
+ * - propertyOrdering keeps reading order (type, lecture, difficulty, situation, stem, answer
+ *   fields, explanation, quote); without it Gemini orders fields alphabetically and reaches
+ *   "options" before it has written the stem.
+ * - "options" is required when every requested type is multiple choice, and "situation" when
+ *   only scenarios were asked for.
+ * @param {string[]} types requested types (as given to /study/generate)
+ */
+export function questionSchema(types) {
+  const want = new Set(types);
+  const fields = [];
+  if (want.has("scenario")) fields.push("situation");
+  fields.push("stem");
+  if (CHOICE_TYPES.some(t => want.has(t))) fields.push("options");
+  if (want.has("truefalse")) fields.push("answerTrue");
+  if (want.has("fill")) fields.push("accepted");
+  if (want.has("matching")) fields.push("pairs");
+  if (want.has("ordering")) fields.push("steps");
+  const order = ["type", "lecture", "difficulty"].concat(fields, ["explanation", "sourceQuote"]);
+  const properties = {};
+  order.forEach(k => {
+    if (k === "lecture") properties[k] = { type: "INTEGER" };
+    else properties[k] = TYPE_FIELDS[k] || { type: "STRING" };
+  });
+  const required = ["type", "lecture", "difficulty", "stem", "explanation", "sourceQuote"];
+  if (types.length && types.every(t => CHOICE_TYPES.includes(t))) required.push("options");
+  if (types.length && types.every(t => t === "scenario")) required.push("situation");
+  return {
+    type: "OBJECT",
+    properties: { questions: { type: "ARRAY", items: { type: "OBJECT", properties, required, propertyOrdering: order } } },
+    required: ["questions"]
+  };
+}
+
+/** A copy of a schema without propertyOrdering (for a model that refuses the field). */
+function withoutOrdering(schema) {
+  if (Array.isArray(schema)) return schema.map(withoutOrdering);
+  if (!schema || typeof schema !== "object") return schema;
+  const out = {};
+  Object.keys(schema).forEach(k => { if (k !== "propertyOrdering") out[k] = withoutOrdering(schema[k]); });
+  return out;
+}
 
 /**
  * Calls Gemini with JSON output and returns the parsed object.
@@ -574,12 +611,21 @@ async function gemini(env, prompt, opts) {
     headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg })
   });
-  let res = await call(withThinking);
-  if (res.status === 400) {
-    // A model that doesn't know thinkingLevel refuses the request: ask again without it.
+  let cfg = withThinking;
+  let res = await call(cfg);
+  // A model that refuses a setting answers 400 naming it: drop that setting and ask again
+  // (thinkingLevel, then the schema's propertyOrdering), at most twice.
+  for (let tries = 0; res.status === 400 && tries < 2; tries++) {
     const errText = await res.text();
-    if (!/thinking/i.test(errText)) throw new HttpError(502, `Gemini error: ${errText.slice(0, 300)}`);
-    res = await call(generationConfig);
+    if (/thinking/i.test(errText) && cfg.thinkingConfig) {
+      cfg = Object.assign({}, cfg);
+      delete cfg.thinkingConfig;
+    } else if (/propertyOrdering|property_ordering/i.test(errText) && cfg.responseSchema) {
+      cfg = Object.assign({}, cfg, { responseSchema: withoutOrdering(cfg.responseSchema) });
+    } else {
+      throw new HttpError(502, `Gemini error: ${errText.slice(0, 300)}`);
+    }
+    res = await call(cfg);
   }
   if (!res.ok) {
     const errText = await res.text();
@@ -893,7 +939,7 @@ async function generate(env, body) {
       like: like ? { type: like.type, stem: like.body && like.body.stem } : null,
       problems: round ? errors : null
     });
-    const out = await gemini(env, prompt, { schema: QUESTION_SCHEMA });
+    const out = await gemini(env, prompt, { schema: questionSchema(types) });
     const list = Array.isArray(out && out.questions) ? out.questions.slice(0, want + 2) : [];
     errors = [];
     list.forEach((g, i) => {

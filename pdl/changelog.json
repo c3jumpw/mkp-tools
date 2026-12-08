@@ -846,6 +846,30 @@
           "text": "Scenario questions are requested as single-answer questions with a situation and saved as scenarios. Asked for directly, Gemini answered with steps and no options."
         }
       ]
+    },
+    {
+      "version": "2026.12.08-2",
+      "date": "2026-12-08",
+      "title": "Scenario questions: the actual fix",
+      "summary": "Scenario questions now come back with their answer options.",
+      "versions": "index.html v23 · system-map.json v9 · pdl-relay v9",
+      "repo": "c3jumpw/mkp-tools",
+      "commits": [],
+      "items": [
+        {
+          "type": "fixed",
+          "audience": "everyone",
+          "title": "Scenario questions come through",
+          "text": "This morning's fix still didn't bring scenario questions through: the AI kept leaving out their answer options. It now has to include them, so new quizzes and the starter bank get scenario questions again.",
+          "link": "#study-buddy"
+        },
+        {
+          "type": "changed",
+          "audience": "admin",
+          "title": "Relay v9",
+          "text": "Each request now gets an answer format built for the question types it asks for, with its fields in reading order (situation, question, then options). Gemini read the fields alphabetically, reached the options before the question, skipped them and put the answers under ordering steps. If Gemini ever refuses the field order, the relay asks again without it."
+        }
+      ]
     }
   ]
 }
