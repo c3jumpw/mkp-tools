@@ -21,7 +21,18 @@ or a commit message.
 Nothing changes in ClickUp without a tap on Approve or Save. No route may
 send a message as MK, pay, sign or delete. `api/clickup.js` is the only file
 that talks to ClickUp, and it creates tasks only in the Requests list. Keep
-it that way; a new kind of write is the owner's decision.
+it that way; a new kind of write is the owner's decision. Other routes that
+need to look at ClickUp (`api/review.js`) use its GET-only `read()` helper.
+
+## 2b. Checks and balances
+
+Every proposed change is reviewed by a second assistant (`api/review.js`)
+before MK decides: Sloane checks Pia, Pia checks Sloane, a bot is checked
+by the one it reports to. A blocked change cannot be approved; a warned
+one takes a deliberate "Approve anyway". Every applied change is read back
+from ClickUp, and the Checks board in the Team log shows what did not
+land, who stopped reporting and what has waited too long. New kinds of
+change need a rule check in `review.js` and a read-back in `clickup.js`.
 
 ## 2a. Mission Control data goes to Claude only
 
@@ -60,7 +71,11 @@ environment variable, redeploy.
 ## 6. Checks before shipping
 
 - `node --check` every changed JS file.
-- Phone width (390px) and desktop, light and dark: no sideways scrolling.
+- Phone width (390px) and desktop, light and dark, in both the Office and
+  Team layouts: no sideways scrolling, every tab fits its card, and the
+  first control on a person's sheet is the Plus.
+- New buttons get an icon from `ICONS` in `app.js` (line drawings written
+  for this app; no icon library).
 - Signed in: start a written conversation, finish it, page through the
   recap, approve one update, open it again from Past conversations.
 - Voice on a real phone in Safari and in Chrome: Talk, speak, Pause, Resume,

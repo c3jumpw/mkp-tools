@@ -5,6 +5,8 @@
     v2  2026-12-10  Address moved to mkp-office.mkcworkspace.com.
     v3  2026-12-10  Mission Control wired in; Claude-only rule for plan data.
     v4  2026-12-10  Recorder with pause, resume and delete; key check at start.
+    v5  2026-12-10  App icon; Office / Team layouts; person sheet with ⋯ menu and tabs.
+    v6  2026-12-10  Checks and balances: second-assistant review, read-back, Checks board.
 -->
 # MKC office
 
@@ -21,6 +23,23 @@ kept in Supabase so the team remembers it.
   Other, no build step. Server functions are the files in `api/`.
 - **Data:** Supabase project `mkp-tools` (`gnhrdsndmjswkmcmoamr`), tables
   `office_*`. Sign-in is the shared mkp-tools account.
+
+## Layout
+
+Two layouts, switched at the top and remembered on each device:
+
+- **Office**: an illustrated room. Pia and Sloane at their desks, the
+  Mission Control whiteboard, the Team log clock, the team wall (one frame
+  per recruited bot), the empty chair (hiring) and MK's desk with the
+  to-do pad and the in-tray. Every object opens its part of the office.
+  On a wide screen the room and the open sheet sit side by side.
+- **Team**: cards for Pia and Sloane, the team strip and the list tiles.
+
+A team member's sheet leads with the Plus (or the open conversation).
+Model, timer and spoken replies sit behind ⋯; a dot on ⋯ means a temporary
+model switch is running. Requests, projects, runs, history and the job
+description are tabs (a recruited bot also has Setup, with its build
+prompt).
 
 ## Environment variables (Vercel project settings; never in this repo)
 
@@ -45,22 +64,46 @@ After adding or changing one, redeploy the project.
 | `api/health.js` | Whether each provider accepts its key, checked when the office opens |
 | `api/turn.js` | One conversation turn, typed or spoken |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
-| `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes |
+| `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
+| `api/review.js` | The second assistant's check of proposed changes (reads ClickUp through `clickup.js`, never writes) |
 | `vendor/supabase-2.119.2.js` | Supabase client, same copy Mission Control uses |
 
 ## Database
 
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
-and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`.
+and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
+`office_actions_review`.
 
 | Table | Holds |
 |---|---|
 | `office_members` | Who may use the app. The server functions refuse anyone else. |
 | `office_conversations` | One row per conversation; `recap` is filled when it is finished |
 | `office_messages` | The transcript, turn by turn |
-| `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped |
+| `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back |
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
 | `office_staff` | The team registry: every recruited bot, where it runs, its tools, schedule and rules |
+
+## Checks and balances
+
+No change reaches ClickUp on one assistant's word.
+
+1. **Review.** When a conversation is recapped, a second assistant checks
+   each proposed change before MK decides: Sloane checks Pia, Pia checks
+   Sloane, a bot is checked by the one it reports to. The check compares
+   the change with the item as it is in ClickUp now (the status exists on
+   its list, it is not already set, the date has not passed, the item is
+   open, a new request is not a duplicate), re-reads the conversation (did
+   MK ask for it, is the value his) and blocks anything that looks like a
+   password or account number. Approve waits for the check. A flagged change
+   takes "Approve anyway", and that override is recorded. A stopped change
+   cannot be approved.
+2. **Read-back.** Every applied change is read back from ClickUp. The recap
+   shows "Applied and confirmed" or, in red, what ClickUp shows instead.
+3. **Checks board.** The Team log opens on Checks: who has not reported in a
+   working day, failed runs, items waiting on MK for more than three days,
+   changes that failed, did not land, wait on ClickUp or wait on MK, and
+   approvals made over a warning. Each line has a button to act on it. The
+   count shows on the Team log tile and on the office clock.
 
 ## Mission Control
 

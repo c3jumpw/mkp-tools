@@ -6,6 +6,8 @@
            tapped). All behaviour is in app.js; all looks are in app.css.
   VERSION HISTORY
     v1  2026-12-10  Initial version.
+    v2  2026-12-10  App icon and logo; Office / Team layout switch; the office scene;
+                    a tools slot in the sheet head for the settings menu.
 -->
 <html lang="en">
 <head>
@@ -17,7 +19,8 @@
 <meta name="theme-color" content="#e9edf4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#10151f" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -26,7 +29,7 @@
 <body>
 <main class="wrap">
   <section id="gate" class="gate" hidden>
-    <h1>MKC office</h1>
+    <div class="brand"><img class="logo" src="icons/icon.svg" alt="" width="44" height="44"><h1>MKC office</h1></div>
     <p>Sign in with the shared mkp-tools account.</p>
     <form id="gateForm" autocomplete="on">
       <label class="hf" for="email"><span>Email</span><input id="email" type="email" autocomplete="username" required></label>
@@ -38,23 +41,27 @@
 
   <div id="app" hidden>
     <header class="top">
-      <div>
-        <h1>MKC office</h1>
-        <p>Tap a team member to talk or write. Finish, and you get the recap in slides.</p>
-      </div>
-      <div class="live">
+      <div class="brand"><img class="logo" src="icons/icon.svg" alt="" width="40" height="40"><h1>MKC office</h1></div>
+      <button class="linkbtn signout" id="signout" type="button">Sign out</button>
+      <div class="hctl">
+        <div class="seg" id="seg" role="group" aria-label="How the office is shown">
+          <button type="button" data-layout="office" aria-pressed="false">Office</button>
+          <button type="button" data-layout="cards" aria-pressed="true">Team</button>
+        </div>
         <span class="pill" id="live">Opening</span>
-        <button class="linkbtn" id="signout" type="button">Sign out</button>
       </div>
     </header>
     <p class="notice" id="notice" role="status" hidden></p>
     <section class="people" id="people" aria-label="Your assistants"></section>
     <section class="team" id="team" aria-label="The rest of the team"></section>
     <nav class="tiles" id="tiles" aria-label="Lists"></nav>
-    <section class="sheet" id="sheet" aria-live="polite">
-      <div class="sheet-head"><h2 id="sheetTitle"></h2><span class="stamp" id="sheetStamp"></span></div>
-      <div id="sheetBody"></div>
-    </section>
+    <div class="stage">
+      <section class="room" id="room" aria-label="The office" hidden></section>
+      <section class="sheet" id="sheet" aria-live="polite">
+        <div class="sheet-head"><div class="sh-t"><h2 id="sheetTitle"></h2><span class="stamp" id="sheetStamp"></span></div><div class="sh-tools" id="sheetTools"></div></div>
+        <div id="sheetBody"></div>
+      </section>
+    </div>
   </div>
 </main>
 <script src="vendor/supabase-2.119.2.js"></script>
