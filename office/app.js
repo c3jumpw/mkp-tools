@@ -1,0 +1,863 @@
+/**
+ * =========================================================================
+ * app.js — the MKC office front end
+ * =========================================================================
+ * PURPOSE
+ *   MK's virtual office: two assistants (Pia, personal; Sloane, executive).
+ *   Tap one, press the plus, then talk or write. Finishing a conversation
+ *   produces a slide recap; updates MK approves are applied in ClickUp; the
+ *   whole thing is kept in Supabase so the assistants remember it.
+ *
+ * DATA FLOW
+ *   Sign-in      Supabase Auth (the shared mkp-tools account).
+ *   Memory       Supabase tables office_conversations, office_messages,
+ *                office_actions, office_settings (own-rows security).
+ *   Thinking     /api/turn and /api/recap (Gemini, or Claude when a key is set).
+ *   ClickUp      /api/clickup (reads the team's lists; makes approved changes).
+ *   Voice in     Microphone -> 16 kHz mono WAV in the browser -> /api/turn.
+ *   Voice out    The browser's own speech (speechSynthesis).
+ *
+ * ASSUMPTIONS
+ *   - SUPABASE_KEY is the publishable key: public by design.
+ *   - Nothing changes in ClickUp without a tap on Approve or Save.
+ *   - Without CLICKUP_TOKEN on the server, approved updates are kept as
+ *     "queued" and task lists stay empty.
+ *   - No personal data lives in this file: the repo is public.
+ *
+ * VERSION HISTORY
+ *   v1  2026-12-10  Initial version.
+ * =========================================================================
+ */
+(function () {
+  'use strict';
+
+  var SUPABASE_URL = 'https://gnhrdsndmjswkmcmoamr.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_4152AaKgN3Q_jrKcD-I4Tg_0_sUKNvr';
+  var LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
+  var WHO = {
+    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your day plan and notes', 'Habits, bills and the 90-day plan', 'Birthdays and occasions', 'Personal appointments, errands and reminders'] },
+    ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'ClickUp tasks and the clean-up projects', 'Calls, texts and meeting notes', 'Clients, the CRM, mail triage and reports'] }
+  };
+  var FACE = {
+    pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--ink)"/><circle cx="92" cy="40" r="10" fill="var(--ink)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--ink)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--ink)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--ink)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    ea: '<svg viewBox="164 26 112 126" aria-hidden="true"><path d="M172 152 q0-56 48-56 q48 0 48 56z" fill="var(--ea)"/><path d="M212 98 l8 16 l8-16" fill="var(--card)"/><circle cx="220" cy="68" r="27" fill="var(--skin)"/><path d="M193 62 q4-28 27-28 q23 0 27 28 q-10-10-27-10 q-17 0-27 10z" fill="var(--ink)"/><path d="M192 66 q0-36 28-36 q28 0 28 36" fill="none" stroke="var(--ink)" stroke-width="4"/><rect x="186" y="60" width="10" height="18" rx="4" fill="var(--ink)"/><path d="M191 78 q2 16 20 14" fill="none" stroke="var(--ink)" stroke-width="2.4"/><circle cx="212" cy="92" r="3" fill="var(--ink)"/><circle cx="211" cy="68" r="2.6" fill="var(--ink)"/><circle cx="231" cy="68" r="2.6" fill="var(--ink)"/><path d="M214 80 q7 5 14 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>'
+  };
+
+  /* ---------- state ---------- */
+  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var conf = { models: [], defaultModel: null, voice: false, claude: false, clickup: false };
+  var settings = { models: {}, voice: false };
+  var CU = { state: 'loading', tasks: [], todos: [], more: false, msg: '' };
+  var S = { runs: [], openSync: [], per: { pa: blank(), ea: blank() } };
+  var CONV = {};   // open conversation per team member: {id, mode, focus, messages:[{role,content}]}
+  var PAST = {};   // finished conversations per team member, newest first
+  var DECK = {};   // recap on screen per team member: {conv, actions, idx}
+  var STAFFROWS = []; // recruited bots, from office_staff
+  var view = 'pa', busy = false, REC = null, recTimer = null;
+
+  function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [] }; }
+
+  /* ---------- small helpers ---------- */
+  function $(id) { return document.getElementById(id); }
+  /** Make an element; text is always set as text, never as markup. */
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
+  function fmt(n) { if (!n) return ''; try { return new Date(n).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
+  function fmtDay(n) { if (!n) return ''; try { return new Date(n).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return ''; } }
+  function isDone(t) { return Boolean(t && (t.closed || /complete|closed|done/i.test(String(t.status || '')))); }
+  function isGoing(s) { return /progress|doing|active|review/i.test(String(s || '')); }
+  /** Which team member an item belongs to, from the code its name starts with (PA, EA, or a recruited bot's code). */
+  function whoOf(name) { var m = /^\s*([A-Za-z0-9_]+)\s*\u00b7/.exec(String(name || '')); var k = m ? m[1].toLowerCase() : ''; return k && WHO[k] ? k : 'ea'; }
+  function past(w) { return PAST[w] || (PAST[w] = []); }
+  function strip(name) { return String(name || '').replace(/^\s*[A-Za-z]+\s*·\s*/, ''); }
+  function notice(text) { var n = $('notice'); n.textContent = text || ''; n.hidden = !text; }
+
+  /** Call one of the app's server functions as the signed-in person. */
+  async function api(path, payload) {
+    var s = await sb.auth.getSession();
+    var token = s && s.data && s.data.session ? s.data.session.access_token : '';
+    var r = await fetch(path, {
+      method: payload ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: payload ? JSON.stringify(payload) : undefined
+    });
+    var j = null;
+    try { j = await r.json(); } catch (e) { /* no body */ }
+    if (!r.ok) throw { status: r.status, message: (j && j.message) || 'The request did not go through. Try again.' };
+    return j || {};
+  }
+
+  /** What the server needs to speak as a recruited bot. Pia and Sloane are known to the server already. */
+  function personaFor(w) { var m = WHO[w]; return m.builtin ? undefined : { name: m.name, title: m.title, scope: (m.purpose + ' ' + (m.duties || []).join('; ')).slice(0, 600) }; }
+  /** The face on a card: a drawn portrait for Pia and Sloane, initials for everyone else. */
+  function faceOf(w) {
+    var f = el('div', 'face');
+    if (FACE[w]) f.innerHTML = FACE[w]; // FACE is fixed markup written in this file
+    else f.appendChild(el('span', 'initials', WHO[w].name.split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase()));
+    return f;
+  }
+  function tint(node, w) { var c = WHO[w] && WHO[w].color; if (c) { node.style.setProperty('--me', 'var(--c' + c + ')'); node.style.setProperty('--me-soft', 'var(--c' + c + 's)'); } }
+
+  /* ---------- models and settings ---------- */
+  function modelInfo(id) { for (var i = 0; i < conf.models.length; i++) if (conf.models[i].id === id) return conf.models[i]; return null; }
+  /** The model an assistant is on right now: a timed choice if it has not run out, else the default. */
+  function modelFor(w) {
+    var o = settings.models && settings.models[w];
+    if (o && o.id && (!o.until || o.until > Date.now())) { var m = modelInfo(o.id); if (m && m.available) return o.id; }
+    return conf.defaultModel;
+  }
+  async function saveSettings() {
+    var r = await sb.from('office_settings').upsert({ data: settings, updated_at: new Date().toISOString() });
+    if (r.error) notice('Your setting was not saved. Check your connection and try again.');
+  }
+
+  /* ---------- ClickUp data ---------- */
+  function parseRun(t) {
+    var parts = String(t.name || '').split(' · ').map(function (s) { return s.trim(); });
+    var r = { who: whoOf(t.name), job: parts[1] || parts[0] || 'Run', checks: [], waiting: 0, result: 'ok', at: num(t.date_updated), task: t };
+    parts.forEach(function (p) {
+      var c = /^checked\s+(.+)$/i.exec(p); if (c) r.checks = c[1].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      var w = /^(\d+)\s+waiting/i.exec(p); if (w) r.waiting = Number(w[1]);
+      if (/^(ok|failed)$/i.test(p)) r.result = p.toLowerCase();
+    });
+    return r;
+  }
+  function digest() {
+    var runs = [], syncs = [], per = {};
+    Object.keys(WHO).forEach(function (k) { per[k] = blank(); });
+    CU.tasks.forEach(function (t) {
+      var l = String(t.list && t.list.id || '');
+      if (l === LISTS.run) runs.push(parseRun(t));
+      else if (l === LISTS.sync) syncs.push(t);
+      else if (l === LISTS.proj) per[whoOf(t.name)].projects.push(t);
+      else if (l === LISTS.req) per[whoOf(t.name)].requests.push(t);
+    });
+    runs.sort(function (a, b) { return b.at - a.at; });
+    runs.forEach(function (r) { var p = per[r.who]; p.runs++; if (!p.last) { p.last = r; p.waiting = r.waiting; } });
+    var open = syncs.filter(function (t) { return !isDone(t); });
+    per.ea.waiting = open.length;
+    S = { runs: runs, openSync: open, per: per };
+  }
+  async function loadClickUp() {
+    if (!conf.clickup) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; digest(); return; }
+    try {
+      var d = await api('/api/clickup', { op: 'team' });
+      if (!d.linked) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; }
+      else CU = { state: 'live', tasks: d.tasks || [], todos: d.todos || [], more: Boolean(d.more), msg: '' };
+    } catch (e) {
+      CU = { state: CU.state === 'live' ? 'live' : 'error', tasks: CU.tasks, todos: CU.todos, more: CU.more, msg: e.message || '' };
+    }
+    digest();
+  }
+  function stateOf(w) {
+    var p = S.per[w], now = Date.now();
+    if (p.last && now - p.last.at >= 0 && now - p.last.at < 15 * 60 * 1000) return 'working';
+    if (p.waiting > 0 || p.requests.some(function (t) { return !isDone(t); })) return 'waiting';
+    return 'idle';
+  }
+  /** Every item the assistants may talk about or propose changes to. */
+  function knownItems() {
+    var seen = {}, out = [];
+    CU.tasks.concat(CU.todos).forEach(function (t) {
+      var id = String(t.id || ''), l = String(t.list && t.list.id || '');
+      if (id.length < 5 || seen[id] || l === LISTS.run) return;
+      seen[id] = 1;
+      out.push({ id: id, name: String(t.name || '').slice(0, 90), status: String(t.status || ''), list: String(t.list && t.list.name || ''), due: num(t.due_date) ? fmtDay(num(t.due_date)) : '' });
+    });
+    return out.slice(0, 110);
+  }
+  /** The office data sent with every turn, so answers come from what is really there. */
+  function context(w) {
+    function brief(k) {
+      var p = S.per[k];
+      return { name: WHO[k].name, role: WHO[k].title, lastRun: p.last ? { job: p.last.job, when: fmt(p.last.at), checked: p.last.checks, result: p.last.result } : null, runsLogged: p.runs };
+    }
+    var c = CONV[w];
+    return {
+      now: new Date().toString(),
+      clickupLinked: CU.state === 'live',
+      waitingOnMK: S.openSync.map(function (t) { return String(t.name); }),
+      team: Object.keys(WHO).map(brief),
+      myProfile: WHO[w].builtin ? undefined : { purpose: WHO[w].purpose, duties: WHO[w].duties, runsOn: WHO[w].platformLabel, tools: WHO[w].tools, schedule: WHO[w].schedule, rules: WHO[w].rules, status: WHO[w].status },
+      items: knownItems(),
+      rememberedConversations: past(w).slice(0, 5).map(function (r) {
+        var rc = r.recap || {};
+        return { title: r.title, when: fmt(Date.parse(r.ended_at || r.started_at)), topics: (rc.topics || []).map(function (t) { return t.title + ': ' + t.summary; }),
+          answersFromMK: (rc.context || []).filter(function (x) { return x.saved; }).map(function (x) { return x.q + ' -> ' + x.a; }), nextSteps: rc.next || [] };
+      }),
+      focus: c && c.focus ? c.focus : null,
+      notLinkedYet: ['Gmail', 'Google Calendar', 'Zoho Mail', 'MKC CRM', 'Frontrow', 'DayForge', 'Mission Control']
+    };
+  }
+
+  /* ---------- voice ---------- */
+  function unlockSpeech() { try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch (e) { /* no speech here */ } }
+  function pickVoice(w) {
+    var vs = [];
+    try { vs = window.speechSynthesis.getVoices() || []; } catch (e) { return null; }
+    var en = vs.filter(function (v) { return /^en/i.test(v.lang); });
+    var want = w === 'pa' ? /Samantha|Ava|Allison|Jenny|Zira|Google US English/i : /Karen|Moira|Tessa|Serena|Aria|Google UK English Female/i;
+    return en.filter(function (v) { return want.test(v.name); })[0] || en[0] || null;
+  }
+  /** Read a reply aloud when voice replies are on. */
+  function speak(w, text) {
+    if (!settings.voice || !('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(String(text).slice(0, 1500));
+      u.rate = 1.02; u.pitch = w === 'pa' ? 1.15 : w === 'ea' ? 0.95 : 1.05;
+      var v = pickVoice(w); if (v) u.voice = v;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* speech is a nicety; the text is on screen */ }
+  }
+  /** Start listening. Must be called from a tap. */
+  async function recStart() {
+    if (REC) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw { message: 'This browser will not give the app a microphone. Open the office in Safari or Chrome.' };
+    try { window.speechSynthesis.cancel(); } catch (e) { /* nothing speaking */ }
+    var stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { throw { message: 'The microphone was not allowed. Allow it for this site in your browser settings, then tap Talk again.' }; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx = new AC();
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* tried */ } }
+    var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+    mute.gain.value = 0;
+    var r = { stream: stream, ctx: ctx, src: src, proc: proc, chunks: [], len: 0, rate: ctx.sampleRate, started: Date.now(), onFull: null };
+    proc.onaudioprocess = function (e) {
+      var d = e.inputBuffer.getChannelData(0);
+      r.chunks.push(new Float32Array(d)); r.len += d.length;
+      if (r.len / r.rate > 70 && r.onFull) { var f = r.onFull; r.onFull = null; f(); }
+    };
+    src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    REC = r;
+  }
+  /** Stop listening. Returns { data (base64 WAV), seconds } or null when cancelled. */
+  function recStop(cancel) {
+    var r = REC; REC = null;
+    if (!r) return null;
+    try { r.proc.disconnect(); r.src.disconnect(); } catch (e) { /* already gone */ }
+    r.stream.getTracks().forEach(function (t) { t.stop(); });
+    try { r.ctx.close(); } catch (e) { /* already closed */ }
+    if (cancel) return null;
+    var all = new Float32Array(r.len), off = 0;
+    r.chunks.forEach(function (c) { all.set(c, off); off += c.length; });
+    // Down to 16 kHz mono, which keeps a minute of speech under 2 MB.
+    var ratio = r.rate / 16000, n = Math.floor(all.length / ratio), pcm = new Int16Array(n);
+    for (var i = 0; i < n; i++) {
+      var a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio)), sum = 0;
+      for (var k = a; k < b; k++) sum += all[k];
+      var v = b > a ? sum / (b - a) : 0;
+      pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff;
+    }
+    var buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf);
+    function wr(o, s) { for (var j = 0; j < s.length; j++) dv.setUint8(o + j, s.charCodeAt(j)); }
+    wr(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE'); wr(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); wr(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    for (var p = 0; p < pcm.length; p++) dv.setInt16(44 + p * 2, pcm[p], true);
+    var bytes = new Uint8Array(buf), bin = '';
+    for (var q = 0; q < bytes.length; q += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(q, q + 0x8000));
+    return { data: btoa(bin), seconds: pcm.length / 16000 };
+  }
+
+  /* ---------- conversations ---------- */
+  async function loadConversations() {
+    var open = await sb.from('office_conversations').select('id,assistant,mode,focus,started_at').eq('status', 'open').order('started_at', { ascending: false }).limit(6);
+    var fin = await sb.from('office_conversations').select('id,assistant,title,recap,started_at,ended_at').eq('status', 'recapped').order('ended_at', { ascending: false }).limit(60);
+    PAST = {};
+    (fin.data || []).forEach(function (r) { var l = PAST[r.assistant] || (PAST[r.assistant] = []); if (l.length < 10) l.push(r); });
+    var rows = open.data || [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!CONV[r.assistant]) {
+        var ms = await sb.from('office_messages').select('role,content').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200);
+        CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, messages: (ms.data || []).filter(function (m) { return m.role !== 'note'; }) };
+      }
+    }
+  }
+  async function startConv(w, mode) {
+    var r = await sb.from('office_conversations').insert({ assistant: w, mode: mode }).select('id').single();
+    if (r.error || !r.data) throw { message: 'The conversation could not be started. Check your connection and try again.' };
+    CONV[w] = { id: r.data.id, mode: mode, focus: null, messages: [] };
+    DECK[w] = null;
+    return CONV[w];
+  }
+  function addMsg(w, role, content, model) {
+    var c = CONV[w]; if (!c || !content) return;
+    c.messages.push({ role: role, content: content });
+    sb.from('office_messages').insert({ conversation_id: c.id, role: role, content: content, model: model || null }).then(function (r) {
+      if (r.error) notice('A message was not saved to memory. Check your connection.');
+    });
+  }
+  /** One turn: what MK typed or said goes up, the reply comes back and is kept. */
+  async function sendTurn(w, input, ui) {
+    var c = CONV[w]; if (!c || busy) return;
+    busy = true; ui.lock(true);
+    var shownUser = null;
+    if (input.text) shownUser = ui.bubble('user', (c.focus ? '[About: ' + (strip(c.focus.name) || c.focus.name) + '] ' : '') + input.text);
+    var pend = ui.bubble('assistant', input.audio ? 'Listening to that…' : '…');
+    try {
+      var d = await api('/api/turn', { assistant: w, persona: personaFor(w), model: modelFor(w), history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) });
+      var said = String(d.transcript || '').trim();
+      if (input.audio && said) { shownUser = ui.bubble('user', said, pend); }
+      if (said) addMsg(w, 'user', (c.focus ? '[About: ' + c.focus.name + '] ' : '') + said);
+      pend.textContent = d.reply || '';
+      if (d.reply && said) addMsg(w, 'assistant', d.reply, d.model);
+      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label : '');
+      speak(w, d.reply);
+    } catch (e) {
+      pend.className = 'msg them err'; pend.textContent = e.message || 'That did not go through. Send it again.';
+    }
+    busy = false; ui.lock(false);
+  }
+  /** Pin an item to the conversation and have the assistant explain it. */
+  async function askAbout(owner, t) {
+    try {
+      var c = CONV[owner] || await startConv(owner, 'write');
+      c.focus = { id: String(t.id || ''), name: String(t.name || ''), status: String(t.status || ''), due: num(t.due_date) ? fmtDay(num(t.due_date)) : '', list: String(t.list && t.list.name || ''), url: /^https:\/\//.test(String(t.url || '')) ? t.url : '' };
+      if (CU.state === 'live' && c.focus.id) {
+        try { var d = await api('/api/clickup', { op: 'task', id: c.focus.id }); if (d.item) { c.focus.description = d.item.description; c.focus.statuses = d.item.statuses; c.focus.assignees = d.item.assignees; c.focus.status = d.item.status; } } catch (e) { /* explain from what we have */ }
+      }
+      sb.from('office_conversations').update({ focus: c.focus, updated_at: new Date().toISOString() }).eq('id', c.id).then(function () {});
+      view = owner; render();
+      var host = $('conv'); if (host && host._ui) { host.scrollIntoView({ block: 'center', behavior: 'smooth' }); sendTurn(owner, { text: 'What is this, and where does it stand?' }, host._ui); }
+    } catch (e) { notice(e.message || 'That item could not be opened.'); }
+  }
+  /** Finish: recap in slides, proposals saved, everything logged. */
+  async function finish(w) {
+    var c = CONV[w]; if (!c || busy) return;
+    if (c.messages.length < 2) { notice('Say or write something first, then finish.'); return; }
+    busy = true; render();
+    try {
+      var d = await api('/api/recap', { assistant: w, persona: personaFor(w), model: modelFor(w), transcript: c.messages, items: knownItems() });
+      var recap = { topics: d.topics || [], qa: d.qa || [], context: d.context || [], next: d.next || [] };
+      var ended = new Date().toISOString();
+      var up = await sb.from('office_conversations').update({ status: 'recapped', title: d.title, recap: recap, ended_at: ended, updated_at: ended }).eq('id', c.id);
+      if (up.error) throw { message: 'The recap was written but could not be saved. Tap Finish and recap again.' };
+      var actions = [];
+      if (d.updates && d.updates.length) {
+        var ins = await sb.from('office_actions').insert(d.updates.map(function (u) { return { conversation_id: c.id, assistant: w, change: u.change, item_id: u.item_id || null, item: u.item || null, value: u.value, summary: u.summary }; })).select('*');
+        actions = ins.data || [];
+      }
+      var row = { id: c.id, assistant: w, title: d.title, recap: recap, started_at: ended, ended_at: ended };
+      past(w).unshift(row); CONV[w] = null; DECK[w] = { conv: row, actions: actions, idx: 0 };
+      notice('');
+      speak(w, "Here's the recap. " + recap.topics.length + ' topics, ' + actions.length + ' updates for your approval, and ' + recap.context.length + ' questions for you.');
+    } catch (e) { notice(e.message || 'The recap did not go through. Tap Finish and recap to try again.'); }
+    busy = false; render();
+  }
+  async function discard(w) {
+    var c = CONV[w]; if (!c) return;
+    CONV[w] = null; render();
+    await sb.from('office_conversations').update({ status: 'discarded', ended_at: new Date().toISOString() }).eq('id', c.id);
+  }
+  async function openPast(w, row) {
+    var a = await sb.from('office_actions').select('*').eq('conversation_id', row.id).order('created_at', { ascending: true });
+    DECK[w] = { conv: row, actions: a.data || [], idx: 0 };
+    render();
+    var h = $('conv'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  /** Apply an approved update. With ClickUp linked it happens now; without, it is queued. */
+  async function approve(w, a) {
+    var patch;
+    if (CU.state !== 'live') patch = { state: 'queued', decided_at: new Date().toISOString(), error: null };
+    else {
+      a.state = 'working'; render();
+      try {
+        if (a.change === 'new_task') await api('/api/clickup', { op: 'create', name: WHO[w].code + ' · ' + a.value });
+        else if (a.change === 'comment') await api('/api/clickup', { op: 'comment', id: a.item_id, text: a.value });
+        else await api('/api/clickup', { op: 'update', id: a.item_id, change: a.change, value: a.value });
+        patch = { state: 'done', decided_at: new Date().toISOString(), applied_at: new Date().toISOString(), error: null };
+      } catch (e) { patch = { state: 'failed', decided_at: new Date().toISOString(), error: String(e.message || 'Not applied').slice(0, 200) }; }
+    }
+    Object.keys(patch).forEach(function (k) { a[k] = patch[k]; });
+    render();
+    await sb.from('office_actions').update(patch).eq('id', a.id);
+    if (patch.state === 'done') { await loadClickUp(); render(); }
+  }
+  async function skip(a) {
+    a.state = 'skipped'; render();
+    await sb.from('office_actions').update({ state: 'skipped', decided_at: new Date().toISOString() }).eq('id', a.id);
+  }
+
+  /* ---------- drawing: lists ---------- */
+  function rowsOf(list, empty, who) {
+    var ul = el('ul', 'rows');
+    if (!list.length) { ul.appendChild(el('li', 'empty', empty)); return ul; }
+    list.forEach(function (t) {
+      var owner = who || (/mkp|personal/i.test(String(t.list && t.list.name || '')) ? 'pa' : 'ea'), li = el('li', 'item who-' + owner);
+      tint(li, owner);
+      li.appendChild(el('div', 'rt', who ? strip(t.name) || String(t.name || '') : String(t.name || '')));
+      var rm = el('div', 'rm');
+      if (!who && t.list && t.list.name) rm.appendChild(el('span', 'tag', String(t.list.name).slice(0, 22)));
+      var due = num(t.due_date), late = due && due < Date.now();
+      rm.appendChild(el('span', 'st' + (late ? ' bad' : isGoing(t.status) ? ' go' : ''), due ? (late ? 'was due ' : 'due ') + fmtDay(due) : String(t.status || '')));
+      var ab = el('button', 'askbtn', 'Ask / comment'); ab.type = 'button';
+      ab.setAttribute('aria-label', 'Ask ' + WHO[owner].name + ' about this item or comment on it');
+      ab.addEventListener('click', function () { askAbout(owner, t); });
+      rm.appendChild(ab); li.appendChild(rm); ul.appendChild(li);
+    });
+    return ul;
+  }
+  function needClickUp(body) {
+    if (CU.state === 'live') return false;
+    body.appendChild(el('p', 'empty', CU.state === 'error' ? (CU.msg || 'ClickUp did not answer. It will be tried again.') : CU.state === 'loading' ? 'Loading from ClickUp…' : 'ClickUp is not linked to this app yet. Add CLICKUP_TOKEN to the Vercel project to see your tasks here and to apply approved changes straight away.'));
+    return true;
+  }
+
+  /* ---------- drawing: the recap deck ---------- */
+  function deck(w) {
+    var d = DECK[w], r = d.conv.recap || {}, m = WHO[w], wrap = el('div', 'deckwrap'), track = el('div', 'deck'), slides = [];
+    track.tabIndex = 0; track.setAttribute('aria-label', 'Conversation recap, slide by slide');
+    function slide(kicker, title) { var s = el('section', 'slide'); s.appendChild(el('div', 'kick', kicker)); s.appendChild(el('h3', null, title)); track.appendChild(s); slides.push(s); return s; }
+    var s1 = slide('Recap', d.conv.title || 'Conversation');
+    s1.appendChild(el('p', 'stamp', 'With ' + m.name + ' · ' + fmt(Date.parse(d.conv.ended_at || d.conv.started_at))));
+    var chips = el('div', 'sub');
+    [[(r.topics || []).length, 'topics'], [(r.qa || []).length, 'questions answered'], [d.actions.length, 'updates'], [(r.context || []).length, 'for you to answer']].forEach(function (c) { chips.appendChild(el('span', 'st', c[0] + ' ' + c[1])); });
+    s1.appendChild(chips); s1.appendChild(el('p', 'stamp', 'Saved to the office memory with its full transcript.'));
+    if ((r.topics || []).length) { var s2 = slide('Topics', 'What we covered'); r.topics.forEach(function (t) { var c = el('div', 'card'); c.appendChild(el('b', null, t.title)); c.appendChild(el('div', null, t.summary)); s2.appendChild(c); }); }
+    if ((r.qa || []).length) { var s3 = slide('Q and A', 'Your questions, answered'); r.qa.forEach(function (t) { var c = el('div', 'card'); c.appendChild(el('b', null, t.q)); c.appendChild(el('div', null, t.a)); s3.appendChild(c); }); }
+    if (d.actions.length) {
+      var s4 = slide('Updates and comments', 'For your approval');
+      d.actions.forEach(function (a) {
+        var c = el('div', 'card'); c.appendChild(el('b', null, a.summary));
+        c.appendChild(el('div', 'stamp', a.change === 'new_task' ? 'New request for ' + m.name : (a.change === 'comment' ? 'Comment on: ' : 'Change ' + a.change.replace('_', ' ') + ' on: ') + (a.item || '')));
+        if (a.state === 'pending') {
+          var row = el('div', 'row'), ok = el('button', 'btn primary', 'Approve'), no = el('button', 'btn', 'Skip'); ok.type = no.type = 'button';
+          ok.addEventListener('click', function () { approve(w, a); }); no.addEventListener('click', function () { skip(a); });
+          row.appendChild(ok); row.appendChild(no); c.appendChild(row);
+        } else {
+          c.appendChild(el('span', 'st ' + (a.state === 'done' ? 'go' : a.state === 'failed' ? 'bad' : a.state === 'queued' ? 'wait' : ''),
+            a.state === 'done' ? 'Applied in ClickUp' : a.state === 'failed' ? (a.error || 'Not applied') : a.state === 'working' ? 'Applying…' : a.state === 'queued' ? 'Approved; waiting for ClickUp to be linked' : 'Skipped'));
+          if (a.state === 'failed') { var again = el('button', 'btn', 'Try again'); again.type = 'button'; again.addEventListener('click', function () { approve(w, a); }); c.appendChild(again); }
+        }
+        s4.appendChild(c);
+      });
+    }
+    if ((r.context || []).length) {
+      var s5 = slide('Context needed', m.name + ' needs this from you');
+      r.context.forEach(function (cx, i) {
+        var c = el('div', 'card'); c.appendChild(el('b', null, cx.q));
+        if (cx.saved) { c.appendChild(el('div', null, cx.a)); c.appendChild(el('span', 'st go', 'Saved')); }
+        else {
+          var f = el('form', 'ask'), inp = el('input'), sv = el('button', 'btn primary', 'Save');
+          inp.type = 'text'; inp.maxLength = 400; inp.id = 'cx-' + w + '-' + i; inp.value = cx.a || ''; inp.placeholder = 'Your answer'; inp.setAttribute('aria-label', 'Answer: ' + cx.q); sv.type = 'submit';
+          inp.addEventListener('input', function () { cx.a = inp.value; });
+          f.appendChild(inp); f.appendChild(sv);
+          f.addEventListener('submit', function (ev) {
+            ev.preventDefault(); cx.a = inp.value.trim(); if (!cx.a) return; cx.saved = true; render();
+            sb.from('office_conversations').update({ recap: r, updated_at: new Date().toISOString() }).eq('id', d.conv.id).then(function (x) { if (x.error) notice('Your answer was not saved. Check your connection.'); });
+          });
+          c.appendChild(f);
+        }
+        s5.appendChild(c);
+      });
+    }
+    var s6 = slide('Next steps', 'What happens now');
+    if ((r.next || []).length) { var ul = el('ul', 'plain'); r.next.forEach(function (x) { ul.appendChild(el('li', null, x)); }); s6.appendChild(ul); }
+    else s6.appendChild(el('p', 'empty', 'Nothing further came out of this one.'));
+    var nav = el('div', 'decknav'), pv = el('button', 'btn', 'Back'), nx = el('button', 'btn', 'Next'), ct = el('span', 'stamp', ''), cl = el('button', 'linkbtn', 'Close recap');
+    pv.type = nx.type = cl.type = 'button';
+    function upd() { ct.textContent = (d.idx + 1) + ' / ' + slides.length; pv.disabled = d.idx === 0; nx.disabled = d.idx === slides.length - 1; }
+    function go(i) { d.idx = Math.max(0, Math.min(slides.length - 1, i)); try { track.scrollTo({ left: slides[d.idx].offsetLeft, behavior: 'smooth' }); } catch (e) { track.scrollLeft = slides[d.idx].offsetLeft; } upd(); }
+    pv.addEventListener('click', function () { go(d.idx - 1); }); nx.addEventListener('click', function () { go(d.idx + 1); });
+    track.addEventListener('keydown', function (ev) { if (ev.target !== track) return; if (ev.key === 'ArrowRight') { ev.preventDefault(); go(d.idx + 1); } else if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(d.idx - 1); } });
+    var st = null;
+    track.addEventListener('scroll', function () { clearTimeout(st); st = setTimeout(function () { var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth + 12)); if (i >= 0 && i < slides.length && i !== d.idx) { d.idx = i; upd(); } }, 120); });
+    cl.addEventListener('click', function () { DECK[w] = null; render(); });
+    nav.appendChild(pv); nav.appendChild(ct); nav.appendChild(nx); nav.appendChild(cl); wrap.appendChild(track); wrap.appendChild(nav);
+    d.idx = Math.max(0, Math.min(d.idx || 0, slides.length - 1)); upd();
+    setTimeout(function () { track.scrollLeft = slides[d.idx].offsetLeft; }, 0);
+    return wrap;
+  }
+
+  /* ---------- drawing: the conversation ---------- */
+  function thread(w, host) {
+    var m = WHO[w], c = CONV[w], wrap = el('div'), box = el('div', 'thread'), chipSlot = el('div'), f = el('form', 'ask'), inp = el('input'), mic = el('button', 'btn mic', 'Talk'), send = el('button', 'btn primary', 'Send'), ms = el('div', 'stamp', '');
+    box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Conversation with ' + m.name);
+    inp.type = 'text'; inp.maxLength = 1000; inp.id = 'msg-' + w; inp.placeholder = 'Message ' + m.name; inp.setAttribute('aria-label', 'Message ' + m.name);
+    mic.type = 'button'; send.type = 'submit';
+    function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them'), text); if (before) box.insertBefore(d, before); else box.appendChild(d); box.scrollTop = box.scrollHeight; return d; }
+    if (!c.messages.length) bubble('assistant', 'Hi MK. Talk or type. When you finish I will recap it in slides and put any changes up for your approval.');
+    c.messages.forEach(function (x) { bubble(x.role, x.content); });
+    var ui = { bubble: bubble, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on && !REC; } };
+    host._ui = ui;
+    function chip() {
+      chipSlot.textContent = ''; var fc = c.focus; if (!fc) { inp.placeholder = 'Message ' + m.name; return; }
+      var ch = el('div', 'focus'), top = el('div', 'ftop'), acts = el('div', 'facts');
+      top.appendChild(el('span', 'stamp', 'About')); top.appendChild(el('b', null, strip(fc.name) || fc.name)); ch.appendChild(top);
+      var sc = el('button', 'askbtn', 'Save my message as a comment'); sc.type = 'button';
+      sc.addEventListener('click', async function () {
+        var q = inp.value.trim(); if (!q) { inp.placeholder = 'Type the comment first'; inp.focus(); return; }
+        if (CU.state !== 'live') { bubble('assistant', 'ClickUp is not linked to this app yet, so I cannot save comments on items. Tell me in the conversation and it will go in the recap.').className = 'msg them err'; return; }
+        var note = bubble('assistant', 'Saving your comment…');
+        try { await api('/api/clickup', { op: 'comment', id: fc.id, text: q }); note.textContent = 'Comment saved on the item: “' + q + '”'; inp.value = ''; addMsg(w, 'user', '[Comment on: ' + fc.name + '] ' + q); addMsg(w, 'assistant', 'Saved as a comment on the item in ClickUp.'); }
+        catch (e) { note.className = 'msg them err'; note.textContent = e.message || 'The comment was not saved.'; }
+      });
+      acts.appendChild(sc);
+      if (fc.url) { var a = el('a', 'open', 'Open in ClickUp'); a.href = fc.url; a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a); }
+      var x = el('button', 'linkbtn', 'Done with this'); x.type = 'button';
+      x.addEventListener('click', function () { c.focus = null; chip(); sb.from('office_conversations').update({ focus: null }).eq('id', c.id).then(function () {}); });
+      acts.appendChild(x); ch.appendChild(acts); chipSlot.appendChild(ch); inp.placeholder = 'Ask about it, or type a comment';
+    }
+    function micIdle() { mic.className = 'btn mic'; mic.textContent = 'Talk'; clearInterval(recTimer); }
+    async function stopAndSend() {
+      var out = recStop(false); micIdle();
+      if (!out || out.seconds < 0.5) { ms.textContent = 'That was too short to hear. Tap Talk, speak, then tap Send.'; return; }
+      await sendTurn(w, { audio: { mime: 'audio/wav', data: out.data } }, ui);
+    }
+    mic.addEventListener('click', async function () {
+      if (REC) { stopAndSend(); return; }
+      if (busy) return;
+      if (!conf.voice) { ms.textContent = 'Voice needs GEMINI_API_KEY in the Vercel project.'; return; }
+      unlockSpeech();
+      try {
+        await recStart();
+        REC.onFull = stopAndSend;
+        mic.className = 'btn mic live'; mic.textContent = 'Send 0:00'; ms.textContent = 'Listening. Tap Send when you are done.';
+        recTimer = setInterval(function () { if (!REC) { clearInterval(recTimer); return; } var s = Math.floor((Date.now() - REC.started) / 1000); mic.textContent = 'Send ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }, 500);
+      } catch (e) { micIdle(); ms.textContent = e.message || 'The microphone could not be started.'; }
+    });
+    f.addEventListener('submit', function (ev) { ev.preventDefault(); var q = inp.value.trim(); if (!q || busy) return; if (REC) { recStop(true); micIdle(); } inp.value = ''; unlockSpeech(); sendTurn(w, { text: q }, ui); });
+    f.appendChild(inp); f.appendChild(mic); f.appendChild(send);
+    wrap.appendChild(box); wrap.appendChild(chipSlot); wrap.appendChild(f); wrap.appendChild(ms); chip();
+    return wrap;
+  }
+  function conversation(w, host) {
+    var m = WHO[w]; host.textContent = ''; host._ui = null;
+    if (busy && !CONV[w]) { host.appendChild(el('p', 'empty', m.name + ' is writing up the conversation…')); return; }
+    if (DECK[w] && !CONV[w]) host.appendChild(deck(w));
+    if (!CONV[w]) {
+      var start = el('div', 'start'), plus = el('button', 'plus', '+'), lab = el('div', 'pluslab'), opts = el('div', 'startopts'), talk = el('button', 'btn primary', 'Talk'), write = el('button', 'btn', 'Write');
+      plus.type = talk.type = write.type = 'button'; plus.setAttribute('aria-label', 'New conversation with ' + m.name); plus.setAttribute('aria-expanded', 'false'); opts.hidden = true;
+      lab.appendChild(el('b', null, DECK[w] ? 'Start another conversation' : 'New conversation with ' + m.name));
+      lab.appendChild(el('small', null, 'Talk it through or write it out. ' + m.name + ' recaps it in slides, makes the updates you approve and remembers it.'));
+      plus.addEventListener('click', function () { opts.hidden = !opts.hidden; plus.setAttribute('aria-expanded', opts.hidden ? 'false' : 'true'); plus.classList.toggle('openx', !opts.hidden); });
+      async function begin(voice) {
+        talk.disabled = write.disabled = true;
+        if (voice) { unlockSpeech(); if (!settings.voice) { settings.voice = true; saveSettings(); } }
+        try {
+          await startConv(w, voice ? 'talk' : 'write'); render();
+          var h = $('conv'), i = h && h.querySelector("input[id^='msg-']"), mb = h && h.querySelector('.mic');
+          if (voice && mb) mb.click(); else if (i) { try { i.focus(); } catch (e) { /* fine */ } }
+        } catch (e) { talk.disabled = write.disabled = false; notice(e.message || 'The conversation could not be started.'); }
+      }
+      talk.addEventListener('click', function () { begin(true); }); write.addEventListener('click', function () { begin(false); });
+      opts.appendChild(talk); opts.appendChild(write); start.appendChild(plus); start.appendChild(lab); host.appendChild(start); host.appendChild(opts);
+    } else {
+      host.appendChild(thread(w, host));
+      var row = el('div', 'convrow'), fin = el('button', 'btn primary', 'Finish and recap'), dis = el('button', 'linkbtn', 'Discard'); fin.type = dis.type = 'button';
+      fin.addEventListener('click', function () { if (REC) recStop(true); finish(w); });
+      dis.addEventListener('click', function () { if (REC) recStop(true); discard(w); });
+      row.appendChild(fin); row.appendChild(dis); host.appendChild(row);
+    }
+  }
+
+  /* ---------- drawing: views ---------- */
+  function settingsRow(w) {
+    var m = WHO[w], row = el('div', 'setrow'), sel = el('select'), dur = el('select'), note = el('span', 'stamp', ''), vb = el('button', 'askbtn', ''), cur = settings.models && settings.models[w];
+    sel.id = 'model-' + w; sel.setAttribute('aria-label', 'Model for ' + m.name); dur.id = 'dur-' + w; dur.setAttribute('aria-label', 'For how long');
+    var active = modelFor(w);
+    conf.models.forEach(function (x) { var o = el('option', null, x.label + (x.available ? '' : ' (needs a key)') + (x.id === conf.defaultModel ? ' · default' : '')); o.value = x.id; o.disabled = !x.available; if (x.id === active) o.selected = true; sel.appendChild(o); });
+    [['60', 'for 1 hour'], ['240', 'for 4 hours'], ['day', 'for today'], ['0', 'until I change it']].forEach(function (d) { var o = el('option', null, d[1]); o.value = d[0]; dur.appendChild(o); });
+    dur.value = '240';
+    function say() {
+      var o = settings.models && settings.models[w];
+      note.textContent = o && o.id && o.id !== conf.defaultModel && modelFor(w) === o.id ? (o.until ? 'Back to the default at ' + new Date(o.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ', ' + new Date(o.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Stays until you change it') : '';
+    }
+    function apply() {
+      var until = null, v = dur.value;
+      if (v === 'day') { var e = new Date(); e.setHours(23, 59, 0, 0); until = e.getTime(); } else if (v !== '0') until = Date.now() + Number(v) * 60000;
+      if (!settings.models) settings.models = {};
+      if (sel.value === conf.defaultModel) delete settings.models[w]; else settings.models[w] = { id: sel.value, until: until };
+      saveSettings(); say();
+    }
+    sel.addEventListener('change', apply); dur.addEventListener('change', function () { if (sel.value !== conf.defaultModel) apply(); });
+    vb.type = 'button';
+    function vlab() { vb.textContent = settings.voice ? 'Voice replies: on' : 'Voice replies: off'; vb.setAttribute('aria-pressed', settings.voice ? 'true' : 'false'); }
+    vb.addEventListener('click', function () { settings.voice = !settings.voice; vlab(); saveSettings(); if (settings.voice) { unlockSpeech(); speak(w, m.name + " here. I'll read my replies out loud."); } else { try { window.speechSynthesis.cancel(); } catch (e) { /* quiet already */ } } });
+    vlab(); say();
+    row.appendChild(sel); row.appendChild(dur); row.appendChild(vb); row.appendChild(note);
+    if (cur && cur.until && cur.until <= Date.now()) { delete settings.models[w]; saveSettings(); }
+    return row;
+  }
+  function viewAssistant(w, body) {
+    var m = WHO[w], p = S.per[w], st = stateOf(w);
+    $('sheetTitle').textContent = m.name + ', ' + m.title.toLowerCase(); $('sheetStamp').textContent = st === 'working' ? 'working now' : st === 'waiting' ? 'has something for you' : 'at desk';
+    if (!m.builtin) profile(w, body);
+    body.appendChild(settingsRow(w));
+    var conv = el('div', 'conv'); conv.id = 'conv'; body.appendChild(conv); conversation(w, conv);
+    var two = el('div', 'two'), a = el('div'), b = el('div');
+    a.appendChild(el('h3', null, 'Past conversations'));
+    var ul = el('ul', 'rows');
+    if (!past(w).length) ul.appendChild(el('li', 'empty', 'None yet. Finished conversations are kept here.'));
+    past(w).forEach(function (r) {
+      var li = el('li', 'item'); li.appendChild(el('div', 'rt', r.title || 'Conversation'));
+      var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(r.ended_at || r.started_at))));
+      var ob = el('button', 'askbtn', 'Open recap'); ob.type = 'button'; ob.addEventListener('click', function () { openPast(w, r); }); rm.appendChild(ob); li.appendChild(rm); ul.appendChild(li);
+    });
+    a.appendChild(ul);
+    b.appendChild(el('h3', null, 'Your requests'));
+    if (!needClickUp(b)) {
+      b.appendChild(rowsOf(p.requests.filter(function (t) { return !isDone(t); }), 'Nothing queued.', w));
+      b.appendChild(el('h3', null, 'Projects on ' + m.name + "'s desk")); b.appendChild(rowsOf(p.projects.filter(function (t) { return !isDone(t); }), 'No projects yet.', w));
+      b.appendChild(el('h3', null, 'Last run'));
+      if (p.last) { var s = el('div', 'say'); s.appendChild(el('div', null, p.last.job + ' (' + (p.last.result === 'ok' ? 'completed' : 'failed') + ')')); s.appendChild(el('div', 'stamp', fmt(p.last.at) + ' · ' + p.runs + ' run' + (p.runs === 1 ? '' : 's') + ' logged')); var ch = el('div', 'sub'); p.last.checks.forEach(function (c) { ch.appendChild(el('span', 'chk', c)); }); s.appendChild(ch); b.appendChild(s); }
+      else b.appendChild(el('p', 'empty', 'No runs logged yet.'));
+    }
+    var d2 = el('details'); d2.appendChild(el('summary', null, 'What ' + m.name + ' looks after')); var du = el('ul', 'plain'); m.duties.forEach(function (d) { du.appendChild(el('li', null, d)); }); d2.appendChild(du); b.appendChild(d2);
+    two.appendChild(a); two.appendChild(b); body.appendChild(two);
+  }
+  function viewTray(body) {
+    $('sheetTitle').textContent = 'Waiting on you'; $('sheetStamp').textContent = CU.state === 'live' ? (S.openSync.length ? S.openSync.length + ' open' : 'all clear') : '';
+    if (needClickUp(body)) return;
+    body.appendChild(rowsOf(S.openSync, 'Nothing is waiting on you.'));
+  }
+  function viewTodos(body) {
+    $('sheetTitle').textContent = 'To-dos'; $('sheetStamp').textContent = '';
+    if (needClickUp(body)) return;
+    var now = Date.now(), over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < now; }), soon = CU.todos.filter(function (t) { return num(t.due_date) >= now; });
+    $('sheetStamp').textContent = over.length + ' overdue · ' + soon.length + ' due within 7 days' + (CU.more ? ' · more not shown' : '');
+    var two = el('div', 'two'), a = el('div'), b = el('div');
+    a.appendChild(el('h3', null, 'Due within 7 days')); a.appendChild(rowsOf(soon, 'Nothing due this week.'));
+    b.appendChild(el('h3', null, 'Overdue, newest first')); b.appendChild(rowsOf(over.slice().sort(function (x, y) { return num(y.due_date) - num(x.due_date); }).slice(0, 30), 'Nothing overdue.'));
+    two.appendChild(a); two.appendChild(b); body.appendChild(two);
+  }
+  function viewLog(body) {
+    $('sheetTitle').textContent = 'Team log'; $('sheetStamp').textContent = 'every background run, newest first';
+    if (needClickUp(body)) return;
+    var ul = el('ul', 'rows');
+    if (!S.runs.length) ul.appendChild(el('li', 'empty', 'No runs logged yet.'));
+    S.runs.slice(0, 30).forEach(function (r) {
+      var li = el('li', 'item who-' + r.who); tint(li, r.who); li.appendChild(el('div', 'rt', WHO[r.who].name + ' · ' + r.job));
+      var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(r.at))); r.checks.forEach(function (c) { rm.appendChild(el('span', 'chk', c)); });
+      if (r.waiting > 0) rm.appendChild(el('span', 'st wait', r.waiting + ' waiting on you'));
+      rm.appendChild(el('span', 'st ' + (r.result === 'ok' ? 'go' : 'bad'), r.result === 'ok' ? 'Completed' : 'Failed'));
+      var ab = el('button', 'askbtn', 'Ask / comment'); ab.type = 'button'; ab.addEventListener('click', function () { askAbout(r.who, r.task); }); rm.appendChild(ab);
+      li.appendChild(rm); ul.appendChild(li);
+    });
+    body.appendChild(ul);
+  }
+
+  /* ---------- the team registry and the hiring desk ---------- */
+  var PLATFORM = { claude_scheduled: 'Claude, on a schedule', claude_chat: 'Claude, when asked in a chat', office_app: 'Inside this office app', outside_tool: 'An outside tool, managed by Claude' };
+  var TOOLS = ['ClickUp', 'Gmail', 'Google Calendar', 'Quo (calls and texts)', 'Fathom (meetings)', "Supabase (your apps' data)", 'MKC CRM', 'Frontrow', 'DayForge', 'Mission Control', 'Instagram', 'Web research'];
+  var HOUSE_RULES = "Works alone on reading, sorting, summarizing, logging and drafting. Anything sent to another person is a draft for MK. Changes to MK's existing items need his approval.";
+  /** Load recruited bots and add them to the team map next to Pia and Sloane. */
+  async function loadStaff() {
+    var r = await sb.from('office_staff').select('*').order('created_at', { ascending: true });
+    STAFFROWS = r.data || [];
+    Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin) delete WHO[k]; });
+    STAFFROWS.forEach(function (x) {
+      WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
+        platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status };
+    });
+    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && !WHO[view]) view = 'pa';
+  }
+  /** A short team code from a name: letters and digits only, never one already taken. */
+  function codeFrom(name) {
+    var c = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12);
+    if (c.length < 2) c = 'bot' + c;
+    var base = c, n = 2;
+    while (WHO[c]) { c = base.slice(0, 10) + n; n++; }
+    return c;
+  }
+  /** The prompt MK pastes into a new Claude chat to have the bot built and registered. No secrets go in it. */
+  function buildPrompt(p) {
+    var CODE = p.code.toUpperCase(), boss = p.reports_to === 'mk' ? 'MK directly' : WHO[p.reports_to] ? WHO[p.reports_to].name : 'Sloane';
+    var where = {
+      claude_scheduled: 'Build it as one or more Claude scheduled tasks on the schedule below. Each run starts fresh, so its instructions must be complete on their own.',
+      claude_chat: 'Build it as a saved skill I can call in a Claude chat. It runs only when I ask for it.',
+      office_app: 'Build it into the MKC office app (repo c3jumpw/mkp-tools, folder office; Supabase project gnhrdsndmjswkmcmoamr), following that folder\'s CLAUDE.md.',
+      outside_tool: 'This bot runs on ' + (p.platform_detail || 'an outside tool') + ', not on Claude. Design the automation for that tool with me step by step. Claude stays its manager: the bot must report every run to the ClickUp Run Log in the format below (any tool that can create a ClickUp task can do this), it must never take an approval-only action by itself, and the daily syncs check that it is still reporting.'
+    }[p.platform];
+    return [
+      "I'm adding a new member to my digital team. Build this bot with me, test it once, and register it with my MKC office.",
+      '',
+      'ROLE',
+      'Name: ' + p.name,
+      'Job title: ' + p.title,
+      'Purpose: ' + p.purpose,
+      'Duties:',
+      p.duties.map(function (d) { return '- ' + d; }).join('\n') || '- (to be agreed in this chat)',
+      'Reports to: ' + boss,
+      '',
+      'WHERE IT RUNS',
+      PLATFORM[p.platform] + (p.platform_detail ? ' (' + p.platform_detail + ')' : ''),
+      where,
+      '',
+      'TOOLS IT NEEDS',
+      p.tools.map(function (t) { return '- ' + t; }).join('\n') || '- (none named yet)',
+      'Before building, tell me which of these are not connected.',
+      '',
+      'SCHEDULE',
+      p.schedule || 'On demand only.',
+      '',
+      'RULES',
+      p.rules || HOUSE_RULES,
+      'These always hold, whatever the role: never send a message as MK; never pay, sign, type a password or repeat a verification code; never delete anything.',
+      '',
+      'HOW IT FITS INTO THE OFFICE (the same contract for every bot, wherever it runs)',
+      '- Team code: ' + CODE + '.',
+      '- Report every run: create a task in the ClickUp Run Log (list 1600400000011900, workspace 25724879) named exactly "' + CODE + ' · <job> · checked A, B, C · N waiting · ok" (or "failed"). The office reads this list; this is how the bot shows up as working.',
+      '- Anything that needs me goes into the current Daily Sync task (list 1600400000011899) as a checklist line.',
+      '- Requests from me arrive in the Requests list (1600400000011903) with names starting "' + CODE + ' ·". Pick them up, comment what was done, and close them.',
+      '- Playbook: ClickUp task 1dfhrmrdtrv. Read it first, then add a short note there describing this bot.',
+      "- Registry: Supabase project gnhrdsndmjswkmcmoamr, table public.office_staff, the row with code '" + p.code + "'. Once the bot is built and has reported its first run, set status = 'active' and link = the address where I can open or edit it.",
+      '- Health: add a check to the daily syncs. If ' + p.name + ' has not reported within its expected interval, say so in the brief.',
+      '',
+      'WHAT I WANT FROM THIS CHAT',
+      '1. Restate the role in three lines and list anything unclear.',
+      '2. List the connections that are missing.',
+      "3. Write the bot's standing instructions, with the office contract above built in.",
+      '4. Build it where it runs, run it once, and show me its Run Log entry.',
+      '5. Register it as active in the registry.'
+    ].join('\n');
+  }
+  function copyText(text, btn) {
+    function done(ok) { var t = btn.textContent; btn.textContent = ok ? 'Copied' : 'Select the text and copy it'; setTimeout(function () { btn.textContent = t; }, 1800); }
+    try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
+  }
+  function field(label, node, hint) { var l = el('label', 'hf'); l.appendChild(el('span', null, label)); l.appendChild(node); if (hint) l.appendChild(el('small', null, hint)); l.htmlFor = node.id; return l; }
+  function viewHire(body) {
+    $('sheetTitle').textContent = 'Hiring desk'; $('sheetStamp').textContent = 'add a bot to the team';
+    body.appendChild(el('p', null, 'Fill in the profile for the new team member. You get a prompt to paste into a new Claude chat, where the bot is built and tested. It joins the team here straight away as “being built”, and you can already talk to it about its role.'));
+    var f = el('form', 'hire');
+    function input(id, ph, max) { var i = el('input'); i.type = 'text'; i.id = id; i.placeholder = ph || ''; i.maxLength = max || 80; return i; }
+    function area(id, ph, rows) { var t = el('textarea'); t.id = id; t.placeholder = ph || ''; t.rows = rows || 3; t.maxLength = 1500; return t; }
+    var name = input('h-name', 'e.g. Imani', 40), title = input('h-title', 'e.g. Inbox director', 60), purpose = area('h-purpose', 'One or two sentences: what is this bot for?', 2), duties = area('h-duties', 'One duty per line', 4);
+    var plat = el('select'); plat.id = 'h-plat'; Object.keys(PLATFORM).forEach(function (k) { var o = el('option', null, PLATFORM[k]); o.value = k; plat.appendChild(o); });
+    var detail = input('h-detail', 'Which tool? e.g. Zapier, WorkBeaver, Perplexity, Google Antigravity', 80), sched = input('h-sched', 'e.g. Weekdays at 9 am, or leave empty for on demand', 120), rules = area('h-rules', '', 3); rules.value = HOUSE_RULES;
+    var boss = el('select'); boss.id = 'h-boss'; [['ea', 'Sloane (executive assistant)'], ['pa', 'Pia (personal assistant)'], ['mk', 'Me, directly']].forEach(function (b) { var o = el('option', null, b[1]); o.value = b[0]; boss.appendChild(o); });
+    var tools = el('div', 'chips'); TOOLS.forEach(function (t, i) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'h-tool-' + i; c.value = t; l.appendChild(c); l.appendChild(el('span', null, t)); l.htmlFor = c.id; tools.appendChild(l); });
+    var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = el('button', 'btn primary', 'Create profile and build prompt'); go.type = 'submit';
+    var dl = field('Which outside tool', detail); dl.hidden = true;
+    plat.addEventListener('change', function () { dl.hidden = plat.value !== 'outside_tool'; });
+    f.appendChild(el('h3', null, '1. Who is it?')); f.appendChild(field('Name', name)); f.appendChild(field('Job title', title)); f.appendChild(field('Purpose', purpose));
+    f.appendChild(el('h3', null, '2. What does it do?')); f.appendChild(field('Duties', duties)); f.appendChild(field('Reports to', boss));
+    f.appendChild(el('h3', null, '3. Where does it run?')); f.appendChild(field('Runs on', plat, 'Bots on outside tools still report to the office and are checked by Claude.')); f.appendChild(dl); f.appendChild(field('Schedule', sched));
+    f.appendChild(el('h3', null, '4. What can it use?')); f.appendChild(tools); f.appendChild(field('Other tools', other));
+    f.appendChild(el('h3', null, '5. What are its limits?')); f.appendChild(field('Rules', rules, 'The hard rules (no sending, paying, signing or deleting) apply to every bot and are added for you.'));
+    f.appendChild(msg); f.appendChild(go);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); msg.textContent = '';
+      if (!name.value.trim() || !title.value.trim() || !purpose.value.trim()) { msg.textContent = 'Give the bot a name, a job title and a purpose.'; return; }
+      var picked = []; Array.prototype.forEach.call(tools.querySelectorAll('input:checked'), function (c) { picked.push(c.value); });
+      other.value.split(',').forEach(function (t) { t = t.trim(); if (t) picked.push(t.slice(0, 40)); });
+      var p = { code: codeFrom(name.value), name: name.value.trim(), title: title.value.trim(), purpose: purpose.value.trim(), duties: duties.value.split('\n').map(function (d) { return d.trim(); }).filter(Boolean).slice(0, 12),
+        platform: plat.value, platform_detail: plat.value === 'outside_tool' ? detail.value.trim() : '', tools: picked.slice(0, 20), schedule: sched.value.trim(), rules: rules.value.trim(), reports_to: boss.value, color: (STAFFROWS.length % 6) + 1, status: 'building' };
+      p.build_prompt = buildPrompt(p);
+      go.disabled = true;
+      var r = await sb.from('office_staff').insert(p);
+      go.disabled = false;
+      if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
+      await loadStaff(); digest(); view = p.code; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    body.appendChild(f);
+  }
+  /** The profile block at the top of a recruited bot's page: status, build prompt, and its switches. */
+  function profile(w, body) {
+    var m = WHO[w], x = m.row, box = el('div', 'profile'), p = S.per[w];
+    box.appendChild(el('p', null, x.purpose));
+    var meta = el('div', 'sub');
+    meta.appendChild(el('span', 'st ' + (x.status === 'active' ? 'go' : x.status === 'paused' ? '' : 'wait'), x.status === 'active' ? 'Active' : x.status === 'paused' ? 'Paused' : 'Being built'));
+    meta.appendChild(el('span', 'st', m.platformLabel)); if (x.schedule) meta.appendChild(el('span', 'st', x.schedule));
+    meta.appendChild(el('span', 'st', 'Reports as ' + m.code)); meta.appendChild(el('span', 'st', p.last ? 'Last reported ' + fmt(p.last.at) : 'No runs reported yet'));
+    box.appendChild(meta);
+    if (x.status === 'building') {
+      box.appendChild(el('h3', null, 'Next: build it'));
+      box.appendChild(el('p', 'stamp', 'Copy this prompt into a new Claude chat. That chat builds and tests the bot, then marks it active here.'));
+      var pre = el('textarea', 'prompt'); pre.readOnly = true; pre.id = 'bp-' + w; pre.rows = 10; pre.value = x.build_prompt || ''; pre.setAttribute('aria-label', 'Build prompt'); box.appendChild(pre);
+    }
+    var row = el('div', 'row');
+    var cp = el('button', 'btn primary', 'Copy build prompt'); cp.type = 'button'; cp.addEventListener('click', function () { copyText(x.build_prompt || '', cp); }); row.appendChild(cp);
+    function setStatus(s) { return async function () { await sb.from('office_staff').update({ status: s, updated_at: new Date().toISOString() }).eq('id', x.id); await loadStaff(); digest(); render(); }; }
+    if (x.status !== 'active') { var act = el('button', 'btn', 'Mark as active'); act.type = 'button'; act.addEventListener('click', setStatus('active')); row.appendChild(act); }
+    if (x.status === 'active') { var pz = el('button', 'btn', 'Pause'); pz.type = 'button'; pz.addEventListener('click', setStatus('paused')); row.appendChild(pz); }
+    if (x.link && /^https:\/\//.test(x.link)) { var a = el('a', 'btn', 'Open where it runs'); a.href = x.link; a.target = '_blank'; a.rel = 'noopener'; row.appendChild(a); }
+    var rm = el('button', 'linkbtn', 'Remove from the team'); rm.type = 'button'; var armed = false;
+    rm.addEventListener('click', async function () {
+      if (!armed) { armed = true; rm.textContent = 'Tap again to remove ' + m.name + '. This only removes the profile here; anything built elsewhere keeps running until you switch it off.'; return; }
+      await sb.from('office_staff').delete().eq('id', x.id); view = 'hire'; await loadStaff(); digest(); render();
+    });
+    row.appendChild(rm); box.appendChild(row); body.appendChild(box);
+  }
+
+  /* ---------- drawing: the page ---------- */
+  function render() {
+    function go(v) { return function () { view = v; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' }); }; }
+    var pp = $('people'); pp.textContent = '';
+    ['pa', 'ea'].forEach(function (w) {
+      var st = stateOf(w), p = S.per[w], n = p.waiting || p.requests.filter(function (t) { return !isDone(t); }).length;
+      var b = el('button', 'person who-' + w + (view === w ? ' on' : '')); b.type = 'button';
+      b.appendChild(faceOf(w));
+      var meta = el('div', 'pmeta'); meta.appendChild(el('strong', null, WHO[w].name)); meta.appendChild(el('small', null, WHO[w].title));
+      meta.appendChild(el('span', 'pst ' + (CONV[w] ? 'working' : st), CONV[w] ? 'In conversation' : st === 'working' ? 'Working now' : st === 'waiting' ? n + ' for you' : 'At desk'));
+      b.appendChild(meta); b.addEventListener('click', go(w)); pp.appendChild(b);
+    });
+    var tm = $('team'); tm.textContent = '';
+    Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }).forEach(function (w) {
+      var m = WHO[w], st = stateOf(w), b = el('button', 'person small' + (view === w ? ' on' : '')); b.type = 'button'; tint(b, w);
+      b.appendChild(faceOf(w));
+      var meta = el('div', 'pmeta'); meta.appendChild(el('strong', null, m.name)); meta.appendChild(el('small', null, m.title));
+      meta.appendChild(el('span', 'pst ' + (m.status === 'building' ? 'waiting' : st === 'working' ? 'working' : ''), m.status === 'building' ? 'Being built' : m.status === 'paused' ? 'Paused' : st === 'working' ? 'Working now' : 'On the team'));
+      b.appendChild(meta); b.addEventListener('click', go(w)); tm.appendChild(b);
+    });
+    // The empty chair: the way a new bot joins the team.
+    var hire = el('button', 'person small hirecard' + (view === 'hire' ? ' on' : '')); hire.type = 'button';
+    var seat = el('div', 'face'); seat.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 12h24a4 4 0 0 1 4 4v20H16V16a4 4 0 0 1 4-4z" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4"/><path d="M12 36h40v8H12zM18 44v12M46 44v12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 18v12M26 24h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'; // fixed markup
+    hire.appendChild(seat);
+    var hm = el('div', 'pmeta'); hm.appendChild(el('strong', null, 'Empty chair')); hm.appendChild(el('small', null, 'Hire a new bot')); hire.appendChild(hm);
+    hire.addEventListener('click', go('hire')); tm.appendChild(hire);
+    var tl = $('tiles'); tl.textContent = '';
+    var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
+    [['tray', 'Waiting on you', S.openSync.length], ['todos', 'To-dos', over], ['log', 'Team log', 0]].forEach(function (t) {
+      var b = el('button', 'tile' + (view === t[0] ? ' on' : ''), t[1]); b.type = 'button'; if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
+      b.addEventListener('click', go(t[0])); tl.appendChild(b);
+    });
+    $('live').textContent = !conf.voice ? 'Voice not set up' : CU.state === 'live' ? 'Voice and ClickUp ready' : 'Voice ready';
+    var sheet = $('sheet'), body = $('sheetBody'); body.textContent = '';
+    sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
+    if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
+    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else viewLog(body);
+  }
+  /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
+  async function refresh() {
+    if (document.hidden) return;
+    await loadClickUp();
+    var a = document.activeElement;
+    if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
+    render();
+  }
+
+  /* ---------- sign-in and start ---------- */
+  async function start() {
+    $('gate').hidden = true; $('app').hidden = false;
+    notice('Opening the office…');
+    try { conf = await api('/api/config'); }
+    catch (e) {
+      if (e.status === 401) { notice('This account is not on the office list. Sign out and use the shared mkp-tools account.'); render(); return; }
+      notice('The office server did not answer. Reload the page to try again.');
+    }
+    var st = await sb.from('office_settings').select('data').maybeSingle();
+    if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
+    await loadStaff();
+    await Promise.all([loadConversations(), loadClickUp()]);
+    notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
+    render();
+    setInterval(refresh, 90000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+  }
+  $('gateForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var msg = $('gateMsg'), btn = $('gateBtn'); msg.textContent = ''; btn.disabled = true;
+    var r = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+    btn.disabled = false;
+    if (r.error) { msg.textContent = 'That email and password did not match. Try again.'; return; }
+    $('password').value = ''; start();
+  });
+  $('signout').addEventListener('click', async function () { await sb.auth.signOut(); window.location.reload(); });
+  sb.auth.getSession().then(function (s) {
+    if (s && s.data && s.data.session) start(); else { $('gate').hidden = false; }
+  });
+})();

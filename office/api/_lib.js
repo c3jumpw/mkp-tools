@@ -1,0 +1,224 @@
+/**
+ * =========================================================================
+ * _lib.js — shared helpers for the MKC office server functions
+ * =========================================================================
+ * PURPOSE
+ *   Sign-in check, JSON replies, and the two model providers (Gemini and
+ *   Claude) behind one small interface. Files that start with "_" are not
+ *   served as routes by Vercel.
+ *
+ * DATA FLOW
+ *   Browser (signed in with Supabase) -> /api/* with "Authorization: Bearer
+ *   <Supabase access token>" -> member() checks the token with Supabase and
+ *   that the user is listed in office_members -> the route does its work.
+ *
+ * ASSUMPTIONS
+ *   - SUPABASE_KEY is the project's publishable key (public by design; row
+ *     security keeps data private). No secret is ever written in this repo.
+ *   - Secrets come from Vercel environment variables only:
+ *       GEMINI_API_KEY     voice transcription and Gemini replies
+ *       ANTHROPIC_API_KEY  optional; turns on the Claude models
+ *       CLICKUP_TOKEN      optional; turns on live ClickUp reads and writes
+ *
+ * VERSION HISTORY
+ *   v1  2026-12-10  Initial version.
+ * =========================================================================
+ */
+
+const SUPABASE_URL = 'https://gnhrdsndmjswkmcmoamr.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_4152AaKgN3Q_jrKcD-I4Tg_0_sUKNvr';
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+/** Trim a secret and drop quotes pasted around it (both make providers reject a good key). */
+function secret(name) {
+  return String(process.env[name] || '').trim().replace(/^(['"])(.*)\1$/, '$2');
+}
+
+/** Send a JSON reply. */
+function send(res, status, body) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+/**
+ * Who is calling. Returns { id, token } for a signed-in member of the
+ * office, or null. Both checks go to Supabase with the caller's own token,
+ * so this function needs no service key.
+ */
+async function member(req) {
+  const h = String(req.headers.authorization || '');
+  const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  if (!token) return null;
+  try {
+    const u = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` } });
+    if (!u.ok) return null;
+    const user = await u.json();
+    if (!user || !user.id) return null;
+    const m = await fetch(`${SUPABASE_URL}/rest/v1/office_members?select=user_id&user_id=eq.${encodeURIComponent(user.id)}`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }
+    });
+    if (!m.ok) return null;
+    const rows = await m.json();
+    return Array.isArray(rows) && rows.length ? { id: user.id, token } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** The JSON body of a POST, whether Vercel parsed it or not. */
+function body(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  try { return JSON.parse(String(req.body || '{}')); } catch (e) { return {}; }
+}
+
+/**
+ * The models a person can put an assistant on. `available` depends on which
+ * keys are set. Ids are what the browser stores; `model` is the provider's
+ * own name and can be overridden per level with an environment variable.
+ */
+function models() {
+  const g = Boolean(secret('GEMINI_API_KEY'));
+  const c = Boolean(secret('ANTHROPIC_API_KEY'));
+  return [
+    { id: 'gemini-fast', label: 'Gemini Flash-Lite · fastest', provider: 'gemini', model: process.env.GEMINI_MODEL_FAST || 'gemini-3.5-flash-lite', available: g },
+    { id: 'gemini', label: 'Gemini Flash · everyday', provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-3.8-flash', available: g },
+    { id: 'gemini-pro', label: 'Gemini Argon · strongest Gemini', provider: 'gemini', model: process.env.GEMINI_MODEL_PRO || 'gemini-4-argon', available: g },
+    { id: 'sonnet', label: 'Claude Sonnet 5.5', provider: 'claude', model: process.env.CLAUDE_MODEL_SONNET || 'claude-sonnet-5-5', available: c },
+    { id: 'opus', label: 'Claude Opus 5.5', provider: 'claude', model: process.env.CLAUDE_MODEL_OPUS || 'claude-opus-5-5', available: c }
+  ];
+}
+
+/** The model to use for a request: the one asked for if it is available, else the everyday default. */
+function pickModel(id) {
+  const all = models();
+  return all.find((m) => m.id === id && m.available) || all.find((m) => m.id === 'gemini' && m.available) || all.find((m) => m.available) || null;
+}
+
+/** fetch with a time limit. */
+async function timed(url, init, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ctrl.signal }); } finally { clearTimeout(t); }
+}
+
+/** A short, safe reason from a provider's error body. */
+function why(status, text) {
+  let reason = '';
+  try { const e = JSON.parse(text).error || {}; reason = e.status || e.type || ''; } catch (e) { /* not JSON */ }
+  if (status === 401 || status === 403 || /API_KEY_INVALID|authentication_error|invalid x-api-key/i.test(text)) return 'The API key was rejected. Check the key in the Vercel project settings.';
+  if (status === 404) return 'That model is not available to this key.';
+  if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate_limit|billing/i.test(text)) return 'The model is out of quota or rate limited right now. Try again shortly.';
+  return `The model returned an error (${status}${reason ? ' ' + reason : ''}).`;
+}
+
+/**
+ * Ask Gemini.
+ * @param {string} model  Gemini model name.
+ * @param {{system?:string, contents:Array, json?:boolean, maxTokens?:number, timeoutMs?:number}} o
+ *   contents uses Gemini's shape: [{role:'user'|'model', parts:[{text}|{inlineData}]}].
+ * @returns {Promise<{ok:true,text:string}|{ok:false,message:string}>}
+ */
+async function gemini(model, o) {
+  const key = secret('GEMINI_API_KEY');
+  if (!key) return { ok: false, message: 'GEMINI_API_KEY is not set in the Vercel project.' };
+  const payload = {
+    contents: o.contents,
+    generationConfig: { temperature: 0.4, maxOutputTokens: o.maxTokens || 4096 }
+  };
+  if (o.system) payload.systemInstruction = { parts: [{ text: o.system }] };
+  if (o.json) payload.generationConfig.responseMimeType = 'application/json';
+  let res;
+  try {
+    res = await timed(`${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      // Key in a header rather than the URL, so it never lands in request logs.
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify(payload)
+    }, o.timeoutMs || 50000);
+  } catch (e) {
+    return { ok: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Gemini. Try again.' };
+  }
+  const text = await res.text();
+  if (!res.ok) { console.error('gemini failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text) }; }
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { /* handled below */ }
+  const cand = data && data.candidates && data.candidates[0];
+  const out = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.map((p) => p.text || '').join('').trim() : '';
+  if (!out) return { ok: false, message: 'The model did not write anything. Try again.' };
+  return { ok: true, text: out };
+}
+
+/**
+ * Ask Claude (text only).
+ * @param {string} model  Claude model name.
+ * @param {{system?:string, messages:Array<{role:'user'|'assistant',content:string}>, maxTokens?:number, timeoutMs?:number}} o
+ * @returns {Promise<{ok:true,text:string}|{ok:false,message:string}>}
+ */
+async function claude(model, o) {
+  const key = secret('ANTHROPIC_API_KEY');
+  if (!key) return { ok: false, message: 'ANTHROPIC_API_KEY is not set in the Vercel project.' };
+  let res;
+  try {
+    res = await timed('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model, max_tokens: o.maxTokens || 2048, system: o.system || undefined, messages: o.messages })
+    }, o.timeoutMs || 50000);
+  } catch (e) {
+    return { ok: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Claude. Try again.' };
+  }
+  const text = await res.text();
+  if (!res.ok) { console.error('claude failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text) }; }
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { /* handled below */ }
+  const out = data && Array.isArray(data.content) ? data.content.map((b) => (b && b.type === 'text' ? b.text : '')).join('').trim() : '';
+  if (!out) return { ok: false, message: 'The model did not write anything. Try again.' };
+  return { ok: true, text: out };
+}
+
+/**
+ * One interface over both providers for a plain conversation.
+ * @param {object} m  an entry from models().
+ * @param {{system:string, history:Array<{role:'user'|'assistant',content:string}>, json?:boolean, maxTokens?:number}} o
+ */
+async function ask(m, o) {
+  // Both providers want the conversation to start with the user and alternate.
+  const turns = [];
+  (o.history || []).forEach((t) => {
+    const role = t.role === 'assistant' ? 'assistant' : 'user';
+    const content = String(t.content || '').slice(0, 6000);
+    if (!content) return;
+    if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].content += '\n' + content;
+    else turns.push({ role, content });
+  });
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  if (!turns.length) return { ok: false, message: 'Nothing to answer.' };
+  if (m.provider === 'claude') {
+    const sys = o.json ? o.system + '\n\nReply with ONLY one JSON object, no prose and no code fence.' : o.system;
+    return claude(m.model, { system: sys, messages: turns, maxTokens: o.maxTokens });
+  }
+  return gemini(m.model, {
+    system: o.system, json: o.json, maxTokens: o.maxTokens,
+    contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }))
+  });
+}
+
+/** The first JSON object in a model's answer, or null. */
+function parseJson(text) {
+  try { const m = /\{[\s\S]*\}/.exec(String(text || '')); return m ? JSON.parse(m[0]) : null; } catch (e) { return null; }
+}
+
+const WHO = {
+  pa: { name: 'Pia', title: 'personal assistant', scope: 'his day plan, notes, habits, personal money, personal appointments and people' },
+  ea: { name: 'Sloane', title: 'executive assistant', scope: 'his tasks and projects, clients, calls, meetings, mail triage and reports' }
+};
+
+/** A recruited bot's own name, title and remit, as sent by the browser from its profile. */
+function personaOf(p) {
+  const s = (v, n, d) => String((p && p[v]) || d).replace(/[\r\n]+/g, ' ').slice(0, n);
+  return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile') };
+}
+
+module.exports = { secret, send, member, body, models, pickModel, gemini, claude, ask, parseJson, WHO, personaOf };

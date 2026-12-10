@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!--
+  index.html — the MKC office shell
+  PURPOSE  One page: a sign-in gate, then the office (the two assistants, the
+           rest of the team, the lists, and the sheet that shows whatever was
+           tapped). All behaviour is in app.js; all looks are in app.css.
+  VERSION HISTORY
+    v1  2026-12-10  Initial version.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MKC office</title>
+<meta name="description" content="MK's virtual office: talk or write to the digital team, approve their updates, and keep every conversation.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#e9edf4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10151f" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main class="wrap">
+  <section id="gate" class="gate" hidden>
+    <h1>MKC office</h1>
+    <p>Sign in with the shared mkp-tools account.</p>
+    <form id="gateForm" autocomplete="on">
+      <label class="hf" for="email"><span>Email</span><input id="email" type="email" autocomplete="username" required></label>
+      <label class="hf" for="password"><span>Password</span><input id="password" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="gateMsg" role="alert"></p>
+      <button class="btn primary" id="gateBtn" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header class="top">
+      <div>
+        <h1>MKC office</h1>
+        <p>Tap a team member to talk or write. Finish, and you get the recap in slides.</p>
+      </div>
+      <div class="live">
+        <span class="pill" id="live">Opening</span>
+        <button class="linkbtn" id="signout" type="button">Sign out</button>
+      </div>
+    </header>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <section class="people" id="people" aria-label="Your assistants"></section>
+    <section class="team" id="team" aria-label="The rest of the team"></section>
+    <nav class="tiles" id="tiles" aria-label="Lists"></nav>
+    <section class="sheet" id="sheet" aria-live="polite">
+      <div class="sheet-head"><h2 id="sheetTitle"></h2><span class="stamp" id="sheetStamp"></span></div>
+      <div id="sheetBody"></div>
+    </section>
+  </div>
+</main>
+<script src="vendor/supabase-2.119.2.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
