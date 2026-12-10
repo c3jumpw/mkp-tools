@@ -9,6 +9,7 @@
     v3  2026-12-10  Icons; header with logo and layout switch; the office scene;
                     the ⋯ settings menu and tabs on a person's sheet.
     v4  2026-12-10  Reviews on proposed changes; the Checks board.
+    v5  2026-12-10  Hiring desk switch; bot profile editing; transitions.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -279,3 +280,27 @@ a.askbtn{text-decoration:none;display:inline-block}
 .checks li.item>.rm{padding-left:calc(1.15em + 8px)}
 .chk-bad .rt .ic{color:var(--bad)}.chk-warn .rt .ic{color:var(--warn)}.chk-ok .rt .ic{color:var(--good)}.chk-info .rt .ic{color:var(--muted)}
 .chk-ok .rt{font-weight:500}
+
+/* v6: hiring desk switch, bot profile editing */
+.hireseg{margin:2px 0 12px}
+.hireseg button{font-size:13.5px}
+.editwrap summary{margin:10px 0 0}
+.editbot{max-width:none}
+
+/* v6: transitions. Short, calm, and all off under reduced motion (see the rule near the top). */
+#sheetBody.enter{animation:sheetIn .24s cubic-bezier(.2,.7,.3,1)}
+.tabpanel.fade{animation:fadeIn .18s ease-out}
+.setrow.menu.fresh,.startopts{animation:dropIn .2s cubic-bezier(.2,.7,.3,1)}
+.msg.pop{animation:msgIn .2s cubic-bezier(.2,.7,.3,1)}
+#room:not([hidden]),#people:not([hidden]),#team:not([hidden]),#tiles:not([hidden]){animation:fadeIn .25s ease-out}
+.btn,.askbtn,.tile,.tab,.seg button,.person,.more,.plus,.recdel,.linkbtn{transition:transform .12s ease,background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .2s ease}
+.btn:active:not(:disabled),.askbtn:active,.tile:active,.tab:active,.seg button:active,.more:active,.recdel:active{transform:scale(.96)}
+.person:active{transform:scale(.98)}
+.plus:active{transform:scale(.93)}.plus.openx:active{transform:rotate(45deg) scale(.93)}
+.obj{transition:transform .14s ease;transform-box:fill-box;transform-origin:center}
+.obj:active{transform:scale(.96)}
+.tab{transition:color .15s ease,border-color .2s ease,transform .12s ease}
+@keyframes sheetIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes dropIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}

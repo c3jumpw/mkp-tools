@@ -6,7 +6,9 @@
  *          request). The ClickUp token stays on the server.
  * DATA FLOW
  *   Browser sends { op, ... }. Ops:
- *     team     -> { linked, tasks[], todos[] }  the four team lists + MK's tasks due within 7 days
+ *     team     -> { linked, tasks[], todos[], staff[] }  the four team lists, MK's tasks due within 7 days,
+ *                 and each bot's home list: the ids the browser sends ({ homes: [{code,id}] }) plus
+ *                 any list in the Digital Team folder named "… (CODE)"
  *     task     -> { item }                      one item with description and its list's statuses
  *     update   -> change one field on one task  { id, change, value }
  *     comment  -> add a comment                 { id, text }
@@ -22,6 +24,7 @@
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  Read-back after every change; date_created on items; read() for reviews.
+ *   v3  2026-12-10  Bots' home lists in the team read.
  */
 const { send, member, body, secret } = require('./_lib');
 
@@ -29,6 +32,7 @@ const API = 'https://api.clickup.com/api/v2';
 const TEAM = '25724879';
 const MK = '63106208';
 const LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
+const TEAM_FOLDER = '1600400000005101'; // SA - Digital Team: where bots keep their home lists
 const PRIORITY = { urgent: 1, high: 2, normal: 3, low: 4, none: null };
 const okId = (v) => /^[A-Za-z0-9_-]{5,20}$/.test(String(v || ''));
 
@@ -88,7 +92,26 @@ const handler = async (req, res) => {
     out.slice(0, 4).forEach((r) => { if (r.ok && r.data && Array.isArray(r.data.tasks)) r.data.tasks.forEach((t) => tasks.push(slim(t))); });
     const mine = out[4];
     const todos = mine.ok && mine.data && Array.isArray(mine.data.tasks) ? mine.data.tasks.map(slim) : [];
-    return send(res, 200, { linked: true, tasks, todos, more: todos.length >= 100 });
+    // Home lists: the ones the registry names, then any "… (CODE)" list in the Digital Team folder.
+    const homes = {};
+    (Array.isArray(b.homes) ? b.homes : []).slice(0, 12).forEach((h) => {
+      const code = String((h && h.code) || '').toLowerCase(), id = String((h && h.id) || '');
+      if (/^[a-z0-9_]{2,24}$/.test(code) && /^[0-9]{5,20}$/.test(id)) homes[code] = { id, name: '' };
+    });
+    const folder = await cu(token, 'GET', `/folder/${TEAM_FOLDER}/list`);
+    if (folder.ok && folder.data && Array.isArray(folder.data.lists)) {
+      folder.data.lists.forEach((l) => {
+        const m = /\(([A-Za-z0-9_]{2,24})\)\s*$/.exec(String(l.name || ''));
+        if (!m) return;
+        const code = m[1].toLowerCase();
+        if (!homes[code]) homes[code] = { id: String(l.id), name: String(l.name) };
+        else if (homes[code].id === String(l.id)) homes[code].name = String(l.name);
+      });
+    }
+    const codes = Object.keys(homes).slice(0, 12);
+    const lists = await Promise.all(codes.map((k) => cu(token, 'GET', `/list/${homes[k].id}/task?include_closed=true&subtasks=true&order_by=updated`)));
+    const staff = codes.map((k, i) => ({ code: k, list: homes[k], tasks: lists[i].ok && lists[i].data && Array.isArray(lists[i].data.tasks) ? lists[i].data.tasks.slice(0, 60).map(slim) : [] }));
+    return send(res, 200, { linked: true, tasks, todos, staff, more: todos.length >= 100 });
   }
 
   if (op === 'task') {

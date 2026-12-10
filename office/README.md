@@ -7,6 +7,7 @@
     v4  2026-12-10  Recorder with pause, resume and delete; key check at start.
     v5  2026-12-10  App icon; Office / Team layouts; person sheet with ⋯ menu and tabs.
     v6  2026-12-10  Checks and balances: second-assistant review, read-back, Checks board.
+    v7  2026-12-10  Staff sync: bring in existing assistants, home lists, playbooks; transitions.
 -->
 # MKC office
 
@@ -41,6 +42,11 @@ model switch is running. Requests, projects, runs, history and the job
 description are tabs (a recruited bot also has Setup, with its build
 prompt).
 
+Transitions are short and calm: the sheet glides in when a new part of the
+office opens, tabs and menus fade in, new messages slide in, and buttons and
+office objects respond to a press. All of it is off when the device asks for
+reduced motion.
+
 ## Environment variables (Vercel project settings; never in this repo)
 
 | Name | Needed | What it turns on |
@@ -72,7 +78,7 @@ After adding or changing one, redeploy the project.
 
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
-`office_actions_review`.
+`office_actions_review`, `office_staff_sync`.
 
 | Table | Holds |
 |---|---|
@@ -81,7 +87,7 @@ and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 | `office_messages` | The transcript, turn by turn |
 | `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back |
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
-| `office_staff` | The team registry: every recruited bot, where it runs, its tools, schedule and rules |
+| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to (Pia or Sloane), its `playbook`, its ClickUp `home_list_id`, and whether it was hired here or onboarded (`source`) |
 
 ## Checks and balances
 
@@ -149,6 +155,29 @@ before that. Deleting more than five seconds of speech takes a second tap.
 - When Google reports a Gemini model as overloaded, the server tries it
   once more and then the other Gemini models, so a busy model does not
   stop voice. The line under the reply names the model that answered.
+
+## Staff: how bots join and stay in sync
+
+Every bot reports to Pia (personal) or Sloane (business). That one reviews
+its proposals and checks that it keeps reporting.
+
+- **Build a new bot** (hiring desk): fill in the profile; the office saves
+  it as "being built" and gives a build prompt for a new Claude chat.
+- **Bring in an existing one** (hiring desk): for an assistant that already
+  works in a Claude chat. Copy the onboarding prompt into that chat. It
+  reviews its own history, confirms its name and manager with MK, saves its
+  playbook as a skill, sets up its home list, reports its first run, and
+  hands back a JSON profile. Paste that into the office and it joins as
+  active. The chat carries on as its desk.
+- **Home list**: each bot keeps one ClickUp list, "Staff · Name (CODE)", in
+  the SA - Digital Team folder. The office reads it into the bot's Projects
+  tab (found by its id in the registry, or by that name).
+- **Session prompt**: a chat-based bot's Setup tab has a short prompt to
+  paste when MK opens its chat: pick up requests, work, report.
+- **Playbook**: the bot's standing instructions, kept in the registry. When
+  MK talks to the bot in the office, it answers by its playbook.
+- The wording of the contract lives in `contract()` in `app.js`, shared by
+  the build prompt and the onboarding prompt.
 
 ## The team contract (every bot, wherever it runs)
 

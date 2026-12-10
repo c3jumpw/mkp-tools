@@ -46,6 +46,13 @@ coach-log note, on a tap. Mission Control's own code is under a build
 freeze until 2027-01-04 (see `mission/CLAUDE.md`); changes here do not
 touch it.
 
+## 2c. Staff
+
+Every bot reports to Pia or Sloane (never to MK directly), keeps one home
+list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
+reports every run to the Run Log. The contract text is `contract()` in
+`app.js`; change it there and both prompts follow.
+
 ## 3. Commenting and versioning (the owner's standard)
 
 - Every file starts with a header: purpose, data flow, assumptions, and a
@@ -82,7 +89,10 @@ environment variable, redeploy.
   speak, Send; the level meter moves, the clock stops while paused, the
   transcript holds both halves, and the reply is read aloud with Voice
   replies on. There is never more than one Send button.
-- Hiring desk: create a profile, copy the build prompt, remove the profile.
+- Hiring desk: create a profile, copy the build prompt, remove the profile;
+  bring in an existing assistant by pasting a profile block; edit a profile.
+- Animations only on the user's action (a new view, a tab, opening a menu, a
+  new message), never on a background redraw, and none under reduced motion.
 - Mission Control: the tile matches Mission Control's Today screen; a
   check-in with Pia is stamped as answered on Claude; with Pia switched to
   Gemini a new conversation says the plan is withheld.
