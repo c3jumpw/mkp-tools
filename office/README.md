@@ -260,6 +260,10 @@ its proposals and checks that it keeps reporting.
   paste when MK opens its chat: pick up requests, work, report.
 - **Playbook**: the bot's standing instructions, kept in the registry. When
   MK talks to the bot in the office, it answers by its playbook.
+- **Voice**: female or male, set at hiring or in Edit profile (or the
+  `voice` key of an imported profile). It picks the voice that reads the
+  bot's replies aloud and its drawn face on the cards; a bot without one
+  shows its initials. Pia and Sloane keep their own voices.
 - The wording of the contract lives in `contract()` in `app.js`, shared by
   the build prompt and the onboarding prompt.
 

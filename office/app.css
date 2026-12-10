@@ -327,3 +327,7 @@ a.askbtn{text-decoration:none;display:inline-block}
 a.more{color:var(--ink);text-decoration:none}
 .claudebtn .ic{width:20px;height:20px}
 .menu input[type=url]{min-width:0;flex:1 1 160px;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:var(--card)}
+
+/* v9: drawn faces for recruited members */
+.person .face.drawn svg{width:92%}
+.person.small .face.drawn{place-items:end center}.person.small .face.drawn svg{width:96%}

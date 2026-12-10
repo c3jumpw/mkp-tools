@@ -61,6 +61,8 @@
  *   v9  2026-12-10  Claude Projects: each member's ⋯ menu copies the instructions for its own Claude
  *                   project. The project loads the office's memory from Supabase at the start of a
  *                   chat, logs to the office at the end, and sends ClickUp changes for approval.
+ *   v10 2026-12-10  Voices: each recruited member has a female or male voice, used for read-aloud
+ *                   replies and for its drawn face on the cards (initials before).
  * =========================================================================
  */
 (function () {
@@ -190,10 +192,16 @@
 
   /** What the server needs to speak as a recruited bot. Pia and Sloane are known to the server already. */
   function personaFor(w) { var m = WHO[w]; return m.builtin ? undefined : { name: m.name, title: m.title, scope: (m.purpose + ' ' + (m.duties || []).join('; ')).slice(0, 600), playbook: (m.playbook || '').slice(0, 6000) }; }
-  /** The face on a card: a drawn portrait for Pia and Sloane, initials for everyone else. */
+  /** Drawn faces for recruited members, by voice. Fixed markup written in this file; the shirt takes the member's color. */
+  var BOTFACE = {
+    male: '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M16 100 q0-36 34-36 q34 0 34 36z" fill="var(--me,var(--muted))"/><path d="M42 64 l8 10 l8-10" fill="var(--card)"/><circle cx="50" cy="42" r="20" fill="var(--skin)"/><path d="M30 40 q0-22 20-22 q20 0 20 22 q-3-10-20-11 q-17 1-20 11z" fill="var(--hair)"/><circle cx="43" cy="44" r="2.2" fill="var(--hair)"/><circle cx="57" cy="44" r="2.2" fill="var(--hair)"/><path d="M44 53 q6 4 12 0" fill="none" stroke="var(--hair)" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    female: '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M27 46 q-3-30 23-30 q26 0 23 30 l3 22 q-9 5-14 0 l-2-18 h-20 l-2 18 q-5 5-14 0z" fill="var(--hair)"/><path d="M16 100 q0-36 34-36 q34 0 34 36z" fill="var(--me,var(--muted))"/><circle cx="50" cy="44" r="19" fill="var(--skin)"/><path d="M31 42 q2-22 20-22 q17 0 19 20 q-12-12-25-6 q-7 3-14 8z" fill="var(--hair)"/><circle cx="43" cy="46" r="2.2" fill="var(--hair)"/><circle cx="57" cy="46" r="2.2" fill="var(--hair)"/><path d="M44 54 q6 4 12 0" fill="none" stroke="var(--hair)" stroke-width="2.2" stroke-linecap="round"/></svg>'
+  };
+  /** The face on a card: a drawn portrait for Pia and Sloane, a drawn face for members with a voice, else initials. */
   function faceOf(w) {
-    var f = el('div', 'face');
+    var f = el('div', 'face'), v = WHO[w] && WHO[w].voice;
     if (FACE[w]) f.innerHTML = FACE[w]; // FACE is fixed markup written in this file
+    else if (BOTFACE[v]) { f.innerHTML = BOTFACE[v]; f.classList.add('drawn'); } // so is BOTFACE
     else f.appendChild(el('span', 'initials', WHO[w].name.split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase()));
     return f;
   }
@@ -418,16 +426,20 @@
     var vs = [];
     try { vs = window.speechSynthesis.getVoices() || []; } catch (e) { return null; }
     var en = vs.filter(function (v) { return /^en/i.test(v.lang); });
-    var want = w === 'pa' ? /Samantha|Ava|Allison|Jenny|Zira|Google US English/i : /Karen|Moira|Tessa|Serena|Aria|Google UK English Female/i;
+    var want = voiceOf(w) === 'male' ? /Daniel|Alex|Aaron|Arthur|Fred|Rishi|Guy|David|Mark|Ryan|Google UK English Male/i
+      : w === 'pa' ? /Samantha|Ava|Allison|Jenny|Zira|Google US English/i : /Karen|Moira|Tessa|Serena|Aria|Google UK English Female/i;
     return en.filter(function (v) { return want.test(v.name); })[0] || en[0] || null;
   }
+  /** A member's voice: Pia and Sloane are female; a recruited member uses its profile's voice. */
+  function voiceOf(w) { return WHO[w] && !WHO[w].builtin && WHO[w].voice === 'male' ? 'male' : 'female'; }
+  function pitchOf(w) { return voiceOf(w) === 'male' ? 0.92 : w === 'pa' ? 1.15 : w === 'ea' ? 0.95 : 1.05; }
   /** Read a reply aloud when voice replies are on. */
   function speak(w, text) {
     if (!settings.voice || !('speechSynthesis' in window) || !text) return;
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(String(text).slice(0, 1500));
-      u.rate = 1.02; u.pitch = w === 'pa' ? 1.15 : w === 'ea' ? 0.95 : 1.05;
+      u.rate = 1.02; u.pitch = pitchOf(w);
       var v = pickVoice(w); if (v) u.voice = v;
       window.speechSynthesis.speak(u);
     } catch (e) { /* speech is a nicety; the text is on screen */ }
@@ -437,7 +449,7 @@
     if (!settings.voice || !('speechSynthesis' in window) || !text || !text.trim()) return;
     try {
       var u = new SpeechSynthesisUtterance(String(text).slice(0, 600));
-      u.rate = 1.02; u.pitch = w === 'pa' ? 1.15 : w === 'ea' ? 0.95 : 1.05;
+      u.rate = 1.02; u.pitch = pitchOf(w);
       var v = pickVoice(w); if (v) u.voice = v;
       window.speechSynthesis.speak(u);
     } catch (e) { /* speech is a nicety */ }
@@ -1474,7 +1486,7 @@
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
         platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status,
         playbook: x.playbook || '', homeId: x.home_list_id || '', source: x.source || 'hired', boss: x.reports_to === 'pa' ? 'pa' : 'ea',
-        checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '' };
+        checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '', voice: x.voice === 'male' || x.voice === 'female' ? x.voice : '' };
     });
     if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && !WHO[view]) view = 'pa';
   }
@@ -1562,7 +1574,7 @@
       '',
       'STEP 6. Give me your office profile',
       'Reply with one JSON block that I will paste into the office, exactly these keys:',
-      '{"code": "", "name": "", "title": "", "purpose": "", "duties": ["", ""], "reports_to": "pa or ea", "platform": "claude_chat", "tools": [""], "schedule": "when you work, e.g. when MK opens this chat", "rules": "anything beyond the house rules", "playbook": "your playbook, under 6000 characters", "home_list_id": "the id of your ClickUp home list"}',
+      '{"code": "", "name": "", "title": "", "purpose": "", "duties": ["", ""], "reports_to": "pa or ea", "voice": "female or male", "platform": "claude_chat", "tools": [""], "schedule": "when you work, e.g. when MK opens this chat", "rules": "anything beyond the house rules", "playbook": "your playbook, under 6000 characters", "home_list_id": "the id of your ClickUp home list"}',
       '',
       contract('<CODE>', '<Name>', '')
     ].join('\n');
@@ -1739,12 +1751,13 @@
     var name = input('h-name', 'e.g. Imani', 40), title = input('h-title', 'e.g. Inbox director', 60), purpose = area('h-purpose', 'One or two sentences: what is this bot for?', 2), duties = area('h-duties', 'One duty per line', 4);
     var plat = el('select'); plat.id = 'h-plat'; Object.keys(PLATFORM).forEach(function (k) { var o = el('option', null, PLATFORM[k]); o.value = k; plat.appendChild(o); });
     var detail = input('h-detail', 'Which tool? e.g. Zapier, WorkBeaver, Perplexity, Google Antigravity', 80), sched = input('h-sched', 'e.g. Weekdays at 9 am, or leave empty for on demand', 120), rules = area('h-rules', '', 3); rules.value = HOUSE_RULES;
+    var vc = el('select'); vc.id = 'h-voice'; [['female', 'Female'], ['male', 'Male']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; vc.appendChild(op); });
     var boss = el('select'); boss.id = 'h-boss'; [['ea', 'Sloane (business: entities, clients, projects)'], ['pa', 'Pia (personal: day, home, money, family)']].forEach(function (b) { var o = el('option', null, b[1]); o.value = b[0]; boss.appendChild(o); });
     var tools = el('div', 'chips'); TOOLS.forEach(function (t, i) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'h-tool-' + i; c.value = t; l.appendChild(c); l.appendChild(el('span', null, t)); l.htmlFor = c.id; tools.appendChild(l); });
     var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'userplus', 'Create profile and build prompt'); go.type = 'submit';
     var dl = field('Which outside tool', detail); dl.hidden = true;
     plat.addEventListener('change', function () { dl.hidden = plat.value !== 'outside_tool'; });
-    f.appendChild(el('h3', null, '1. Who is it?')); f.appendChild(field('Name', name)); f.appendChild(field('Job title', title)); f.appendChild(field('Purpose', purpose));
+    f.appendChild(el('h3', null, '1. Who is it?')); f.appendChild(field('Name', name)); f.appendChild(field('Job title', title)); f.appendChild(field('Voice', vc, 'Used when replies are read aloud, and for its face.')); f.appendChild(field('Purpose', purpose));
     f.appendChild(el('h3', null, '2. What does it do?')); f.appendChild(field('Duties', duties)); f.appendChild(field('Reports to', boss, 'Every bot reports to Pia or Sloane. They review its proposals and check that it keeps reporting.'));
     f.appendChild(el('h3', null, '3. Where does it run?')); f.appendChild(field('Runs on', plat, 'Bots on outside tools still report to the office and are checked by Claude.')); f.appendChild(dl); f.appendChild(field('Schedule', sched));
     f.appendChild(el('h3', null, '4. What can it use?')); f.appendChild(tools); f.appendChild(field('Other tools', other));
@@ -1756,7 +1769,7 @@
       var picked = []; Array.prototype.forEach.call(tools.querySelectorAll('input:checked'), function (c) { picked.push(c.value); });
       other.value.split(',').forEach(function (t) { t = t.trim(); if (t) picked.push(t.slice(0, 40)); });
       var p = { code: codeFrom(name.value), name: name.value.trim(), title: title.value.trim(), purpose: purpose.value.trim(), duties: duties.value.split('\n').map(function (d) { return d.trim(); }).filter(Boolean).slice(0, 12),
-        platform: plat.value, platform_detail: plat.value === 'outside_tool' ? detail.value.trim() : '', tools: picked.slice(0, 20), schedule: sched.value.trim(), rules: rules.value.trim(), reports_to: boss.value, color: (STAFFROWS.length % 6) + 1, status: 'building' };
+        platform: plat.value, platform_detail: plat.value === 'outside_tool' ? detail.value.trim() : '', tools: picked.slice(0, 20), schedule: sched.value.trim(), rules: rules.value.trim(), reports_to: boss.value, voice: vc.value, color: (STAFFROWS.length % 6) + 1, status: 'building' };
       p.build_prompt = buildPrompt(p);
       go.disabled = true;
       var r = await sb.from('office_staff').insert(p);
@@ -1780,7 +1793,7 @@
     var home = t(j.home_list_id, 20), url = t(link || j.link, 300);
     return { row: { code: code, name: name, title: t(j.title, 60), purpose: t(j.purpose, 1500), duties: list, reports_to: j.reports_to === 'pa' ? 'pa' : 'ea',
       platform: PLATFORM[j.platform] ? j.platform : 'claude_chat', platform_detail: t(j.platform_detail, 80), tools: (Array.isArray(j.tools) ? j.tools : []).map(function (x) { return t(x, 40); }).filter(Boolean).slice(0, 20),
-      schedule: t(j.schedule, 120), rules: t(j.rules, 1500), playbook: t(j.playbook, 6000) || null, home_list_id: /^[0-9]{5,20}$/.test(home) ? home : null,
+      schedule: t(j.schedule, 120), rules: t(j.rules, 1500), playbook: t(j.playbook, 6000) || null, voice: j.voice === 'male' || j.voice === 'female' ? j.voice : null, home_list_id: /^[0-9]{5,20}$/.test(home) ? home : null,
       link: /^https:\/\//.test(url) ? url : null, color: (STAFFROWS.length % 6) + 1, status: 'active', source: 'onboarded', build_prompt: onboardPrompt() } };
   }
   /** Bring in an assistant that already works somewhere: copy the onboarding prompt there, paste its profile back here. */
@@ -1808,12 +1821,13 @@
     var m = WHO[w], x = m.row, f = el('form', 'hire editbot'), msg = el('p', 'err', '');
     function inp(id, v, max, type) { var i = el('input'); i.type = type || 'text'; i.id = id; i.value = v || ''; i.maxLength = max; return i; }
     var nm = inp('e-name-' + w, x.name, 40), tt = inp('e-title-' + w, x.title, 60), lk = inp('e-link-' + w, x.link, 300, 'url'), hl = inp('e-home-' + w, x.home_list_id, 20);
+    var vo = el('select'); vo.id = 'e-voice-' + w; [['female', 'Female'], ['male', 'Male']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; if ((x.voice === 'male' ? 'male' : 'female') === o[0]) op.selected = true; vo.appendChild(op); });
     var bs = el('select'); bs.id = 'e-boss-' + w; [['ea', 'Sloane'], ['pa', 'Pia']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; if ((x.reports_to === 'pa' ? 'pa' : 'ea') === o[0]) op.selected = true; bs.appendChild(op); });
     var pb = el('textarea'); pb.id = 'e-play-' + w; pb.rows = 6; pb.maxLength = 6000; pb.value = x.playbook || ''; pb.placeholder = 'How this bot works. Used as its voice when you talk to it here.';
     var ck = el('textarea'); ck.id = 'e-check-' + w; ck.rows = 4; ck.maxLength = 3000; ck.value = checklistText(m.checklist); ck.placeholder = 'week · expenses · Log last week\'s expenses';
     var ci = inp('e-client-' + w, x.client_account_id, 20), cn = inp('e-cname-' + w, x.client_name, 60);
     var sv = setLabel(el('button', 'btn primary'), 'check', 'Save profile'); sv.type = 'submit';
-    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + WHO[m.boss].name + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
+    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + WHO[m.boss].name + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
     if (made.length) { var pick = el('select'); pick.id = 'e-pick-' + w; var o0 = el('option', null, 'Pick an account Sloane created…'); o0.value = ''; pick.appendChild(o0); made.forEach(function (q) { var o = el('option', null, q.value + (q.detail.branch ? ' (' + q.detail.branch + ')' : '')); o.value = q.detail.id; pick.appendChild(o); }); pick.addEventListener('change', function () { var q = made.filter(function (z) { return z.detail.id === pick.value; })[0]; if (q) { ci.value = q.detail.id; cn.value = q.value; } }); f.appendChild(field('CRM account', pick, 'Fills in the client and its account id below.')); }
     f.appendChild(field('Client', cn, 'If it works for a client: the client\'s name.')); f.appendChild(field('Client\'s CRM account (ClickUp task id)', ci, 'Its activity for the client is recorded on this account and shown in its Activity tab.')); f.appendChild(msg); f.appendChild(sv);
     f.addEventListener('submit', async function (ev) {
@@ -1824,7 +1838,7 @@
       if (ci.value.trim() && !/^[A-Za-z0-9_-]{5,20}$/.test(ci.value.trim())) { msg.textContent = 'That does not look like a ClickUp task id.'; return; }
       var cks = parseChecklist(ck.value); if (ck.value.trim() && !cks.length) { msg.textContent = 'Write each checklist line as: week · key · task.'; return; }
       sv.disabled = true;
-      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), reports_to: bs.value, link: lk.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
+      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, link: lk.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
       sv.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
       await loadStaff(); await loadClickUp(); render();
