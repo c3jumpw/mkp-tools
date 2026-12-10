@@ -2,6 +2,7 @@
   CLAUDE.md — working rules for anyone (person or AI) changing MKC office
   VERSION HISTORY
     v1  2026-12-10  Created with app v1.
+    v2  2026-12-10  Rule 2a: Mission Control data goes to Claude only.
 -->
 
 # Working on MKC office
@@ -21,6 +22,18 @@ Nothing changes in ClickUp without a tap on Approve or Save. No route may
 send a message as MK, pay, sign or delete. `api/clickup.js` is the only file
 that talks to ClickUp, and it creates tasks only in the Requests list. Keep
 it that way; a new kind of write is the owner's decision.
+
+## 2a. Mission Control data goes to Claude only
+
+The plan, habits and money from the `mission_*` tables may be sent to a
+Claude model and to no other provider. The browser attaches them only to a
+turn Claude will answer (`missionOn` in `app.js`); the server drops them
+from any turn not marked private and refuses a private turn without a
+Claude key (`api/turn.js`, `api/recap.js`). Any new route or model must keep
+both halves. The office writes to Mission Control in one place only: a
+coach-log note, on a tap. Mission Control's own code is under a build
+freeze until 2027-01-04 (see `mission/CLAUDE.md`); changes here do not
+touch it.
 
 ## 3. Commenting and versioning (the owner's standard)
 
@@ -53,3 +66,6 @@ environment variable, redeploy.
 - Voice on a real phone in Safari: Talk, speak, Send; the transcript and the
   reply both appear, and the reply is read aloud with Voice replies on.
 - Hiring desk: create a profile, copy the build prompt, remove the profile.
+- Mission Control: the tile matches Mission Control's Today screen; a
+  check-in with Pia is stamped as answered on Claude; with Pia switched to
+  Gemini a new conversation says the plan is withheld.

@@ -22,6 +22,7 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
+ *   v2  2026-12-10  claudeFor(): private data (Mission Control) is answered by Claude only.
  * =========================================================================
  */
 
@@ -94,6 +95,16 @@ function models() {
 function pickModel(id) {
   const all = models();
   return all.find((m) => m.id === id && m.available) || all.find((m) => m.id === 'gemini' && m.available) || all.find((m) => m.available) || null;
+}
+
+/**
+ * The Claude model for a private conversation: the one asked for if it is a
+ * Claude model, else Sonnet. Null when no Claude key is set. Private data
+ * (Mission Control) is never sent to another provider.
+ */
+function claudeFor(id) {
+  const all = models();
+  return all.find((m) => m.id === id && m.provider === 'claude' && m.available) || all.find((m) => m.id === 'sonnet' && m.available) || null;
 }
 
 /** fetch with a time limit. */
@@ -211,8 +222,8 @@ function parseJson(text) {
 }
 
 const WHO = {
-  pa: { name: 'Pia', title: 'personal assistant', scope: 'his day plan, notes, habits, personal money, personal appointments and people' },
-  ea: { name: 'Sloane', title: 'executive assistant', scope: 'his tasks and projects, clients, calls, meetings, mail triage and reports' }
+  pa: { name: 'Pia', title: 'personal assistant', scope: 'his day plan and daily check-ins, habits and Top 4, notes, personal money, personal appointments and people' },
+  ea: { name: 'Sloane', title: 'executive assistant', scope: 'his tasks and projects, the 90-day plan with its quests and the weekly review, clients, calls, meetings, mail triage and reports' }
 };
 
 /** A recruited bot's own name, title and remit, as sent by the browser from its profile. */
@@ -221,4 +232,4 @@ function personaOf(p) {
   return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile') };
 }
 
-module.exports = { secret, send, member, body, models, pickModel, gemini, claude, ask, parseJson, WHO, personaOf };
+module.exports = { secret, send, member, body, models, pickModel, claudeFor, gemini, claude, ask, parseJson, WHO, personaOf };

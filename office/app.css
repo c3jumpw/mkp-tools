@@ -142,3 +142,6 @@ details summary{cursor:pointer;font-weight:600;margin:14px 0 6px;color:var(--mut
 .profile p{margin:0}
 .prompt{width:100%;font-family:var(--mono);font-size:12px;line-height:1.5;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* v2: a link styled as a pill button (Open Mission Control) */
+a.askbtn{text-decoration:none;display:inline-block}

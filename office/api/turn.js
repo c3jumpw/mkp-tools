@@ -16,8 +16,10 @@
  *   - Audio is capped so the request stays under Vercel's body limit.
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version. Recruited bots answer through the persona the browser sends.
+ *   v2  2026-12-10  Mission Control: a private turn is answered by Claude only, and the
+ *                   plan data is dropped from any turn that is not private.
  */
-const { send, member, body, pickModel, models, gemini, ask, parseJson, WHO, personaOf } = require('./_lib');
+const { send, member, body, pickModel, claudeFor, models, gemini, ask, parseJson, WHO, personaOf } = require('./_lib');
 
 const MAX_AUDIO_B64 = 4 * 1024 * 1024;
 
@@ -34,7 +36,17 @@ function systemFor(w, context, persona) {
     s += `\n\nMK is talking about ONE specific item: ${JSON.stringify(focus).slice(0, 5000)}. ` +
       'If he asks what it is or where it stands, explain in plain words: what it is, where it lives, its status and dates, what its description says, and one suggested next step, then ask what he wants to do with it.';
   }
-  s += `\n\nOFFICE DATA:\n${JSON.stringify(context || {}).slice(0, 24000)}`;
+  const rest = Object.assign({}, context || {});
+  const mc = rest.missionControl;
+  delete rest.missionControl;
+  s += `\n\nOFFICE DATA:\n${JSON.stringify(rest).slice(0, 24000)}`;
+  if (mc) {
+    s += '\n\nMISSION CONTROL (private): this is MK\'s 90-day plan app: his habits, Top 4 for the day, quests, coach log' + (mc.money ? ' and money' : '') + '. ' +
+      'For a check-in, start from what is still open today, take one or two things at a time, ask what got in the way, and agree the next action. ' +
+      'For a weekly review, look at held days, the streak, Top 4 finished and quests moved, then agree next week\'s focus. ' +
+      'You cannot tick a habit or edit the plan from here: he does that in Mission Control. A note worth keeping goes in the recap, where he can save it to the coach log.' +
+      `\n${JSON.stringify(mc).slice(0, 18000)}`;
+  }
   return s;
 }
 
@@ -44,10 +56,15 @@ module.exports = async (req, res) => {
   if (!me) return send(res, 401, { message: 'Sign in to use the office.' });
   const b = body(req);
   const w = /^[a-z0-9_]{2,24}$/.test(String(b.assistant || '')) ? String(b.assistant) : 'ea';
-  const m = pickModel(String(b.model || ''));
+  const ctx = b.context && typeof b.context === 'object' ? b.context : {};
+  // A private turn carries Mission Control (or follows one that did). Claude answers it, or nobody does.
+  const isPrivate = Boolean(b.private);
+  const m = isPrivate ? claudeFor(String(b.model || '')) : pickModel(String(b.model || ''));
+  if (!m && isPrivate) return send(res, 409, { message: 'This conversation includes Mission Control, which is shared only with Claude. Add ANTHROPIC_API_KEY to the Vercel project and redeploy.' });
   if (!m) return send(res, 503, { message: 'No model is set up yet. Add GEMINI_API_KEY to the Vercel project, then redeploy.' });
+  if (!isPrivate || m.provider !== 'claude') delete ctx.missionControl;
   const history = Array.isArray(b.history) ? b.history.slice(-16) : [];
-  const system = systemFor(w, b.context, b.persona);
+  const system = systemFor(w, ctx, b.persona);
   const audio = b.audio && typeof b.audio.data === 'string' ? b.audio : null;
   let said = String(b.text || '').trim().slice(0, 4000);
 
