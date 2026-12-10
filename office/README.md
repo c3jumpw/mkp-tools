@@ -2,6 +2,7 @@
   README.md — MKC office
   VERSION HISTORY
     v1  2026-12-10  Initial version.
+    v2  2026-12-10  Address moved to mkp-office.mkcworkspace.com.
 -->
 # MKC office
 
@@ -12,7 +13,7 @@ recap: topics, questions and answers, updates for approval, context still
 needed and next steps. Approved updates are applied in ClickUp. Everything is
 kept in Supabase so the team remembers it.
 
-- **Address:** https://office.mkcworkspace.com
+- **Address:** https://mkp-office.mkcworkspace.com
 - **Hosting:** Vercel project `mkp-tools-office` (team "C3's projects"),
   Git-linked to `c3jumpw/mkp-tools`, root directory `office`, framework
   Other, no build step. Server functions are the files in `api/`.
