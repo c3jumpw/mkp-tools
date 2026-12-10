@@ -63,6 +63,10 @@ office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
 `source = 'claude_chat'`, and its pending changes go through the same check
 and approval as any other. Keep that prompt in step with the
 `office_conversations`, `office_messages` and `office_actions` columns.
+The same holds for `projectPrompt()` and `pickupSql()` (a member's Claude
+project instructions). The browser tests use a stand-in database that does
+not enforce check constraints: a new kind of change or state needs a named
+migration that widens the check (see `office_actions_new_account`).
 
 ## 3. Commenting and versioning (the owner's standard)
 

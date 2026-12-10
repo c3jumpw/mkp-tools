@@ -187,6 +187,22 @@ network holds back the stream, the server's single JSON answer still works.
 
 ## Claude chats and the office
 
+Best set-up: one Claude project per member. The member's ⋯ menu has "Copy
+project instructions"; paste them into the project's instructions. Every
+chat in the project then:
+
+- runs one Supabase query at the start (`pickupSql()` in `app.js`): the
+  member's last five conversations with their open questions, its changes
+  waiting for MK, its own profile and checklist (bots), and its team;
+- writes itself into the office when MK says "log it" or "wrap up";
+- sends changes to MK's ClickUp tasks as pending changes, so the office
+  checks them, MK approves them, and the office makes them with its own
+  ClickUp access;
+- keeps to the ClickUp budget below.
+
+The instructions are built from the same code as the office's prompts, so
+copy them again after the office changes.
+
 Each member can have a Claude chat or project: Pia's and Sloane's
 addresses are set in their ⋯ menu, a bot's is its link in the registry. The
 chat icon in the sheet's header opens it. Chats in Claude run on the Claude
@@ -264,5 +280,9 @@ hiring desk writes this contract into the build prompt it produces.
   are counted over the last 45 days.
 - Turn-based voice: tap Talk, speak, tap Send. Hands-free conversation is a
   later step.
+- ClickUp's connector allows about 300 calls per rolling 24 hours for every
+  Claude chat, project and scheduled run on the account together. The
+  office's own ClickUp access (`CLICKUP_TOKEN`) is separate, with no daily
+  cap, so reads and approved changes made through the office do not count.
 - A Claude chat reaches the office only when its office-log prompt is run;
   the office does not watch chats on its own.
