@@ -19,6 +19,7 @@
  *   v2  2026-12-10  Mission Control: a private turn is answered by Claude only, and the
  *                   plan data is dropped from any turn that is not private.
  *   v3  2026-12-10  Reports the Gemini model that really answered when an overloaded one was skipped.
+ *   v4  2026-12-10  A bot with a playbook answers by it.
  */
 const { send, member, body, pickModel, claudeFor, models, gemini, ask, parseJson, WHO, personaOf } = require('./_lib');
 
@@ -33,6 +34,7 @@ function systemFor(w, context, persona) {
     'Use ONLY the office data below and this conversation. If the data does not cover something, say what is missing. ' +
     'Never invent facts. You cannot change anything during the conversation: when MK asks for a change (mark something done, move a date, add a note, create a task), ' +
     'say you will put it in the recap for his approval, and never say it is done. Never claim to have sent, paid, booked or signed anything.';
+  if (who.playbook) s += '\n\nHOW YOU WORK (your playbook; follow it):\n' + who.playbook;
   if (focus) {
     s += `\n\nMK is talking about ONE specific item: ${JSON.stringify(focus).slice(0, 5000)}. ` +
       'If he asks what it is or where it stands, explain in plain words: what it is, where it lives, its status and dates, what its description says, and one suggested next step, then ask what he wants to do with it.';

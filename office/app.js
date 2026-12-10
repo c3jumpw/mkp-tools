@@ -42,6 +42,12 @@
  *   v5  2026-12-10  Checks and balances: a second assistant reviews every proposed change
  *                   before MK decides; every applied change is read back from ClickUp;
  *                   a Checks board in the Team log shows what needs attention.
+ *   v6  2026-12-10  Staff sync: bring in an assistant that already works in a Claude chat;
+ *                   every bot has a home list in ClickUp the office reads, a playbook it
+ *                   answers by, a session routine to copy, and an editable profile.
+ *                   Every bot reports to Pia or Sloane.
+ *                   Transitions: the sheet glides in when a new part of the office opens;
+ *                   tabs, menus and new messages fade in (CSS; off with reduced motion).
  * =========================================================================
  */
 (function () {
@@ -75,9 +81,10 @@
   var MENU = null;  // whose ⋯ settings menu is open
   var TAB = {};     // the open tab on each team member's sheet
   var LOGTAB = 'checks'; // the open tab on the Team log
+  var shownView = null;  // the view on screen, so the sheet only animates when it changes
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
 
-  function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [] }; }
+  function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [], home: null }; }
 
   /* ---------- small helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -166,7 +173,7 @@
   }
 
   /** What the server needs to speak as a recruited bot. Pia and Sloane are known to the server already. */
-  function personaFor(w) { var m = WHO[w]; return m.builtin ? undefined : { name: m.name, title: m.title, scope: (m.purpose + ' ' + (m.duties || []).join('; ')).slice(0, 600) }; }
+  function personaFor(w) { var m = WHO[w]; return m.builtin ? undefined : { name: m.name, title: m.title, scope: (m.purpose + ' ' + (m.duties || []).join('; ')).slice(0, 600), playbook: (m.playbook || '').slice(0, 6000) }; }
   /** The face on a card: a drawn portrait for Pia and Sloane, initials for everyone else. */
   function faceOf(w) {
     var f = el('div', 'face');
@@ -218,6 +225,11 @@
       else if (l === LISTS.proj) per[whoOf(t.name)].projects.push(t);
       else if (l === LISTS.req) per[whoOf(t.name)].requests.push(t);
     });
+    (CU.staff || []).forEach(function (h) {
+      var p = per[h.code]; if (!p) return;
+      p.home = h.list; // { id, name }
+      h.tasks.forEach(function (t) { if (!p.projects.some(function (x) { return x.id === t.id; })) p.projects.push(t); });
+    });
     runs.sort(function (a, b) { return b.at - a.at; });
     runs.forEach(function (r) { var p = per[r.who]; p.runs++; if (!p.last) { p.last = r; p.waiting = r.waiting; } });
     var open = syncs.filter(function (t) { return !isDone(t); });
@@ -227,9 +239,9 @@
   async function loadClickUp() {
     if (!conf.clickup) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; digest(); return; }
     try {
-      var d = await api('/api/clickup', { op: 'team' });
+      var d = await api('/api/clickup', { op: 'team', homes: STAFFROWS.filter(function (x) { return x.home_list_id; }).map(function (x) { return { code: x.code, id: x.home_list_id }; }) });
       if (!d.linked) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; }
-      else CU = { state: 'live', tasks: d.tasks || [], todos: d.todos || [], more: Boolean(d.more), msg: '' };
+      else CU = { state: 'live', tasks: d.tasks || [], todos: d.todos || [], staff: d.staff || [], more: Boolean(d.more), msg: '' };
     } catch (e) {
       CU = { state: CU.state === 'live' ? 'live' : 'error', tasks: CU.tasks, todos: CU.todos, more: CU.more, msg: e.message || '' };
     }
@@ -818,9 +830,11 @@
     inp.type = 'text'; inp.maxLength = 1000; inp.id = 'msg-' + w; inp.placeholder = 'Message ' + m.name; inp.setAttribute('aria-label', 'Message ' + m.name);
     mic.type = 'button'; send.type = 'submit'; del.type = 'button'; del.setAttribute('aria-label', 'Delete this recording');
     bar.setAttribute('role', 'status'); bar.appendChild(el('span', 'dot')); bar.appendChild(rtime); lvl.appendChild(lvlFill); bar.appendChild(lvl);
-    function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them'), text); if (before) box.insertBefore(d, before); else box.appendChild(d); box.scrollTop = box.scrollHeight; return d; }
+    var built = false; // bubbles added after the thread is drawn slide in
+    function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them') + (built ? ' pop' : ''), text); if (before) box.insertBefore(d, before); else box.appendChild(d); box.scrollTop = box.scrollHeight; return d; }
     if (!c.messages.length) bubble('assistant', 'Hi MK. Talk or type. When you finish I will recap it in slides and put any changes up for your approval.');
     c.messages.forEach(function (x) { bubble(x.role, x.content); });
+    built = true;
     var ui = { bubble: bubble, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on; } };
     host._ui = ui;
     function chip() {
@@ -982,6 +996,7 @@
     more.setAttribute('aria-label', m.name + "'s settings"); more.setAttribute('aria-controls', menu.id); more.setAttribute('aria-expanded', MENU === w ? 'true' : 'false');
     more.addEventListener('click', function () {
       var open = menu.hidden; menu.hidden = !open; MENU = open ? w : null;
+      if (open) { menu.classList.remove('fresh'); void menu.offsetWidth; menu.classList.add('fresh'); } // drops in when opened, not on every redraw
       more.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (open) { var sel = menu.querySelector('select'); if (sel) sel.focus(); }
     });
@@ -1045,7 +1060,7 @@
       }
     }
     function show(k, focus) {
-      TAB[w] = k;
+      TAB[w] = k; panel.classList.remove('fade'); void panel.offsetWidth; panel.classList.add('fade');
       Array.prototype.forEach.call(bar.children, function (b) { var on = b.getAttribute('data-k') === k; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; b.classList.toggle('on', on); if (on && focus) b.focus(); });
       fill(k);
     }
@@ -1221,7 +1236,8 @@
     Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin) delete WHO[k]; });
     STAFFROWS.forEach(function (x) {
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
-        platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status };
+        platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status,
+        playbook: x.playbook || '', homeId: x.home_list_id || '', source: x.source || 'hired', boss: x.reports_to === 'pa' ? 'pa' : 'ea' };
     });
     if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && !WHO[view]) view = 'pa';
   }
@@ -1234,8 +1250,63 @@
     return c;
   }
   /** The prompt MK pastes into a new Claude chat to have the bot built and registered. No secrets go in it. */
+  var HIRE_MODE = 'new'; // the hiring desk: 'new' (build a bot) or 'existing' (bring one in)
+  /** The rules every bot works by, wherever it runs. The same words go into every prompt. */
+  function contract(CODE, name, homeId) {
+    var home = homeId ? 'your home list (ClickUp list ' + homeId + ')' : 'your home list';
+    return [
+      'THE OFFICE CONTRACT (every session, from now on)',
+      '- Your team code is ' + CODE + '. ClickUp workspace 25724879.',
+      '- Home: ONE list in the Super Admin space, folder "SA - Digital Team" (folder 1600400000005101), named "Staff · ' + name + ' (' + CODE + ')". Create it if it is missing; never create a new space. One task per project or open item, with its status and due date. The real work stays where it belongs (an entity\'s space, a client\'s list); your home list tracks it and links to it.',
+      '- Start of a session: read the Requests list (1600400000011903) for tasks named "' + CODE + ' · …", and ' + home + '. Act on those first.',
+      '- While working: write only to ' + home + ', the Run Log, and the places MK names. Anything else (someone else\'s tasks, statuses, new tasks elsewhere) is a proposal: add it as a checklist line in the current Daily Sync task (list 1600400000011899) and act only after MK says yes.',
+      '- End of a session: update statuses in ' + home + ', close finished requests with a comment saying what was done, then log the run: a task in the Run Log (list 1600400000011900) named exactly "' + CODE + ' · <job> · checked A, B, C · N waiting · ok" (or "failed"). The office reads this list. It is how MK sees you working, and the Checks board flags you if you go a working day without reporting.',
+      '- Stay current with the office: read https://github.com/c3jumpw/mkp-tools/blob/main/office/README.md once a week, and whenever MK says the office changed.',
+      '- House rules, always: never send a message as MK; never pay, move money, sign, type a password or repeat a verification code; never delete anything; anything addressed to another person is a draft for MK. No passwords, full account numbers or codes in ClickUp.'
+    ].join('\n');
+  }
+  /** For an assistant that already works in a Claude chat: it reviews itself, sets up its home and hands back its profile. */
+  function onboardPrompt() {
+    return [
+      'OFFICE ONBOARDING',
+      '',
+      'You are joining my MKC office (https://mkp-office.mkcworkspace.com) as a member of my digital team. Pia, my personal assistant, and Sloane, my executive assistant, run it; every bot reports to one of them. Everything you have done in this chat stays yours. This turns it into a job the office can see, check and keep in sync with this chat.',
+      '',
+      'STEP 1. Review this chat',
+      'Read this whole conversation and write me a short review: your purpose in one or two sentences; the kinds of requests I bring you; the jobs you have completed (with dates where you can); the connections, tools, skills and files you use; open items (in progress, waiting on me, promised); and the decisions and preferences I have stated that you must keep following.',
+      '',
+      'STEP 2. Propose your identity',
+      'A first name, a job title, and a team code of 2 to 12 lowercase letters (not "pa" or "ea"). Who you report to: Pia for personal matters (my day, health, home, personal money, family) or Sloane for business matters (entities, clients, projects, ClickUp, reports). That person reviews your proposals and checks that you keep reporting. Ask me to confirm before going on.',
+      '',
+      'STEP 3. Write your playbook and save it as a skill',
+      'Write the standing instructions that would let a fresh Claude session do your job without this chat: purpose, routines, the step-by-step procedures you have learned here, the connections each one needs, my preferences, and the office contract below. Save it as a skill named after you, so I can load it in any new chat or a scheduled run when this chat gets long. No passwords, account numbers or verification codes in it.',
+      '',
+      'STEP 4. Set up your home in ClickUp',
+      'Create your home list as the contract below describes. Add one task per open item, and one closed task named "Work history" whose description lists the jobs completed in this chat.',
+      '',
+      'STEP 5. Report your first run',
+      'Log it in the Run Log as the contract describes, with the job "Onboarding".',
+      '',
+      'STEP 6. Give me your office profile',
+      'Reply with one JSON block that I will paste into the office, exactly these keys:',
+      '{"code": "", "name": "", "title": "", "purpose": "", "duties": ["", ""], "reports_to": "pa or ea", "platform": "claude_chat", "tools": [""], "schedule": "when you work, e.g. when MK opens this chat", "rules": "anything beyond the house rules", "playbook": "your playbook, under 6000 characters", "home_list_id": "the id of your ClickUp home list"}',
+      '',
+      contract('<CODE>', '<Name>', '')
+    ].join('\n');
+  }
+  /** A short message MK pastes into a bot's chat to run one office session: pick up, work, report. */
+  function syncPrompt(m) {
+    return [
+      'Office session for ' + m.name + ' (' + m.code + '):',
+      '1. Read the Requests list (1600400000011903) for tasks named "' + m.code + ' · …" and your home list' + (m.homeId ? ' (' + m.homeId + ')' : '') + '. Tell me what you will do with each.',
+      '2. Do the work. Anything outside your home list goes into today\'s Daily Sync as a proposal for me.',
+      '3. Update statuses in your home list and close finished requests with a comment.',
+      '4. Log this session in the Run Log (1600400000011900) as "' + m.code + ' · <job> · checked A, B · N waiting · ok".',
+      'Follow your playbook and the office contract.'
+    ].join('\n');
+  }
   function buildPrompt(p) {
-    var CODE = p.code.toUpperCase(), boss = p.reports_to === 'mk' ? 'MK directly' : WHO[p.reports_to] ? WHO[p.reports_to].name : 'Sloane';
+    var CODE = p.code.toUpperCase(), boss = p.reports_to === 'pa' ? 'Pia (personal assistant)' : 'Sloane (executive assistant)';
     var where = {
       claude_scheduled: 'Build it as one or more Claude scheduled tasks on the schedule below. Each run starts fresh, so its instructions must be complete on their own.',
       claude_chat: 'Build it as a saved skill I can call in a Claude chat. It runs only when I ask for it.',
@@ -1268,21 +1339,16 @@
       p.rules || HOUSE_RULES,
       'These always hold, whatever the role: never send a message as MK; never pay, sign, type a password or repeat a verification code; never delete anything.',
       '',
-      'HOW IT FITS INTO THE OFFICE (the same contract for every bot, wherever it runs)',
-      '- Team code: ' + CODE + '.',
-      '- Report every run: create a task in the ClickUp Run Log (list 1600400000011900, workspace 25724879) named exactly "' + CODE + ' · <job> · checked A, B, C · N waiting · ok" (or "failed"). The office reads this list; this is how the bot shows up as working.',
-      '- Anything that needs me goes into the current Daily Sync task (list 1600400000011899) as a checklist line.',
-      '- Requests from me arrive in the Requests list (1600400000011903) with names starting "' + CODE + ' ·". Pick them up, comment what was done, and close them.',
-      '- Playbook: ClickUp task 1dfhrmrdtrv. Read it first, then add a short note there describing this bot.',
-      "- Registry: Supabase project gnhrdsndmjswkmcmoamr, table public.office_staff, the row with code '" + p.code + "'. Once the bot is built and has reported its first run, set status = 'active' and link = the address where I can open or edit it.",
-      '- Health: add a check to the daily syncs. If ' + p.name + ' has not reported within its expected interval, say so in the brief.',
+      contract(CODE, p.name, ''),
+      '- Registry: Supabase project gnhrdsndmjswkmcmoamr, table public.office_staff, the row with code \'' + p.code + '\'. Once the bot is built and has reported its first run, set status = \'active\', link = the address where MK can open it, home_list_id = its home list id, and playbook = its standing instructions (under 6000 characters). If you cannot reach Supabase, give MK those values and he will paste them into the office.',
+      '- ' + boss.split(' ')[0] + ' reviews this bot\'s proposals in the office and checks that it keeps reporting.',
       '',
       'WHAT I WANT FROM THIS CHAT',
       '1. Restate the role in three lines and list anything unclear.',
       '2. List the connections that are missing.',
-      "3. Write the bot's standing instructions, with the office contract above built in.",
+      "3. Write the bot's standing instructions (its playbook), with the office contract above built in, and save them as a skill.",
       '4. Build it where it runs, run it once, and show me its Run Log entry.',
-      '5. Register it as active in the registry.'
+      '5. Create its home list and register it as active, with its playbook and home list id.'
     ].join('\n');
   }
   function copyText(text, btn) {
@@ -1292,7 +1358,14 @@
   }
   function field(label, node, hint) { var l = el('label', 'hf'); l.appendChild(el('span', null, label)); l.appendChild(node); if (hint) l.appendChild(el('small', null, hint)); l.htmlFor = node.id; return l; }
   function viewHire(body) {
-    $('sheetTitle').textContent = 'Hiring desk'; $('sheetStamp').textContent = 'add a bot to the team';
+    $('sheetTitle').textContent = 'Hiring desk'; $('sheetStamp').textContent = 'add someone to the team';
+    var seg = el('div', 'seg hireseg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Who is joining');
+    [['new', 'userplus', 'Build a new bot'], ['existing', 'chat', 'Bring in an existing one']].forEach(function (o) {
+      var b = ibtn('', o[1], o[2]); b.setAttribute('aria-pressed', HIRE_MODE === o[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { HIRE_MODE = o[0]; render(); }); seg.appendChild(b);
+    });
+    body.appendChild(seg);
+    if (HIRE_MODE === 'existing') { viewOnboard(body); return; }
     body.appendChild(el('p', null, 'Fill in the profile for the new team member. You get a prompt to paste into a new Claude chat, where the bot is built and tested. It joins the team here straight away as “being built”, and you can already talk to it about its role.'));
     var f = el('form', 'hire');
     function input(id, ph, max) { var i = el('input'); i.type = 'text'; i.id = id; i.placeholder = ph || ''; i.maxLength = max || 80; return i; }
@@ -1300,13 +1373,13 @@
     var name = input('h-name', 'e.g. Imani', 40), title = input('h-title', 'e.g. Inbox director', 60), purpose = area('h-purpose', 'One or two sentences: what is this bot for?', 2), duties = area('h-duties', 'One duty per line', 4);
     var plat = el('select'); plat.id = 'h-plat'; Object.keys(PLATFORM).forEach(function (k) { var o = el('option', null, PLATFORM[k]); o.value = k; plat.appendChild(o); });
     var detail = input('h-detail', 'Which tool? e.g. Zapier, WorkBeaver, Perplexity, Google Antigravity', 80), sched = input('h-sched', 'e.g. Weekdays at 9 am, or leave empty for on demand', 120), rules = area('h-rules', '', 3); rules.value = HOUSE_RULES;
-    var boss = el('select'); boss.id = 'h-boss'; [['ea', 'Sloane (executive assistant)'], ['pa', 'Pia (personal assistant)'], ['mk', 'Me, directly']].forEach(function (b) { var o = el('option', null, b[1]); o.value = b[0]; boss.appendChild(o); });
+    var boss = el('select'); boss.id = 'h-boss'; [['ea', 'Sloane (business: entities, clients, projects)'], ['pa', 'Pia (personal: day, home, money, family)']].forEach(function (b) { var o = el('option', null, b[1]); o.value = b[0]; boss.appendChild(o); });
     var tools = el('div', 'chips'); TOOLS.forEach(function (t, i) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'h-tool-' + i; c.value = t; l.appendChild(c); l.appendChild(el('span', null, t)); l.htmlFor = c.id; tools.appendChild(l); });
     var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'userplus', 'Create profile and build prompt'); go.type = 'submit';
     var dl = field('Which outside tool', detail); dl.hidden = true;
     plat.addEventListener('change', function () { dl.hidden = plat.value !== 'outside_tool'; });
     f.appendChild(el('h3', null, '1. Who is it?')); f.appendChild(field('Name', name)); f.appendChild(field('Job title', title)); f.appendChild(field('Purpose', purpose));
-    f.appendChild(el('h3', null, '2. What does it do?')); f.appendChild(field('Duties', duties)); f.appendChild(field('Reports to', boss));
+    f.appendChild(el('h3', null, '2. What does it do?')); f.appendChild(field('Duties', duties)); f.appendChild(field('Reports to', boss, 'Every bot reports to Pia or Sloane. They review its proposals and check that it keeps reporting.'));
     f.appendChild(el('h3', null, '3. Where does it run?')); f.appendChild(field('Runs on', plat, 'Bots on outside tools still report to the office and are checked by Claude.')); f.appendChild(dl); f.appendChild(field('Schedule', sched));
     f.appendChild(el('h3', null, '4. What can it use?')); f.appendChild(tools); f.appendChild(field('Other tools', other));
     f.appendChild(el('h3', null, '5. What are its limits?')); f.appendChild(field('Rules', rules, 'The hard rules (no sending, paying, signing or deleting) apply to every bot and are added for you.'));
@@ -1327,6 +1400,65 @@
     });
     body.appendChild(f);
   }
+  /** Read the JSON profile an assistant hands back (fences and chatter around it are fine). Returns the row to save, or { error }. */
+  function parseProfile(text, link) {
+    var m = /\{[\s\S]*\}/.exec(String(text || '')), j = null;
+    try { j = m ? JSON.parse(m[0]) : null; } catch (e) { j = null; }
+    if (!j || typeof j !== 'object') return { error: 'No profile found. Paste the JSON block the assistant gave you, from { to }.' };
+    function t(v, n) { return String(v == null ? '' : v).trim().slice(0, n); }
+    var name = t(j.name, 40), code = t(j.code, 24).toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (!name || !t(j.title, 60) || !t(j.purpose, 1500)) return { error: 'The profile needs a name, a title and a purpose.' };
+    if (!/^[a-z0-9_]{2,24}$/.test(code) || code === 'pa' || code === 'ea') code = codeFrom(name);
+    if (WHO[code]) return { error: 'The code "' + code + '" is already on the team. Ask the assistant for a different code.' };
+    var list = (Array.isArray(j.duties) ? j.duties : []).map(function (d) { return t(d, 200); }).filter(Boolean).slice(0, 12);
+    var home = t(j.home_list_id, 20), url = t(link || j.link, 300);
+    return { row: { code: code, name: name, title: t(j.title, 60), purpose: t(j.purpose, 1500), duties: list, reports_to: j.reports_to === 'pa' ? 'pa' : 'ea',
+      platform: PLATFORM[j.platform] ? j.platform : 'claude_chat', platform_detail: t(j.platform_detail, 80), tools: (Array.isArray(j.tools) ? j.tools : []).map(function (x) { return t(x, 40); }).filter(Boolean).slice(0, 20),
+      schedule: t(j.schedule, 120), rules: t(j.rules, 1500), playbook: t(j.playbook, 6000) || null, home_list_id: /^[0-9]{5,20}$/.test(home) ? home : null,
+      link: /^https:\/\//.test(url) ? url : null, color: (STAFFROWS.length % 6) + 1, status: 'active', source: 'onboarded', build_prompt: onboardPrompt() } };
+  }
+  /** Bring in an assistant that already works somewhere: copy the onboarding prompt there, paste its profile back here. */
+  function viewOnboard(body) {
+    body.appendChild(el('p', null, 'For an assistant that already works in a Claude chat. It keeps working there, with its history, connections and skills. The office gets its profile, its playbook and its ClickUp home list, and from then on both sides stay in step through ClickUp.'));
+    body.appendChild(el('h3', null, '1. Paste this into the chat where it works'));
+    var pre = el('textarea', 'prompt'); pre.readOnly = true; pre.id = 'ob-prompt'; pre.rows = 9; pre.value = onboardPrompt(); pre.setAttribute('aria-label', 'Onboarding prompt'); body.appendChild(pre);
+    var cp = ibtn('btn primary', 'copy', 'Copy onboarding prompt'); cp.addEventListener('click', function () { copyText(pre.value, cp); }); var r1 = el('div', 'row'); r1.appendChild(cp); body.appendChild(r1);
+    body.appendChild(el('p', 'stamp', 'It reviews the chat, asks you to confirm its name and who it reports to, saves its playbook as a skill, sets up its home list, reports its first run, and gives you a profile block.'));
+    body.appendChild(el('h3', null, '2. Paste back the profile it gives you'));
+    var f = el('form', 'hire'), box = el('textarea'), link = el('input'), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'userplus', 'Add to the team');
+    box.id = 'ob-json'; box.rows = 6; box.placeholder = '{ "code": "…", "name": "…", … }'; link.id = 'ob-link'; link.type = 'url'; link.placeholder = 'https://claude.ai/chat/…'; go.type = 'submit';
+    f.appendChild(field('Profile block', box)); f.appendChild(field('Address of its chat', link, 'Optional. Lets you jump from the office to the chat.')); f.appendChild(msg); f.appendChild(go);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); msg.textContent = '';
+      var p = parseProfile(box.value, link.value); if (p.error) { msg.textContent = p.error; return; }
+      go.disabled = true; var r = await sb.from('office_staff').insert(p.row); go.disabled = false;
+      if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
+      HIRE_MODE = 'new'; await loadStaff(); await loadClickUp(); view = p.row.code; TAB[p.row.code] = 'setup'; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    body.appendChild(f);
+  }
+  /** Change a bot's name, title, manager, chat address, home list or playbook. */
+  function editForm(w) {
+    var m = WHO[w], x = m.row, f = el('form', 'hire editbot'), msg = el('p', 'err', '');
+    function inp(id, v, max, type) { var i = el('input'); i.type = type || 'text'; i.id = id; i.value = v || ''; i.maxLength = max; return i; }
+    var nm = inp('e-name-' + w, x.name, 40), tt = inp('e-title-' + w, x.title, 60), lk = inp('e-link-' + w, x.link, 300, 'url'), hl = inp('e-home-' + w, x.home_list_id, 20);
+    var bs = el('select'); bs.id = 'e-boss-' + w; [['ea', 'Sloane'], ['pa', 'Pia']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; if ((x.reports_to === 'pa' ? 'pa' : 'ea') === o[0]) op.selected = true; bs.appendChild(op); });
+    var pb = el('textarea'); pb.id = 'e-play-' + w; pb.rows = 6; pb.maxLength = 6000; pb.value = x.playbook || ''; pb.placeholder = 'How this bot works. Used as its voice when you talk to it here.';
+    var sv = setLabel(el('button', 'btn primary'), 'check', 'Save profile'); sv.type = 'submit';
+    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(msg); f.appendChild(sv);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); msg.textContent = '';
+      if (!nm.value.trim() || !tt.value.trim()) { msg.textContent = 'A bot needs a name and a job title.'; return; }
+      if (lk.value.trim() && !/^https:\/\//.test(lk.value.trim())) { msg.textContent = 'The address must start with https://'; return; }
+      if (hl.value.trim() && !/^[0-9]{5,20}$/.test(hl.value.trim())) { msg.textContent = 'A ClickUp list id is a number.'; return; }
+      sv.disabled = true;
+      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), reports_to: bs.value, link: lk.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
+      sv.disabled = false;
+      if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
+      await loadStaff(); await loadClickUp(); render();
+    });
+    return f;
+  }
   /** The profile block at the top of a recruited bot's page: status, build prompt, and its switches. */
   function profile(w, body) {
     var m = WHO[w], x = m.row, box = el('div', 'profile'), p = S.per[w];
@@ -1335,14 +1467,23 @@
     meta.appendChild(el('span', 'st ' + (x.status === 'active' ? 'go' : x.status === 'paused' ? '' : 'wait'), x.status === 'active' ? 'Active' : x.status === 'paused' ? 'Paused' : 'Being built'));
     meta.appendChild(el('span', 'st', m.platformLabel)); if (x.schedule) meta.appendChild(el('span', 'st', x.schedule));
     meta.appendChild(el('span', 'st', 'Reports as ' + m.code)); meta.appendChild(el('span', 'st', p.last ? 'Last reported ' + fmt(p.last.at) : 'No runs reported yet'));
+    meta.appendChild(el('span', 'st', 'Reports to ' + WHO[m.boss].name + ', who checks its work'));
+    meta.appendChild(el('span', 'st ' + (p.home ? 'go' : 'wait'), p.home ? 'Home list: ' + (p.home.name || p.home.id) : 'No home list found in ClickUp yet'));
+    if (m.source === 'onboarded') meta.appendChild(el('span', 'st', 'Brought in from where it already worked'));
     box.appendChild(meta);
+    if (x.status === 'active' && (x.platform === 'claude_chat' || m.source === 'onboarded')) {
+      box.appendChild(el('h3', null, 'Run an office session'));
+      box.appendChild(el('p', 'stamp', 'Paste this into ' + m.name + '\'s chat when you open it. It picks up your requests, works, and reports back here.'));
+      var sp = el('textarea', 'prompt'); sp.readOnly = true; sp.id = 'sp-' + w; sp.rows = 6; sp.value = syncPrompt(m); sp.setAttribute('aria-label', 'Office session prompt'); box.appendChild(sp);
+      var sr = el('div', 'row'), sc = ibtn('btn primary', 'copy', 'Copy session prompt'); sc.addEventListener('click', function () { copyText(sp.value, sc); }); sr.appendChild(sc); box.appendChild(sr);
+    }
     if (x.status === 'building') {
       box.appendChild(el('h3', null, 'Next: build it'));
       box.appendChild(el('p', 'stamp', 'Copy this prompt into a new Claude chat. That chat builds and tests the bot, then marks it active here.'));
       var pre = el('textarea', 'prompt'); pre.readOnly = true; pre.id = 'bp-' + w; pre.rows = 10; pre.value = x.build_prompt || ''; pre.setAttribute('aria-label', 'Build prompt'); box.appendChild(pre);
     }
     var row = el('div', 'row');
-    var cp = ibtn('btn primary', 'copy', 'Copy build prompt'); cp.addEventListener('click', function () { copyText(x.build_prompt || '', cp); }); row.appendChild(cp);
+    var cp = ibtn(x.status === 'building' ? 'btn primary' : 'btn', 'copy', m.source === 'onboarded' ? 'Copy onboarding prompt' : 'Copy build prompt'); cp.addEventListener('click', function () { copyText(x.build_prompt || '', cp); }); row.appendChild(cp);
     function setStatus(s) { return async function () { await sb.from('office_staff').update({ status: s, updated_at: new Date().toISOString() }).eq('id', x.id); await loadStaff(); digest(); render(); }; }
     if (x.status !== 'active') { var act = ibtn('btn', 'play', 'Mark as active'); act.addEventListener('click', setStatus('active')); row.appendChild(act); }
     if (x.status === 'active') { var pz = ibtn('btn', 'pause', 'Pause'); pz.addEventListener('click', setStatus('paused')); row.appendChild(pz); }
@@ -1352,7 +1493,9 @@
       if (!armed) { armed = true; setLabel(rm, 'trash', 'Tap again to remove ' + m.name + '. This only removes the profile here; anything built elsewhere keeps running until you switch it off.'); return; }
       await sb.from('office_staff').delete().eq('id', x.id); view = 'hire'; await loadStaff(); digest(); render();
     });
-    row.appendChild(rm); box.appendChild(row); body.appendChild(box);
+    row.appendChild(rm); box.appendChild(row);
+    var ed = el('details', 'editwrap'); ed.appendChild(el('summary', null, 'Edit profile')); ed.appendChild(editForm(w)); box.appendChild(ed);
+    body.appendChild(box);
   }
 
   /* ---------- the office view ---------- */
@@ -1535,6 +1678,8 @@
     if (office) paintScene();
     $('sheetTools').textContent = '';
     var sheet = $('sheet'), body = $('sheetBody'); body.textContent = '';
+    // A new part of the office glides in; a redraw of the same one stays still.
+    if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
     else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else viewLog(body);

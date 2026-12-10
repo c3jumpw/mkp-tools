@@ -26,6 +26,7 @@
  *   v3  2026-12-10  Error messages name the key that was rejected; checkKeys() for /api/health.
  *   v4  2026-12-10  Gemini: when a model is overloaded (503), retry once, then try the other
  *                   Gemini models. Seen live: Flash returned 503 while Flash-Lite answered.
+ *   v5  2026-12-10  personaOf() carries a bot's playbook (how it works), up to 6000 characters.
  * =========================================================================
  */
 
@@ -265,7 +266,8 @@ const WHO = {
 /** A recruited bot's own name, title and remit, as sent by the browser from its profile. */
 function personaOf(p) {
   const s = (v, n, d) => String((p && p[v]) || d).replace(/[\r\n]+/g, ' ').slice(0, n);
-  return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile') };
+  const playbook = String((p && p.playbook) || '').slice(0, 6000);
+  return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile'), playbook };
 }
 
 module.exports = { secret, send, member, body, models, pickModel, claudeFor, checkKeys, gemini, claude, ask, parseJson, WHO, personaOf };
