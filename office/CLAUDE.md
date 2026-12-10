@@ -48,6 +48,11 @@ touch it.
 
 ## 2c. Staff
 
+CRM accounts are the one write outside the digital team's own lists: only
+Sloane proposes them, Pia's check reads the CRM for duplicates, and the ids
+in `api/_crm.js` must match `mkc-crm/index.html` in jtg-tools. If the CRM's
+fields change, update `_crm.js` first.
+
 Every bot reports to Pia or Sloane (never to MK directly), keeps one home
 list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
 reports every run to the Run Log. The contract text is `contract()` in

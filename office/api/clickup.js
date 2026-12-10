@@ -13,6 +13,11 @@
  *     update   -> change one field on one task  { id, change, value }
  *     comment  -> add a comment                 { id, text }
  *     create   -> new task in the Requests list { name, description? }
+ *     create_account -> a new account in the CRM's Companies & Accounts list, set up the
+ *                 way the CRM sets one up (branch, sub-branch, status, a [LOG] comment)
+ *                 { name, branch, sub_branch, status, notes }  (Sloane's proposals only)
+ *     comments -> the latest comments on one item, read-only { id }  (a client account's activity)
+ *   team also returns reports[]: the Reports list in the Digital Team folder, if it exists.
  *   Every change is read back from ClickUp afterwards: the answer carries
  *   verified (true when ClickUp shows what was asked for) and now (what it shows).
  *   read() is exported for api/review.js, which only reads.
@@ -25,8 +30,10 @@
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  Read-back after every change; date_created on items; read() for reviews.
  *   v3  2026-12-10  Bots' home lists in the team read.
+ *   v4  2026-12-10  CRM accounts (create_account), comments (read), the Reports list.
  */
 const { send, member, body, secret } = require('./_lib');
+const CRM = require('./_crm');
 
 const API = 'https://api.clickup.com/api/v2';
 const TEAM = '25724879';
@@ -99,8 +106,10 @@ const handler = async (req, res) => {
       if (/^[a-z0-9_]{2,24}$/.test(code) && /^[0-9]{5,20}$/.test(id)) homes[code] = { id, name: '' };
     });
     const folder = await cu(token, 'GET', `/folder/${TEAM_FOLDER}/list`);
+    let reportsList = null;
     if (folder.ok && folder.data && Array.isArray(folder.data.lists)) {
       folder.data.lists.forEach((l) => {
+        if (/^reports$/i.test(String(l.name || '').trim())) reportsList = String(l.id);
         const m = /\(([A-Za-z0-9_]{2,24})\)\s*$/.exec(String(l.name || ''));
         if (!m) return;
         const code = m[1].toLowerCase();
@@ -111,7 +120,13 @@ const handler = async (req, res) => {
     const codes = Object.keys(homes).slice(0, 12);
     const lists = await Promise.all(codes.map((k) => cu(token, 'GET', `/list/${homes[k].id}/task?include_closed=true&subtasks=true&order_by=updated`)));
     const staff = codes.map((k, i) => ({ code: k, list: homes[k], tasks: lists[i].ok && lists[i].data && Array.isArray(lists[i].data.tasks) ? lists[i].data.tasks.slice(0, 60).map(slim) : [] }));
-    return send(res, 200, { linked: true, tasks, todos, staff, more: todos.length >= 100 });
+    // Reports: one task per report, named "CODE · Report · title", the report itself in the description.
+    let reports = [];
+    if (reportsList) {
+      const r = await cu(token, 'GET', `/list/${reportsList}/task?include_closed=true&order_by=created&reverse=false`);
+      reports = r.ok && r.data && Array.isArray(r.data.tasks) ? r.data.tasks.slice(0, 100).map(slim) : [];
+    }
+    return send(res, 200, { linked: true, tasks, todos, staff, reports, reportsList, more: todos.length >= 100 });
   }
 
   if (op === 'task') {
@@ -168,6 +183,39 @@ const handler = async (req, res) => {
     const back = okId(id) ? await cu(token, 'GET', `/task/${id}`) : { ok: false };
     const inList = Boolean(back.ok && back.data && back.data.list && String(back.data.list.id) === LISTS.req);
     return send(res, 200, { linked: true, done: true, id, verified: inList, now: inList ? null : { list: back.ok && back.data && back.data.list ? String(back.data.list.name || '') : '' } });
+  }
+
+  if (op === 'comments') {
+    if (!okId(b.id)) return send(res, 400, { message: 'That item has no usable id.' });
+    const r = await cu(token, 'GET', `/task/${b.id}/comment`);
+    if (!r.ok || !r.data) return send(res, 502, { message: 'ClickUp did not return the comments.' });
+    const comments = (Array.isArray(r.data.comments) ? r.data.comments : []).slice(0, 50).map((x) => ({ text: String(x.comment_text || '').slice(0, 2000), date: Number(x.date) || null, by: String((x.user && x.user.username) || '') }));
+    return send(res, 200, { linked: true, comments });
+  }
+
+  if (op === 'create_account') {
+    // A new kind of write, asked for by MK: Sloane's CRM accounts, approved in the office, made the way the CRM makes them.
+    const v = CRM.validAccount(b.name, b);
+    if (!v.ok) return send(res, 400, { message: v.problems.join(' ') });
+    const a = v.account;
+    const r = await cu(token, 'POST', `/list/${CRM.ACCOUNTS_LIST}/task`, { name: a.name, description: a.notes || undefined });
+    if (!r.ok || !r.data || !okId(r.data.id)) return send(res, 502, { message: 'The CRM account was not created.' });
+    const id = String(r.data.id);
+    const field = (fid, value) => cu(token, 'POST', `/task/${id}/field/${fid}`, { value });
+    const steps = [await field(CRM.FIELDS.BRANCH, [CRM.BRANCHES[a.branch]])];
+    if (a.sub_index !== null) steps.push(await field(a.branch === 'MCO' ? CRM.FIELDS.SUB_BRANCH_MCO : CRM.FIELDS.SUB_BRANCH_JTG, a.sub_index));
+    steps.push(await field(CRM.FIELDS.ACCOUNT_STATUS, CRM.STATUSES.indexOf(a.status)));
+    const ts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date());
+    await cu(token, 'POST', `/task/${id}/comment`, { comment_text: `[LOG] Entry created — Sloane (MKC office), approved by MK | ${ts}`, notify_all: false });
+    // Read it back: the right list, the branch label and the status.
+    const back = await cu(token, 'GET', `/task/${id}`);
+    const t = back.ok && back.data ? back.data : null;
+    const cf = t && Array.isArray(t.custom_fields) ? t.custom_fields : [];
+    const has = (fid) => cf.find((f) => f.id === fid);
+    const inList = Boolean(t && t.list && String(t.list.id) === CRM.ACCOUNTS_LIST);
+    const branchOk = Boolean(has(CRM.FIELDS.BRANCH) && JSON.stringify(has(CRM.FIELDS.BRANCH).value || '').includes(CRM.BRANCHES[a.branch]));
+    const fieldsOk = steps.every((x) => x.ok);
+    return send(res, 200, { linked: true, done: true, id, url: String((t && t.url) || r.data.url || ''), verified: inList && branchOk && fieldsOk, now: { list: inList ? 'Companies & Accounts' : String((t && t.list && t.list.name) || ''), branch: branchOk ? a.branch : 'not set', fields: fieldsOk ? 'all set' : 'some fields were not set' } });
   }
 
   return send(res, 400, { message: 'Unknown request.' });

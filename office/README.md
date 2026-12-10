@@ -8,6 +8,7 @@
     v5  2026-12-10  App icon; Office / Team layouts; person sheet with ⋯ menu and tabs.
     v6  2026-12-10  Checks and balances: second-assistant review, read-back, Checks board.
     v7  2026-12-10  Staff sync: bring in existing assistants, home lists, playbooks; transitions.
+    v8  2026-12-10  Operations: CRM accounts by Sloane, Reports, Team checklists, Activity, access.
 -->
 # MKC office
 
@@ -71,6 +72,7 @@ After adding or changing one, redeploy the project.
 | `api/turn.js` | One conversation turn, typed or spoken |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
+| `api/_crm.js` | The MKC CRM's list and field ids (from jtg-tools `mkc-crm`), so accounts made here match the CRM's own |
 | `api/review.js` | The second assistant's check of proposed changes (reads ClickUp through `clickup.js`, never writes) |
 | `vendor/supabase-2.119.2.js` | Supabase client, same copy Mission Control uses |
 
@@ -78,16 +80,16 @@ After adding or changing one, redeploy the project.
 
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
-`office_actions_review`, `office_staff_sync`.
+`office_actions_review`, `office_staff_sync`, `office_ops_v2`.
 
 | Table | Holds |
 |---|---|
 | `office_members` | Who may use the app. The server functions refuse anyone else. |
 | `office_conversations` | One row per conversation; `recap` is filled when it is finished |
 | `office_messages` | The transcript, turn by turn |
-| `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back |
+| `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back; `detail` for structured changes (a CRM account's fields, then its id and link) |
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
-| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to (Pia or Sloane), its `playbook`, its ClickUp `home_list_id`, and whether it was hired here or onboarded (`source`) |
+| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to (Pia or Sloane), its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`) |
 
 ## Checks and balances
 
@@ -110,6 +112,39 @@ No change reaches ClickUp on one assistant's word.
    changes that failed, did not land, wait on ClickUp or wait on MK, and
    approvals made over a warning. Each line has a button to act on it. The
    count shows on the Team log tile and on the office clock.
+
+## A team member's sheet
+
+Tabs: Requests, Projects, Reports, Team (Pia and Sloane only), Activity,
+About; a bot also has Setup.
+
+- **Reports**: what the member filed for MK to review, from the "Reports"
+  list in the SA - Digital Team folder (tasks named "CODE · Report ·
+  title", the report in the description). Read opens a reader in place;
+  markup is shown as text, never run. Discuss pins it to a conversation.
+- **Team**: everyone who reports to Pia or Sloane, with each one's
+  checklist. A checklist is drafted from the bot's duties ("Weekly: …")
+  until the manager confirms it; each item has a key, and a Run Log entry
+  whose job is that key ticks it off. A missed item reaches the Checks
+  board under the manager's name.
+- **Activity**: conversations, runs, changes made through the office (with
+  their read-back), and for a bot that works for a client, the activity
+  recorded on that client's CRM account.
+- **About**: duties, and what the member can affect: what it reads, what it
+  changes on its own, what waits for MK's approval, and what it never does.
+
+## CRM accounts
+
+Sloane can propose a new account in the MKC CRM (repo c3jumpw/jtg-tools,
+folder mkc-crm). Its records are ClickUp tasks; accounts live in the
+"Companies & Accounts" list. A proposal carries the branch (JTG, UNY, MCO,
+MKC SA), sub-branch and status. Pia's check reads every account already in
+the CRM: an exact name is stopped, a similar one flagged. On approval the
+office creates the account the CRM's way (same fields and values, and the
+CRM's "[LOG] Entry created" comment), then reads it back. Only Sloane may
+propose accounts. Note: the CRM also mirrors entries to its Google Sheet
+when it saves them, which an office-made account skips until it is next
+saved in the CRM; and Frontrow's sync picks up accounts by branch.
 
 ## Mission Control
 
