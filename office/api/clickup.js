@@ -11,6 +11,9 @@
  *     update   -> change one field on one task  { id, change, value }
  *     comment  -> add a comment                 { id, text }
  *     create   -> new task in the Requests list { name, description? }
+ *   Every change is read back from ClickUp afterwards: the answer carries
+ *   verified (true when ClickUp shows what was asked for) and now (what it shows).
+ *   read() is exported for api/review.js, which only reads.
  *   Without CLICKUP_TOKEN every op answers { linked:false } and the app
  *   queues approved changes instead.
  * ASSUMPTIONS
@@ -18,6 +21,7 @@
  *   - New tasks can only be created in the Requests list.
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
+ *   v2  2026-12-10  Read-back after every change; date_created on items; read() for reviews.
  */
 const { send, member, body, secret } = require('./_lib');
 
@@ -51,14 +55,20 @@ function slim(t) {
   return {
     id: String(t.id || ''), name: String(t.name || ''), status: String((t.status && t.status.status) || ''),
     closed: Boolean(t.status && (t.status.type === 'closed' || t.status.type === 'done')),
-    url: String(t.url || ''), due_date: t.due_date || null, date_updated: t.date_updated || null,
+    url: String(t.url || ''), due_date: t.due_date || null, date_updated: t.date_updated || null, date_created: t.date_created || null,
     priority: (t.priority && t.priority.priority) || null,
     list: { id: String((t.list && t.list.id) || ''), name: String((t.list && t.list.name) || '') },
     tags: Array.isArray(t.tags) ? t.tags.map((x) => ({ name: String(x.name || '') })) : []
   };
 }
 
-module.exports = async (req, res) => {
+/** A GET-only call, for routes that check ClickUp but must never change it. */
+function read(token, path) { return cu(token, 'GET', path); }
+
+/** The day of a ClickUp due date in New York, as YYYY-MM-DD. */
+function dayOf(ms) { const n = Number(ms); return n ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(n)) : ''; }
+
+const handler = async (req, res) => {
   if (req.method !== 'POST') return send(res, 405, { message: 'Use POST.' });
   const me = await member(req);
   if (!me) return send(res, 401, { message: 'Sign in to use the office.' });
@@ -109,7 +119,13 @@ module.exports = async (req, res) => {
     if (!payload) return send(res, 400, { message: 'That change is not one the office can make.' });
     const r = await cu(token, 'PUT', `/task/${b.id}`, payload);
     if (!r.ok) return send(res, 502, { message: change === 'status' ? 'ClickUp refused it. That status may not exist on the item\'s list.' : 'ClickUp refused the change.' });
-    return send(res, 200, { linked: true, done: true });
+    // Read it back: the change only counts as confirmed when ClickUp shows it.
+    const back = await cu(token, 'GET', `/task/${b.id}`);
+    if (!back.ok || !back.data) return send(res, 200, { linked: true, done: true, verified: false, now: null });
+    const t = back.data;
+    const now = { status: String((t.status && t.status.status) || ''), due: dayOf(t.due_date), priority: (t.priority && t.priority.priority) || 'none' };
+    const verified = change === 'status' ? now.status.toLowerCase() === value.toLowerCase() : change === 'due_date' ? now.due === value : String(now.priority).toLowerCase() === value.toLowerCase();
+    return send(res, 200, { linked: true, done: true, verified, now });
   }
 
   if (op === 'comment') {
@@ -117,7 +133,7 @@ module.exports = async (req, res) => {
     if (!okId(b.id) || !text) return send(res, 400, { message: 'A comment needs an item and some text.' });
     const r = await cu(token, 'POST', `/task/${b.id}/comment`, { comment_text: text, notify_all: false });
     if (!r.ok) return send(res, 502, { message: 'ClickUp did not save the comment.' });
-    return send(res, 200, { linked: true, done: true });
+    return send(res, 200, { linked: true, done: true, verified: Boolean(r.data && (r.data.id || r.data.hist_id)) });
   }
 
   if (op === 'create') {
@@ -125,8 +141,14 @@ module.exports = async (req, res) => {
     if (!name) return send(res, 400, { message: 'A request needs a title.' });
     const r = await cu(token, 'POST', `/list/${LISTS.req}/task`, { name, markdown_content: String(b.description || '').slice(0, 8000) || undefined });
     if (!r.ok || !r.data) return send(res, 502, { message: 'ClickUp did not create the request.' });
-    return send(res, 200, { linked: true, done: true, id: String(r.data.id || '') });
+    const id = String(r.data.id || '');
+    const back = okId(id) ? await cu(token, 'GET', `/task/${id}`) : { ok: false };
+    const inList = Boolean(back.ok && back.data && back.data.list && String(back.data.list.id) === LISTS.req);
+    return send(res, 200, { linked: true, done: true, id, verified: inList, now: inList ? null : { list: back.ok && back.data && back.data.list ? String(back.data.list.name || '') : '' } });
   }
 
   return send(res, 400, { message: 'Unknown request.' });
 };
+
+module.exports = handler;
+module.exports.read = read;

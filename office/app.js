@@ -13,7 +13,9 @@
  *   Memory       Supabase tables office_conversations, office_messages,
  *                office_actions, office_settings (own-rows security).
  *   Thinking     /api/turn and /api/recap (Gemini, or Claude when a key is set).
- *   ClickUp      /api/clickup (reads the team's lists; makes approved changes).
+ *   ClickUp      /api/clickup (reads the team's lists; makes approved changes and reads
+ *                each one back to confirm it).
+ *   Review       /api/review: the second assistant checks each proposed change.
  *   Voice in     Microphone -> 16 kHz mono WAV in the browser -> /api/turn. A recording can
  *                be paused and resumed; nothing leaves the device until Send.
  *   Mission      Reads the mission_* tables (Mission Control, same sign-in) and
@@ -37,6 +39,9 @@
  *   v4  2026-12-10  Mobile layout: an Office / Team switch with an illustrated office;
  *                   a person's sheet leads with the Plus, keeps settings behind a ⋯ menu
  *                   and puts the rest in tabs; icons on tabs, tiles and buttons.
+ *   v5  2026-12-10  Checks and balances: a second assistant reviews every proposed change
+ *                   before MK decides; every applied change is read back from ClickUp;
+ *                   a Checks board in the Team log shows what needs attention.
  * =========================================================================
  */
 (function () {
@@ -69,6 +74,8 @@
   var view = 'pa', busy = false, REC = null, recTimer = null;
   var MENU = null;  // whose ⋯ settings menu is open
   var TAB = {};     // the open tab on each team member's sheet
+  var LOGTAB = 'checks'; // the open tab on the Team log
+  var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
 
   function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [] }; }
 
@@ -193,7 +200,7 @@
   /* ---------- ClickUp data ---------- */
   function parseRun(t) {
     var parts = String(t.name || '').split(' · ').map(function (s) { return s.trim(); });
-    var r = { who: whoOf(t.name), job: parts[1] || parts[0] || 'Run', checks: [], waiting: 0, result: 'ok', at: num(t.date_updated), task: t };
+    var r = { who: whoOf(t.name), job: parts[1] || parts[0] || 'Run', checks: [], waiting: 0, result: 'ok', at: num(t.date_created) || num(t.date_updated), task: t }; // when the run was logged, not when the task was last touched
     parts.forEach(function (p) {
       var c = /^checked\s+(.+)$/i.exec(p); if (c) r.checks = c[1].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
       var w = /^(\d+)\s+waiting/i.exec(p); if (w) r.waiting = Number(w[1]);
@@ -583,6 +590,7 @@
       var row = { id: c.id, assistant: w, title: d.title, recap: recap, started_at: ended, ended_at: ended };
       past(w).unshift(row); CONV[w] = null; DECK[w] = { conv: row, actions: actions, idx: 0 };
       notice('');
+      if (actions.length) reviewDeck(w, c.messages.slice(), Boolean(c.priv)); // runs while MK reads the first slides
       speak(w, "Here's the recap. " + recap.topics.length + ' topics, ' + actions.length + ' updates for your approval, and ' + recap.context.length + ' questions for you.');
     } catch (e) { notice(e.message || 'The recap did not go through. Tap Finish and recap to try again.'); }
     busy = false; render();
@@ -597,6 +605,46 @@
     DECK[w] = { conv: row, actions: a.data || [], idx: 0 };
     render();
     var h = $('conv'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    // Changes proposed before reviews existed (or whose review failed) get checked now, from the saved transcript.
+    if (DECK[w].actions.some(function (x) { return x.state === 'pending' && !x.review; })) {
+      var ms = await sb.from('office_messages').select('role,content').eq('conversation_id', row.id).order('id', { ascending: true }).limit(200);
+      reviewDeck(w, (ms.data || []).filter(function (m) { return m.role !== 'note'; }), Boolean(row.recap && row.recap.priv));
+    }
+  }
+  /** Who checks whose work: Sloane checks Pia, Pia checks Sloane, a bot is checked by the one it reports to (Sloane when that is MK). */
+  function reviewerFor(w) {
+    if (w === 'pa') return 'ea'; if (w === 'ea') return 'pa';
+    var b = WHO[w] && WHO[w].row && WHO[w].row.reports_to; return b === 'pa' ? 'pa' : 'ea';
+  }
+  /** Redraw now, or as soon as MK leaves the text box he is typing in. */
+  function renderSoon() {
+    var a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) { a.addEventListener('blur', function once() { a.removeEventListener('blur', once); setTimeout(render, 0); }); return; }
+    render();
+  }
+  /** Have the second assistant check a recap's proposed changes. Each verdict is saved on its change. */
+  async function reviewDeck(w, transcript, priv) {
+    var d = DECK[w]; if (!d) return;
+    var todo = d.actions.filter(function (a) { return a.state === 'pending' && !a.review; }); if (!todo.length) return;
+    var rv = reviewerFor(w); d.reviewing = WHO[rv].name; d.reviewError = ''; renderSoon();
+    try {
+      var r = await api('/api/review', { author: w, reviewer: rv, persona: personaFor(w), model: turnModel(rv), private: Boolean(priv), // the server keeps a private transcript to Claude, or skips the re-read
+        transcript: transcript.slice(-60), updates: todo.map(function (a) { return { change: a.change, item_id: a.item_id || '', item: a.item || '', value: a.value, summary: a.summary }; }) });
+      todo.forEach(function (a, i) {
+        var x = r.reviews && r.reviews[i]; if (!x) return;
+        a.review = { by: r.by, verdict: x.verdict, notes: x.notes || [], at: r.at, rules: Boolean(r.rules), model: r.model || null };
+        sb.from('office_actions').update({ review: a.review }).eq('id', a.id).then(function (q) { if (q.error) notice('A review was not saved. It will run again when you open this recap.'); });
+      });
+    } catch (e) { d.reviewError = e.message || 'The check did not run.'; }
+    d.reviewing = null;
+    if (DECK[w] === d) renderSoon();
+  }
+  /** What ClickUp showed when a read-back did not match. */
+  function verifyNote(a, res) {
+    if (a.change === 'comment') return 'ClickUp did not confirm the comment.';
+    if (a.change === 'new_task') return 'The request was created, but not in the Requests list' + (res.now && res.now.list ? ' (it is in ' + res.now.list + ')' : '') + '.';
+    if (!res.now) return 'ClickUp did not return the item, so the change could not be confirmed.';
+    return 'ClickUp now shows ' + (a.change === 'status' ? 'status "' + res.now.status + '"' : a.change === 'due_date' ? (res.now.due ? 'due ' + res.now.due : 'no due date') : res.now.priority + ' priority') + '.';
   }
   /** Apply an approved update. With ClickUp linked it happens now; without, it is queued. */
   async function approve(w, a) {
@@ -605,20 +653,28 @@
     else {
       a.state = 'working'; render();
       try {
-        if (a.change === 'new_task') await api('/api/clickup', { op: 'create', name: WHO[w].code + ' · ' + a.value });
-        else if (a.change === 'comment') await api('/api/clickup', { op: 'comment', id: a.item_id, text: a.value });
-        else await api('/api/clickup', { op: 'update', id: a.item_id, change: a.change, value: a.value });
-        patch = { state: 'done', decided_at: new Date().toISOString(), applied_at: new Date().toISOString(), error: null };
+        var code = WHO[w] ? WHO[w].code : String(w).toUpperCase(), res;
+        if (a.change === 'new_task') res = await api('/api/clickup', { op: 'create', name: code + ' · ' + a.value });
+        else if (a.change === 'comment') res = await api('/api/clickup', { op: 'comment', id: a.item_id, text: a.value });
+        else res = await api('/api/clickup', { op: 'update', id: a.item_id, change: a.change, value: a.value });
+        var at = new Date().toISOString();
+        // A change counts as confirmed only when ClickUp, read back, shows it.
+        patch = { state: 'done', decided_at: at, applied_at: at, error: null, verified_at: res && res.verified ? at : null, verify_note: res && res.verified ? null : verifyNote(a, res || {}) };
       } catch (e) { patch = { state: 'failed', decided_at: new Date().toISOString(), error: String(e.message || 'Not applied').slice(0, 200) }; }
     }
+    // Approving over a reviewer's warning is allowed, and recorded.
+    if (a.review && a.review.verdict === 'warn' && !a.review.overridden) { a.review.overridden = true; patch.review = a.review; }
     Object.keys(patch).forEach(function (k) { a[k] = patch[k]; });
     render();
     await sb.from('office_actions').update(patch).eq('id', a.id);
-    if (patch.state === 'done') { await loadClickUp(); render(); }
+    await loadAudit();
+    if (patch.state === 'done') await loadClickUp();
+    render();
   }
   async function skip(a) {
     a.state = 'skipped'; render();
     await sb.from('office_actions').update({ state: 'skipped', decided_at: new Date().toISOString() }).eq('id', a.id);
+    await loadAudit(); render();
   }
 
   /* ---------- drawing: lists ---------- */
@@ -682,13 +738,28 @@
       d.actions.forEach(function (a) {
         var c = el('div', 'card'); c.appendChild(el('b', null, a.summary));
         c.appendChild(el('div', 'stamp', a.change === 'new_task' ? 'New request for ' + m.name : (a.change === 'comment' ? 'Comment on: ' : 'Change ' + a.change.replace('_', ' ') + ' on: ') + (a.item || '')));
+        var rv = a.review;
+        if (rv) {
+          var rb = el('div', 'review ' + rv.verdict);
+          rb.appendChild(setLabel(el('div', 'rvhead'), rv.verdict === 'ok' ? 'check' : rv.verdict === 'block' ? 'x' : 'info',
+            rv.verdict === 'ok' ? 'Checked by ' + rv.by : rv.verdict === 'block' ? rv.by + ' stopped this' : rv.by + ' flagged this' + (rv.overridden ? ' (you approved it anyway)' : '')));
+          (rv.notes || []).forEach(function (n) { rb.appendChild(el('div', 'rvnote', n)); });
+          c.appendChild(rb);
+        } else if (a.state === 'pending' && d.reviewing) c.appendChild(setLabel(el('div', 'review wait'), 'refresh', d.reviewing + ' is checking this…'));
+        else if (a.state === 'pending' && d.reviewError) c.appendChild(setLabel(el('div', 'review warn'), 'info', 'Not checked: ' + d.reviewError));
         if (a.state === 'pending') {
-          var row = el('div', 'row'), ok = ibtn('btn primary', 'check', 'Approve'), no = ibtn('btn', 'skip', 'Skip');
+          var blocked = rv && rv.verdict === 'block', warned = rv && rv.verdict === 'warn', waiting = !rv && Boolean(d.reviewing);
+          var row = el('div', 'row'), ok = ibtn('btn primary', 'check', warned ? 'Approve anyway' : !rv && !waiting ? 'Approve unchecked' : 'Approve'), no = ibtn('btn', 'skip', blocked ? 'Drop it' : 'Skip');
+          ok.disabled = waiting; if (warned) ok.className = 'btn warnbtn';
           ok.addEventListener('click', function () { approve(w, a); }); no.addEventListener('click', function () { skip(a); });
-          row.appendChild(ok); row.appendChild(no); c.appendChild(row);
+          if (!blocked) row.appendChild(ok); row.appendChild(no);
+          if (!rv && !waiting) { var rc = ibtn('linkbtn', 'refresh', 'Check again'); rc.addEventListener('click', function () { openPast(w, d.conv); }); row.appendChild(rc); }
+          c.appendChild(row);
         } else {
-          c.appendChild(el('span', 'st ' + (a.state === 'done' ? 'go' : a.state === 'failed' ? 'bad' : a.state === 'queued' ? 'wait' : ''),
-            a.state === 'done' ? 'Applied in ClickUp' : a.state === 'failed' ? (a.error || 'Not applied') : a.state === 'working' ? 'Applying…' : a.state === 'queued' ? 'Approved; waiting for ClickUp to be linked' : 'Skipped'));
+          var done = a.state === 'done';
+          c.appendChild(el('span', 'st ' + (done ? (a.verify_note ? 'bad' : 'go') : a.state === 'failed' ? 'bad' : a.state === 'queued' ? 'wait' : ''),
+            done ? (a.verified_at ? 'Applied and confirmed in ClickUp' : a.verify_note ? 'Did not land as approved: ' + a.verify_note : 'Applied in ClickUp')
+              : a.state === 'failed' ? (a.error || 'Not applied') : a.state === 'working' ? 'Applying and checking…' : a.state === 'queued' ? 'Approved; waiting for ClickUp to be linked' : 'Skipped'));
           if (a.state === 'failed') { var again = ibtn('btn', 'refresh', 'Try again'); again.addEventListener('click', function () { approve(w, a); }); c.appendChild(again); }
         }
         s4.appendChild(c);
@@ -1040,8 +1111,91 @@
       body.appendChild(say);
     }
   }
+  /** Proposed changes from the last 14 days, for the Checks board. */
+  async function loadAudit() {
+    var since = new Date(Date.now() - 14 * 864e5).toISOString();
+    var r = await sb.from('office_actions').select('id,conversation_id,assistant,change,item_id,item,value,summary,state,error,review,created_at,decided_at,applied_at,verified_at,verify_note').gte('created_at', since).order('created_at', { ascending: false }).limit(200);
+    if (!r.error) AUDIT = r.data || [];
+  }
+  function ago(ms) { var m = Math.round((Date.now() - ms) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' minutes ago' : m < 1440 ? Math.round(m / 60) + ' hour' + (Math.round(m / 60) === 1 ? '' : 's') + ' ago' : fmt(ms); }
+  /**
+   * What needs attention, worst first. Each check: { level bad|warn|info|ok, icon, title, detail, act }.
+   * Reporting: everyone on duty should log a run at least once a working day (Pia, Sloane and active bots).
+   * Changes: anything that failed, did not land, waits on ClickUp, waits on MK, or was approved over a warning.
+   */
+  function checks() {
+    var out = [], now = Date.now(), wd = new Date().getDay(), workday = wd >= 1 && wd <= 5;
+    function add(level, icon, title, detail, act) { out.push({ level: level, icon: icon, title: title, detail: detail || '', act: act || null }); }
+    if (CU.state === 'live') {
+      Object.keys(WHO).filter(function (k) { return WHO[k].builtin || WHO[k].status === 'active'; }).forEach(function (k) {
+        var p = S.per[k], m = WHO[k];
+        if (!p || !p.last) { add(m.builtin ? 'bad' : 'warn', 'activity', m.name + ' has no runs in the log', 'Every run should be logged in the Run Log as ' + m.code + '.', { kind: 'view', v: k }); return; }
+        var hrs = (now - p.last.at) / 36e5;
+        if (hrs > 72 || (workday && hrs > 26)) add('bad', 'activity', m.name + ' has not reported since ' + fmt(p.last.at), 'Expected at least once every working day.', { kind: 'view', v: k });
+        else add('ok', 'activity', m.name + ' reported ' + ago(p.last.at), p.last.job + (p.last.checks.length ? ' · checked ' + p.last.checks.join(', ') : ''));
+      });
+      S.runs.filter(function (r) { return r.result !== 'ok' && now - r.at < 7 * 864e5; }).slice(0, 5).forEach(function (r) {
+        add('bad', 'x', (WHO[r.who] ? WHO[r.who].name : r.who) + ': ' + r.job + ' failed', fmt(r.at), { kind: 'ask', who: r.who, task: r.task });
+      });
+      var old = S.openSync.filter(function (t) { return num(t.date_created) && now - num(t.date_created) > 3 * 864e5; });
+      if (old.length) add('warn', 'inbox', old.length + (old.length === 1 ? ' item has' : ' items have') + ' waited on you for more than 3 days', old.slice(0, 3).map(function (t) { return strip(t.name) || t.name; }).join(' · '), { kind: 'view', v: 'tray' });
+    } else add('warn', 'inbox', 'ClickUp is not linked', 'Runs, reports and waiting items cannot be checked without it.');
+    var failed = AUDIT.filter(function (a) { return a.state === 'failed'; }), queued = AUDIT.filter(function (a) { return a.state === 'queued'; }),
+      missed = AUDIT.filter(function (a) { return a.state === 'done' && a.verify_note; }), stale = AUDIT.filter(function (a) { return a.state === 'pending' && now - Date.parse(a.created_at) > 2 * 864e5; }),
+      over = AUDIT.filter(function (a) { return a.state === 'done' && a.review && a.review.overridden && now - Date.parse(a.decided_at || a.created_at) < 7 * 864e5; }),
+      confirmed = AUDIT.filter(function (a) { return a.verified_at && now - Date.parse(a.verified_at) < 7 * 864e5; }).length;
+    failed.slice(0, 5).forEach(function (a) { add('bad', 'x', 'Not applied: ' + a.summary, a.error || '', { kind: 'retry', a: a }); });
+    missed.slice(0, 5).forEach(function (a) { add('bad', 'info', 'Did not land as approved: ' + a.summary, a.verify_note, { kind: 'retry', a: a }); });
+    if (queued.length) add('warn', 'refresh', queued.length + (queued.length === 1 ? ' approved change is' : ' approved changes are') + ' waiting for ClickUp', queued.slice(0, 3).map(function (a) { return a.summary; }).join(' · '), CU.state === 'live' ? { kind: 'applyAll', list: queued } : null);
+    if (stale.length) add('warn', 'slides', stale.length + (stale.length === 1 ? ' proposed change is' : ' proposed changes are') + ' still waiting for your decision', stale.slice(0, 3).map(function (a) { return a.summary; }).join(' · '), { kind: 'open', a: stale[0] });
+    over.slice(0, 5).forEach(function (a) { add('info', 'check', 'Approved over a warning: ' + a.summary, ((a.review && a.review.notes) || [])[0] || ''); });
+    if (confirmed) add('ok', 'check', confirmed + (confirmed === 1 ? ' change' : ' changes') + ' confirmed in ClickUp this week', 'Each one was read back after it was applied.');
+    var rank = { bad: 0, warn: 1, info: 2, ok: 3 };
+    return out.sort(function (x, y) { return rank[x.level] - rank[y.level]; });
+  }
+  function issueCount() { return checks().filter(function (c) { return c.level === 'bad' || c.level === 'warn'; }).length; }
+  /** Act on a check: open the place it points to, or try a change again. */
+  async function runCheck(c) {
+    var x = c.act; if (!x) return;
+    if (x.kind === 'view') openView(x.v);
+    else if (x.kind === 'ask') askAbout(x.who, x.task);
+    else if (x.kind === 'retry') await approve(x.a.assistant, x.a);
+    else if (x.kind === 'applyAll') { for (var i = 0; i < x.list.length; i++) await approve(x.list[i].assistant, x.list[i]); }
+    else if (x.kind === 'open') {
+      var w = x.a.assistant, row = past(w).filter(function (r) { return r.id === x.a.conversation_id; })[0];
+      view = WHO[w] ? w : 'pa';
+      if (row) await openPast(w, row); else openView(view);
+    }
+  }
+  function viewChecks(body) {
+    var list = checks(), n = list.filter(function (c) { return c.level === 'bad' || c.level === 'warn'; }).length;
+    body.appendChild(setLabel(el('p', 'checksum ' + (n ? 'warn' : 'ok')), n ? 'info' : 'check', n ? n + (n === 1 ? ' thing needs' : ' things need') + ' your attention.' : 'All clear. Everyone is reporting and every change landed.'));
+    var ul = el('ul', 'rows checks');
+    list.forEach(function (c) {
+      var li = el('li', 'item chk-' + c.level), top = el('div', 'rt');
+      setLabel(top, c.icon, c.title); li.appendChild(top);
+      if (c.detail) li.appendChild(el('div', 'stamp', c.detail));
+      if (c.act) {
+        var label = { view: 'Open', ask: 'Ask about it', retry: 'Try again', applyAll: 'Apply them now', open: 'Open the recap' }[c.act.kind];
+        var b = ibtn('askbtn', { view: 'chevR', ask: 'chat', retry: 'refresh', applyAll: 'refresh', open: 'slides' }[c.act.kind], label);
+        b.addEventListener('click', function () { runCheck(c); }); var rm = el('div', 'rm'); rm.appendChild(b); li.appendChild(rm);
+      }
+      ul.appendChild(li);
+    });
+    body.appendChild(ul);
+  }
   function viewLog(body) {
-    $('sheetTitle').textContent = 'Team log'; $('sheetStamp').textContent = 'every background run, newest first';
+    var n = issueCount();
+    $('sheetTitle').textContent = 'Team log'; $('sheetStamp').textContent = n ? n + ' to look at' : 'all clear';
+    var bar = el('div', 'tabs'), panel = el('div', 'tabpanel'); bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Team log'); panel.setAttribute('role', 'tabpanel'); panel.id = 'tp-log';
+    [['checks', 'Checks', 'check', n], ['runs', 'Runs', 'activity', 0]].forEach(function (t) {
+      var b = ibtn('tab' + (LOGTAB === t[0] ? ' on' : ''), t[2], t[1]); b.setAttribute('role', 'tab'); b.id = 'tab-log-' + t[0]; b.setAttribute('aria-selected', LOGTAB === t[0] ? 'true' : 'false'); b.setAttribute('aria-controls', 'tp-log');
+      if (t[3]) b.appendChild(el('span', 'cnt', String(t[3])));
+      b.addEventListener('click', function () { LOGTAB = t[0]; render(); }); bar.appendChild(b);
+    });
+    body.appendChild(bar); body.appendChild(panel); panel.setAttribute('aria-labelledby', 'tab-log-' + LOGTAB);
+    if (LOGTAB === 'checks') { viewChecks(panel); return; }
+    body = panel;
     if (needClickUp(body)) return;
     var ul = el('ul', 'rows');
     if (!S.runs.length) ul.appendChild(el('li', 'empty', 'No runs logged yet.'));
@@ -1239,9 +1393,10 @@
       '<circle class="bd" id="sc-mcb" cx="212" cy="22" r="11" fill="var(--bad)"/><text class="bdt" id="sc-mcbt" x="212" y="26" text-anchor="middle"></text>' +
       '<rect class="hl" x="10" y="12" width="212" height="114" rx="7"/></g>' +
     // Team log clock
-    '<g class="obj" data-open="log" role="button" tabindex="0" aria-label="Team log">' +
+    '<g class="obj" data-open="log" role="button" tabindex="0" aria-label="Team log and checks">' +
       '<circle cx="290" cy="60" r="34" fill="var(--card)" stroke="var(--ink)" stroke-width="4"/><path d="M290 31v5M290 84v5M261 60h5M314 60h5" stroke="var(--muted)" stroke-width="2"/>' +
       '<line id="sc-hh" x1="290" y1="60" x2="290" y2="42" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><line id="sc-mh" x1="290" y1="60" x2="290" y2="35" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/><circle cx="290" cy="60" r="3.5" fill="var(--ink)"/>' +
+      '<circle class="bd" id="sc-logb" cx="318" cy="32" r="12" fill="var(--bad)"/><text class="bdt" id="sc-logt" x="318" y="36" text-anchor="middle"></text>' +
       '<circle class="hl" cx="290" cy="60" r="40"/><rect class="tagbg" x="252" y="102" width="76" height="18" rx="9"/><text class="tagtxt" x="290" y="115" text-anchor="middle">Team log</text></g>' +
     // The team wall: one frame per recruited bot
     '<text class="walllab" x="14" y="166">TEAM</text><g id="sc-team"></g>' +
@@ -1311,6 +1466,7 @@
     });
     badge('sc-todo', CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length);
     badge('sc-tray', S.openSync.length);
+    badge('sc-log', issueCount());
     // The team wall: up to six frames; past that, the sixth frame offers the full list.
     var wall = $('sc-team'); wall.textContent = '';
     var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; });
@@ -1365,7 +1521,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', 0, 'log']].forEach(function (t) {
+    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -1386,7 +1542,7 @@
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -1404,7 +1560,7 @@
     var st = await sb.from('office_settings').select('data').maybeSingle();
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
     await loadStaff();
-    await Promise.all([loadConversations(), loadClickUp(), loadMission()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.

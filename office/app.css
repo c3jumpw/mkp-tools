@@ -8,6 +8,7 @@
     v2  2026-12-10  Recording bar (see the v3 block below).
     v3  2026-12-10  Icons; header with logo and layout switch; the office scene;
                     the ⋯ settings menu and tabs on a person's sheet.
+    v4  2026-12-10  Reviews on proposed changes; the Checks board.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -257,3 +258,24 @@ a.askbtn{text-decoration:none;display:inline-block}
 .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .pill.ok::before{background:var(--good)}.pill.warn::before{background:var(--warn)}
 .pluslab b{font-size:18px}.pluslab small{display:block}
+
+/* v5: checks and balances */
+.review{border-radius:8px;padding:7px 9px;font-size:13.5px;display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);background:var(--paper)}
+.review.ok{border-color:var(--good)}.review.ok .rvhead{color:var(--good)}
+.review.warn{border-color:var(--warn)}.review.warn .rvhead{color:var(--warn)}
+.review.block{border-color:var(--bad)}.review.block .rvhead{color:var(--bad)}
+.review.wait{flex-direction:row;align-items:center;gap:6px;color:var(--muted)}
+.review.wait .ic{animation:spin 1.2s linear infinite}
+.rvhead{display:flex;align-items:center;gap:6px;font-weight:600}
+.rvnote{color:var(--ink);padding-left:1.7em;overflow-wrap:anywhere}
+.btn.warnbtn{background:var(--warn);border-color:var(--warn);color:#fff}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tabs:has(> .tab:nth-child(2):last-child){grid-auto-columns:minmax(0,160px)}
+.checksum{display:flex;align-items:center;gap:8px;font-weight:600;margin:4px 0 6px}
+.checksum.ok{color:var(--good)}.checksum.warn{color:var(--warn)}
+.checks li.item .rt{display:flex;align-items:flex-start;gap:8px}
+.checks li.item .rt .ic{margin-top:.15em}
+.checks li.item>.stamp{padding-left:calc(1.15em + 8px);margin-top:2px;overflow-wrap:anywhere}
+.checks li.item>.rm{padding-left:calc(1.15em + 8px)}
+.chk-bad .rt .ic{color:var(--bad)}.chk-warn .rt .ic{color:var(--warn)}.chk-ok .rt .ic{color:var(--good)}.chk-info .rt .ic{color:var(--muted)}
+.chk-ok .rt{font-weight:500}
