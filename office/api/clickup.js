@@ -1,0 +1,132 @@
+/**
+ * clickup.js — POST /api/clickup
+ * PURPOSE  The office's only door to ClickUp. Reads the digital team's
+ *          lists and MK's dated tasks, reads one item in full, and makes the
+ *          changes MK approved (status, due date, priority, comment, new
+ *          request). The ClickUp token stays on the server.
+ * DATA FLOW
+ *   Browser sends { op, ... }. Ops:
+ *     team     -> { linked, tasks[], todos[] }  the four team lists + MK's tasks due within 7 days
+ *     task     -> { item }                      one item with description and its list's statuses
+ *     update   -> change one field on one task  { id, change, value }
+ *     comment  -> add a comment                 { id, text }
+ *     create   -> new task in the Requests list { name, description? }
+ *   Without CLICKUP_TOKEN every op answers { linked:false } and the app
+ *   queues approved changes instead.
+ * ASSUMPTIONS
+ *   - Workspace, list and user ids are fixed below; none is a secret.
+ *   - New tasks can only be created in the Requests list.
+ * VERSION HISTORY
+ *   v1  2026-12-10  Initial version.
+ */
+const { send, member, body, secret } = require('./_lib');
+
+const API = 'https://api.clickup.com/api/v2';
+const TEAM = '25724879';
+const MK = '63106208';
+const LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
+const PRIORITY = { urgent: 1, high: 2, normal: 3, low: 4, none: null };
+const okId = (v) => /^[A-Za-z0-9_-]{5,20}$/.test(String(v || ''));
+
+/** One ClickUp call. Returns { ok, status, data }. */
+async function cu(token, method, path, payload) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(API + path, {
+      method, signal: ctrl.signal,
+      headers: { Authorization: token, 'Content-Type': 'application/json' },
+      body: payload ? JSON.stringify(payload) : undefined
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* empty body */ }
+    return { ok: r.ok, status: r.status, data };
+  } catch (e) {
+    return { ok: false, status: 0, data: null };
+  } finally { clearTimeout(t); }
+}
+
+/** The fields the app uses, in the shape it expects. */
+function slim(t) {
+  return {
+    id: String(t.id || ''), name: String(t.name || ''), status: String((t.status && t.status.status) || ''),
+    closed: Boolean(t.status && (t.status.type === 'closed' || t.status.type === 'done')),
+    url: String(t.url || ''), due_date: t.due_date || null, date_updated: t.date_updated || null,
+    priority: (t.priority && t.priority.priority) || null,
+    list: { id: String((t.list && t.list.id) || ''), name: String((t.list && t.list.name) || '') },
+    tags: Array.isArray(t.tags) ? t.tags.map((x) => ({ name: String(x.name || '') })) : []
+  };
+}
+
+module.exports = async (req, res) => {
+  if (req.method !== 'POST') return send(res, 405, { message: 'Use POST.' });
+  const me = await member(req);
+  if (!me) return send(res, 401, { message: 'Sign in to use the office.' });
+  const token = secret('CLICKUP_TOKEN');
+  if (!token) return send(res, 200, { linked: false });
+  const b = body(req);
+  const op = String(b.op || '');
+
+  if (op === 'team') {
+    const week = Date.now() + 7 * 864e5;
+    const calls = Object.keys(LISTS).map((k) => cu(token, 'GET', `/list/${LISTS[k]}/task?include_closed=true&subtasks=true&order_by=updated`));
+    calls.push(cu(token, 'GET', `/team/${TEAM}/task?assignees[]=${MK}&due_date_lt=${week}&include_closed=false&order_by=due_date&subtasks=true`));
+    const out = await Promise.all(calls);
+    if (out.some((r) => r.status === 401)) return send(res, 502, { message: 'ClickUp rejected the token. Check CLICKUP_TOKEN in the Vercel project.' });
+    if (out.every((r) => !r.ok)) return send(res, 502, { message: 'ClickUp did not answer. It will be tried again.' });
+    const tasks = [];
+    out.slice(0, 4).forEach((r) => { if (r.ok && r.data && Array.isArray(r.data.tasks)) r.data.tasks.forEach((t) => tasks.push(slim(t))); });
+    const mine = out[4];
+    const todos = mine.ok && mine.data && Array.isArray(mine.data.tasks) ? mine.data.tasks.map(slim) : [];
+    return send(res, 200, { linked: true, tasks, todos, more: todos.length >= 100 });
+  }
+
+  if (op === 'task') {
+    if (!okId(b.id)) return send(res, 400, { message: 'That item has no usable id.' });
+    const r = await cu(token, 'GET', `/task/${b.id}?include_markdown_description=true`);
+    if (!r.ok || !r.data) return send(res, 502, { message: 'ClickUp did not return that item.' });
+    const t = r.data;
+    let statuses = [];
+    if (t.list && t.list.id) {
+      const l = await cu(token, 'GET', `/list/${t.list.id}`);
+      if (l.ok && l.data && Array.isArray(l.data.statuses)) statuses = l.data.statuses.map((s) => String(s.status || '')).filter(Boolean);
+    }
+    const item = slim(t);
+    item.description = String(t.markdown_description || t.text_content || t.description || '').slice(0, 5000);
+    item.assignees = Array.isArray(t.assignees) ? t.assignees.map((a) => String(a.username || '')).filter(Boolean) : [];
+    item.statuses = statuses;
+    return send(res, 200, { linked: true, item });
+  }
+
+  if (op === 'update') {
+    if (!okId(b.id)) return send(res, 400, { message: 'That item has no usable id.' });
+    const change = String(b.change || '');
+    const value = String(b.value || '');
+    let payload = null;
+    if (change === 'status' && value) payload = { status: value };
+    else if (change === 'due_date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) payload = { due_date: Date.parse(value + 'T17:00:00Z'), due_date_time: false };
+    else if (change === 'priority' && value in PRIORITY) payload = { priority: PRIORITY[value] };
+    if (!payload) return send(res, 400, { message: 'That change is not one the office can make.' });
+    const r = await cu(token, 'PUT', `/task/${b.id}`, payload);
+    if (!r.ok) return send(res, 502, { message: change === 'status' ? 'ClickUp refused it. That status may not exist on the item\'s list.' : 'ClickUp refused the change.' });
+    return send(res, 200, { linked: true, done: true });
+  }
+
+  if (op === 'comment') {
+    const text = String(b.text || '').trim().slice(0, 4000);
+    if (!okId(b.id) || !text) return send(res, 400, { message: 'A comment needs an item and some text.' });
+    const r = await cu(token, 'POST', `/task/${b.id}/comment`, { comment_text: text, notify_all: false });
+    if (!r.ok) return send(res, 502, { message: 'ClickUp did not save the comment.' });
+    return send(res, 200, { linked: true, done: true });
+  }
+
+  if (op === 'create') {
+    const name = String(b.name || '').trim().slice(0, 200);
+    if (!name) return send(res, 400, { message: 'A request needs a title.' });
+    const r = await cu(token, 'POST', `/list/${LISTS.req}/task`, { name, markdown_content: String(b.description || '').slice(0, 8000) || undefined });
+    if (!r.ok || !r.data) return send(res, 502, { message: 'ClickUp did not create the request.' });
+    return send(res, 200, { linked: true, done: true, id: String(r.data.id || '') });
+  }
+
+  return send(res, 400, { message: 'Unknown request.' });
+};
