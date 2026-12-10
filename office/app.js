@@ -63,6 +63,9 @@
  *                   chat, logs to the office at the end, and sends ClickUp changes for approval.
  *   v10 2026-12-10  Voices: each recruited member has a female or male voice, used for read-aloud
  *                   replies and for its drawn face on the cards (initials before).
+ *   v11 2026-12-10  Claude first: a member with a Claude link opens on its latest update and a
+ *                   "Talk in Claude" button; talking in the office moves behind "Talk here instead".
+ *                   Claude chats log as they go, with a change log on the recap.
  * =========================================================================
  */
 (function () {
@@ -1003,6 +1006,18 @@
     if (busy && !CONV[w]) { host.appendChild(el('p', 'empty', m.name + ' is writing up the conversation…')); return; }
     if (DECK[w] && !CONV[w]) host.appendChild(deck(w));
     if (!CONV[w]) {
+      var lt = DECK[w] ? null : latestCard(w); if (lt) host.appendChild(lt);
+      var cl = claudeLink(w), inapp = el('div', 'inapp');
+      if (cl) {
+        var go = el('a', 'claudego'); go.href = cl; go.target = '_blank'; go.rel = 'noopener';
+        go.appendChild(svgIcon('chat')); var gl = el('div', 'pluslab'); gl.appendChild(el('b', null, 'Talk with ' + m.name + ' in Claude'));
+        gl.appendChild(el('small', null, 'What you settle there shows up here.')); go.appendChild(gl); go.appendChild(svgIcon('external'));
+        host.appendChild(go);
+        var alt = ibtn('linkbtn', 'plus', 'Talk here instead'); alt.setAttribute('aria-expanded', 'false');
+        alt.addEventListener('click', function () { inapp.hidden = !inapp.hidden; alt.setAttribute('aria-expanded', inapp.hidden ? 'false' : 'true'); });
+        inapp.hidden = true; host.appendChild(alt);
+      }
+      host.appendChild(inapp); host = inapp;
       var start = el('div', 'start'), plus = el('button', 'plus'), lab = el('div', 'pluslab'), opts = el('div', 'startopts'), talk = setLabel(el('button', 'btn primary'), 'mic', 'Talk'), write = setLabel(el('button', 'btn'), 'pencil', 'Write');
       plus.appendChild(svgIcon('plus'));
       plus.type = talk.type = write.type = 'button'; plus.setAttribute('aria-label', 'New conversation with ' + m.name); plus.setAttribute('aria-expanded', 'false'); opts.hidden = true;
@@ -1101,6 +1116,27 @@
     $('sheetTools').appendChild(more); flagMore(w);
     var conv = el('div', 'conv'); conv.id = 'conv'; body.appendChild(conv); conversation(w, conv);
     personTabs(w, body);
+  }
+  /**
+   * The member's latest update: its newest logged conversation, with the change log a Claude chat keeps on the
+   * recap (recap.log), or the first topic, and the next steps. All of it is set as text.
+   */
+  function latestCard(w) {
+    var r = past(w)[0]; if (!r) return null;
+    var rc = r.recap || {}, box = el('div', 'card latest');
+    box.appendChild(setLabel(el('b', 'lt-h'), 'info', 'Latest: ' + (r.title || 'Conversation')));
+    var meta = el('div', 'rm'); meta.appendChild(el('span', 'stamp', fmt(Date.parse(r.ended_at || r.started_at))));
+    if (r.source === 'claude_chat') meta.appendChild(el('span', 'st', 'From a Claude chat'));
+    box.appendChild(meta);
+    var log = (Array.isArray(rc.log) ? rc.log : []).map(function (x) { return String(typeof x === 'string' ? x : (x && x.t) || '').trim(); }).filter(Boolean).slice(-5).reverse();
+    if (log.length) { var ul = el('ul', 'loglines'); log.forEach(function (t) { ul.appendChild(el('li', null, t.slice(0, 240))); }); box.appendChild(ul); }
+    else if (rc.topics && rc.topics[0]) box.appendChild(el('p', 'lt-p', String(rc.topics[0].summary || rc.topics[0].title || '').slice(0, 300)));
+    var next = (Array.isArray(rc.next) ? rc.next : []).slice(0, 3);
+    if (next.length) { box.appendChild(el('div', 'stamp', 'Next')); var nl = el('ul', 'loglines'); next.forEach(function (n) { nl.appendChild(el('li', null, String(n).slice(0, 200))); }); box.appendChild(nl); }
+    var row = el('div', 'rm'), ob = ibtn('askbtn', 'slides', 'Open recap'); ob.addEventListener('click', function () { openPast(w, r); }); row.appendChild(ob);
+    if (r.source === 'claude_chat' && /^https:\/\//.test(r.link || '')) { var lk = setLabel(el('a', 'open'), 'external', 'Open chat'); lk.href = r.link; lk.target = '_blank'; lk.rel = 'noopener'; row.appendChild(lk); }
+    box.appendChild(row);
+    return box;
   }
   /** A dot on ⋯ while a team member is on a model other than their default, so a temporary switch is never forgotten. */
   function flagMore(w) {
@@ -1588,12 +1624,12 @@
   function logPrompt(w) {
     var m = WHO[w], code = w;
     return [
-      'OFFICE LOG: write this conversation into my MKC office, so the office remembers it.',
+      'OFFICE LOG: write this conversation into my MKC office, so the office remembers it. If you already logged this chat, update that conversation (step 5) instead of creating a new one.',
       'You are ' + m.name + ' (' + m.title + ', team code ' + code + '). Use the Supabase connector, project gnhrdsndmjswkmcmoamr, execute_sql. Use dollar quoting ($q$…$q$) for every text and JSON value. My account id is ' + (ME || '<ask me>') + '.',
       '',
       '1. The conversation and its recap:',
       "insert into public.office_conversations (user_id, assistant, mode, title, status, recap, started_at, ended_at, source, link) values ('" + (ME || '<id>') + "', '" + code + "', 'write', $q$<title, at most 8 words>$q$, 'recapped', $q$<recap JSON>$q$::jsonb, now(), now(), 'claude_chat', <this chat's address in $q$…$q$, or null>) returning id;",
-      'The recap JSON is {"topics":[{"title":"","summary":""}],"qa":[{"q":"","a":""}],"context":[{"q":"a question I still need to answer","a":"","saved":false}],"next":["who does what next"],"priv":false}. Set "priv" to true if we discussed Mission Control (my plan, habits or money).',
+      'The recap JSON is {"topics":[{"title":"","summary":""}],"qa":[{"q":"","a":""}],"context":[{"q":"a question I still need to answer","a":"","saved":false}],"next":["who does what next"],"log":[{"at":"<ISO time>","t":"Done: … or Decided: … or Found: …"}],"priv":false}. "log" is the change log: one short line per thing done, decided or found out, oldest first. Set "priv" to true if we discussed Mission Control (my plan, habits or money).',
       '',
       "2. The key turns (at most 20, my requests and your commitments, in order): insert into public.office_messages (conversation_id, user_id, role, content, model) values (<id from step 1>, '" + (ME || '<id>') + "', 'user' or 'assistant', $q$<text>$q$, 'claude-chat'), …;",
       '',
@@ -1603,7 +1639,8 @@
       "insert into public.office_actions (user_id, conversation_id, assistant, change, item_id, item, value, summary, state, applied_at) values ('" + (ME || '<id>') + "', <id from step 1>, '" + code + "', <status | due_date | priority | comment | new_task" + (w === 'ea' ? ' | new_account' : '') + ">, $q$<ClickUp task id or empty>$q$, $q$<item name>$q$, $q$<new value>$q$, $q$<one sentence>$q$, <'done' or 'pending'>, <now() or null>);",
       (w === 'ea' ? "For new_account also set detail = $q${\"branch\":\"MCO\",\"sub_branch\":\"BCM\",\"status\":\"Active\",\"notes\":\"…\"}$q$::jsonb." : ''),
       '',
-      '4. Tell me the conversation id and what you logged. Never put passwords, account numbers or verification codes in any of it.'
+      '4. Tell me the conversation id and what you logged. Never put passwords, account numbers or verification codes in any of it.',
+      '5. Later in the same chat, keep that one conversation current instead of adding another: update public.office_conversations set title = $q$<title>$q$, recap = $q$<the whole recap JSON, with the new log lines added>$q$::jsonb, ended_at = now(), updated_at = now() where id = <id from step 1> and user_id = \'' + (ME || '<id>') + '\'; then add the new key turns (step 2) and changes (step 3).'
     ].filter(function (x) { return x !== ''; }).join('\n');
   }
   /**
@@ -1653,7 +1690,8 @@
       'When MK agrees to a change to one of his tasks (a status, a due date, a priority, a comment, a new request' + (w === 'ea' ? ', a new CRM account' : '') + '), do not make it through the ClickUp connector. Record it as a pending change when you log the chat (below). MK approves it in the office with one tap after ' + (w === 'pa' ? 'Sloane' : w === 'ea' ? 'Pia' : 'your manager') + ' has checked it, and the office makes it with its own ClickUp access and reads it back. That keeps the approval trail and saves ClickUp calls.',
       bot ? 'You write directly only where the office contract below allows.' : 'You write directly only to the digital team\'s own lists in the "SA - Digital Team" folder: Daily Sync 1600400000011899, Run Log 1600400000011900, Clean-up Projects 1600400000011901, Requests 1600400000011903, and the Reports list.',
       '',
-      'WHEN MK SAYS "log it" OR "wrap up", and on your own at the end of any chat in which you made or agreed to changes, write the chat into the office:',
+      'KEEP THE OFFICE CURRENT AS YOU GO',
+      'MK sees your work on your profile in the office, not in this chat. After the first exchange in a chat that decides, does or finds out something, write the chat into the office (steps 1 to 4 below) and keep its conversation id. After each later decision or piece of work in the same chat, add a line to the change log and bring that same conversation up to date (step 5). When MK says "log it" or "wrap up", make sure it is complete.',
       logPrompt(w),
       '',
       'CLICKUP BUDGET',

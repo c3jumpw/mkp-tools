@@ -187,6 +187,13 @@ network holds back the stream, the server's single JSON answer still works.
 
 ## Claude chats and the office
 
+Conversations happen in Claude; the office is the hub that shows what each
+member did. A member with a Claude link (Pia's and Sloane's in their ⋯ menu,
+a bot's in Edit profile) opens on its latest update (the newest logged
+conversation: its change log, newest first, and its next steps) and a
+"Talk with <name> in Claude" button. Talking in the office itself is still
+there, behind "Talk here instead".
+
 Best set-up: one Claude project per member. The member's ⋯ menu has "Copy
 project instructions"; paste them into the project's instructions. Every
 chat in the project then:
@@ -194,7 +201,11 @@ chat in the project then:
 - runs one Supabase query at the start (`pickupSql()` in `app.js`): the
   member's last five conversations with their open questions, its changes
   waiting for MK, its own profile and checklist (bots), and its team;
-- writes itself into the office when MK says "log it" or "wrap up";
+- writes itself into the office as it goes: after the first exchange that
+  decides or does something it creates the conversation, then keeps that
+  same row current, adding a line to the recap's change log (`recap.log`)
+  for each thing done, decided or found out; "log it" makes sure it is
+  complete;
 - sends changes to MK's ClickUp tasks as pending changes, so the office
   checks them, MK approves them, and the office makes them with its own
   ClickUp access;

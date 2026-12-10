@@ -12,6 +12,7 @@
     v5  2026-12-10  Hiring desk switch; bot profile editing; transitions.
     v6  2026-12-10  Report reader; access grid; team checklists.
     v7  2026-12-10  Requests waiting cards; Open in Claude.
+    v8  2026-12-10  Latest update card; Talk in Claude.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -331,3 +332,13 @@ a.more{color:var(--ink);text-decoration:none}
 /* v9: drawn faces for recruited members */
 .person .face.drawn svg{width:92%}
 .person.small .face.drawn{place-items:end center}.person.small .face.drawn svg{width:96%}
+
+/* v10: Claude first */
+.latest{margin:2px 0 10px}.latest .lt-h{display:flex;align-items:flex-start;gap:6px}
+.latest .lt-p{margin:6px 0 0;color:var(--ink)}
+.loglines{margin:6px 0 4px;padding-left:18px;display:grid;gap:3px}.loglines li{line-height:1.35}
+.claudego{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--me,var(--ea));color:#fff;text-decoration:none;margin:4px 0 6px}
+.claudego .pluslab b{display:block;color:inherit}.claudego .pluslab small{color:inherit;opacity:.9}.claudego .pluslab{flex:1}
+.claudego .ic{width:22px;height:22px;flex:none}
+.claudego:active{transform:scale(.98)}
+@media (prefers-reduced-motion: reduce){.claudego:active{transform:none}}
