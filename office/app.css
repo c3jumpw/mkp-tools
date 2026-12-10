@@ -11,6 +11,7 @@
     v4  2026-12-10  Reviews on proposed changes; the Checks board.
     v5  2026-12-10  Hiring desk switch; bot profile editing; transitions.
     v6  2026-12-10  Report reader; access grid; team checklists.
+    v7  2026-12-10  Requests waiting cards; Open in Claude.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -319,3 +320,10 @@ a.askbtn{text-decoration:none;display:inline-block}
 .tchead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .tchead b{font-family:var(--display);font-size:16px;color:var(--me,var(--ink))}
 .tabs.six .tab{font-size:10.5px}
+
+/* v8: waiting-on-you cards, Open in Claude */
+.waitcard{margin:6px 0}.waitcard b{display:flex;align-items:flex-start;gap:6px}.waitcard .askbtn{align-self:flex-start}
+.waitcard .ask{margin-top:4px}
+a.more{color:var(--ink);text-decoration:none}
+.claudebtn .ic{width:20px;height:20px}
+.menu input[type=url]{min-width:0;flex:1 1 160px;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:var(--card)}

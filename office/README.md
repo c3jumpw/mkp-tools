@@ -118,6 +118,11 @@ No change reaches ClickUp on one assistant's word.
 Tabs: Requests, Projects, Reports, Team (Pia and Sloane only), Activity,
 About; a bot also has Setup.
 
+- **Requests**: two parts. "Waiting on you" holds what the member needs
+  from MK: questions left open in its recaps (answer them in place; the
+  answer is saved on the recap), changes waiting for approval (Open the
+  recap), and the Daily Sync items its scheduled runs posted. "Asked of
+  <name>" is the Requests list in ClickUp. The tab's count is both.
 - **Reports**: what the member filed for MK to review, from the "Reports"
   list in the SA - Digital Team folder (tasks named "CODE · Report ·
   title", the report in the description). Read opens a reader in place;
@@ -166,6 +171,34 @@ plan still happens in Mission Control (https://mission.mkcworkspace.com).
   recording and nothing else. Claude then answers with the plan.
 - **The one write.** A recap of a check-in or review can carry a coach
   note. It is added to `mission_coach_log` only when the person taps Save.
+
+## Speed
+
+Replies stream: `/api/turn` with `stream: true` answers as server-sent
+events (`transcript`, `delta`, `done`, `error`), the reply builds up on
+screen as it is written, and each finished sentence is spoken while the
+next is written. The line under the reply shows how long it took. On
+Claude, the persona and team context are sent as a cached block, so a
+second turn in a conversation reads them from the cache; the time and the
+item in focus sit outside that block. A voice note is first written down by
+Gemini Flash-Lite (the audio only, no context), then answered by the chosen
+model. Flash-Lite answers fastest; Sonnet and Opus think longer. If a
+network holds back the stream, the server's single JSON answer still works.
+
+## Claude chats and the office
+
+Each member can have a Claude chat or project: Pia's and Sloane's
+addresses are set in their ⋯ menu, a bot's is its link in the registry. The
+chat icon in the sheet's header opens it. Chats in Claude run on the Claude
+plan, not on the API key.
+
+The office cannot read claude.ai chats. Instead, the ⋯ menu has "Copy the
+office-log prompt": pasted at the end of a chat, it has the chat write its
+recap, up to 20 key turns and its changes into the office tables with the
+Supabase connector, marked `source = 'claude_chat'` with a link back.
+Changes it already made are recorded as done; changes still to make arrive
+as pending and go through the same check and approval as any other. A
+logged chat shows in History and Activity as "From a Claude chat".
 
 ## How voice works
 
@@ -231,3 +264,5 @@ hiring desk writes this contract into the build prompt it produces.
   are counted over the last 45 days.
 - Turn-based voice: tap Talk, speak, tap Send. Hands-free conversation is a
   later step.
+- A Claude chat reaches the office only when its office-log prompt is run;
+  the office does not watch chats on its own.

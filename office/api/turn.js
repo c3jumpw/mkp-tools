@@ -20,8 +20,13 @@
  *                   plan data is dropped from any turn that is not private.
  *   v3  2026-12-10  Reports the Gemini model that really answered when an overloaded one was skipped.
  *   v4  2026-12-10  A bot with a playbook answers by it.
+ *   v5  2026-12-10  Speed: with stream:true the reply is sent as server-sent events while it is
+ *                   written (transcript, then delta pieces, then done). A spoken turn is first
+ *                   written down by the fastest Gemini model, then answered like a typed one.
+ *                   The system prompt is split into a stable part (cached by Claude) and the
+ *                   moment (time, focus).
  */
-const { send, member, body, pickModel, claudeFor, models, gemini, ask, parseJson, WHO, personaOf } = require('./_lib');
+const { send, member, body, pickModel, claudeFor, models, gemini, ask, streamReply, parseJson, WHO, personaOf } = require('./_lib');
 
 const MAX_AUDIO_B64 = 4 * 1024 * 1024;
 
@@ -35,13 +40,17 @@ function systemFor(w, context, persona) {
     'Never invent facts. You cannot change anything during the conversation: when MK asks for a change (mark something done, move a date, add a note, create a task), ' +
     'say you will put it in the recap for his approval, and never say it is done. Never claim to have sent, paid, booked or signed anything.';
   if (who.playbook) s += '\n\nHOW YOU WORK (your playbook; follow it):\n' + who.playbook;
+  let moment = '';
   if (focus) {
-    s += `\n\nMK is talking about ONE specific item: ${JSON.stringify(focus).slice(0, 5000)}. ` +
+    moment += `MK is talking about ONE specific item: ${JSON.stringify(focus).slice(0, 5000)}. ` +
       'If he asks what it is or where it stands, explain in plain words: what it is, where it lives, its status and dates, what its description says, and one suggested next step, then ask what he wants to do with it.';
   }
   const rest = Object.assign({}, context || {});
   const mc = rest.missionControl;
   delete rest.missionControl;
+  // The moment changes every turn; keeping it out of the stable part lets Claude reuse its cache.
+  if (rest.now) moment = 'Right now it is ' + String(rest.now).slice(0, 80) + '.' + (moment ? '\n\n' + moment : '');
+  delete rest.now; delete rest.focus;
   s += `\n\nOFFICE DATA:\n${JSON.stringify(rest).slice(0, 24000)}`;
   if (mc) {
     s += '\n\nMISSION CONTROL (private): this is MK\'s 90-day plan app: his habits, Top 4 for the day, quests, coach log' + (mc.money ? ' and money' : '') + '. ' +
@@ -50,7 +59,43 @@ function systemFor(w, context, persona) {
       'You cannot tick a habit or edit the plan from here: he does that in Mission Control. A note worth keeping goes in the recap, where he can save it to the coach log.' +
       `\n${JSON.stringify(mc).slice(0, 18000)}`;
   }
-  return s;
+  return { stable: s, volatile: moment };
+}
+
+/** Write down a recording with the fastest Gemini model. Gemini gets the audio and nothing else. */
+async function transcribe(audio) {
+  const fast = models().find((x) => x.id === 'gemini-fast' && x.available) || models().find((x) => x.provider === 'gemini' && x.available);
+  if (!fast) return { ok: false, message: 'Voice needs GEMINI_API_KEY in the Vercel project.' };
+  const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audio.mime || '')) ? audio.mime : 'audio/wav';
+  const t = await gemini(fast.model, { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: audio.data } }, { text: 'Write down exactly what is said in this recording. Reply with the words only. If nothing intelligible is said, reply with nothing.' }] }], maxTokens: 1024, timeoutMs: 30000 });
+  return t.ok ? { ok: true, text: t.text.trim().slice(0, 4000) } : t;
+}
+
+/**
+ * The streaming answer: events "transcript" {text}, "delta" {t}, then "done" {reply, model}
+ * or "error" {message}. Nothing changes anywhere; the browser saves the turn.
+ */
+async function streamTurn(res, o) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (res.flushHeaders) res.flushHeaders();
+  const ev = (name, data) => res.write('event: ' + name + '\ndata: ' + JSON.stringify(data) + '\n\n');
+  let said = o.said;
+  if (o.audio) {
+    if (o.audio.data.length > MAX_AUDIO_B64) { ev('error', { message: 'That recording is too long. Keep it under about a minute.' }); return res.end(); }
+    const t = await transcribe(o.audio);
+    if (!t.ok) { ev('error', { message: t.message }); return res.end(); }
+    said = t.text;
+    ev('transcript', { text: said });
+    if (!said) { ev('done', { reply: "I couldn't make that out. Could you say it again?", model: o.m.id }); return res.end(); }
+  }
+  if (!said) { ev('error', { message: 'Say or write something first.' }); return res.end(); }
+  const r = await streamReply(o.m, { system: o.system, history: o.history.concat([{ role: 'user', content: said }]), maxTokens: 1200 }, (piece) => ev('delta', { t: piece }));
+  if (!r.ok) ev('error', { message: r.message });
+  else ev('done', { reply: r.text.slice(0, 4000), model: answeredBy(o.m, r), transcript: said });
+  return res.end();
 }
 
 /** The menu id of the model that really answered (Gemini may have stepped to another model under load). */
@@ -77,6 +122,7 @@ module.exports = async (req, res) => {
   const audio = b.audio && typeof b.audio.data === 'string' ? b.audio : null;
   let said = String(b.text || '').trim().slice(0, 4000);
 
+  if (b.stream) return streamTurn(res, { m, w, system, history, audio, said });
   if (audio) {
     if (audio.data.length > MAX_AUDIO_B64) return send(res, 413, { message: 'That recording is too long. Keep it under about a minute.' });
     const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audio.mime || '')) ? audio.mime : 'audio/wav';

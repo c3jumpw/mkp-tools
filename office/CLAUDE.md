@@ -58,6 +58,12 @@ list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
 reports every run to the Run Log. The contract text is `contract()` in
 `app.js`; change it there and both prompts follow.
 
+A conversation held in a Claude chat enters the office only through the
+office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
+`source = 'claude_chat'`, and its pending changes go through the same check
+and approval as any other. Keep that prompt in step with the
+`office_conversations`, `office_messages` and `office_actions` columns.
+
 ## 3. Commenting and versioning (the owner's standard)
 
 - Every file starts with a header: purpose, data flow, assumptions, and a

@@ -53,6 +53,11 @@
  *                   reader), Activity (runs, conversations, changes made, client work) and
  *                   About with what it can affect; Pia and Sloane have a Team tab with each
  *                   bot's checklist, and missed checklist items reach the Checks board.
+ *   v8  2026-12-10  Speed: replies stream in as they are written and are spoken sentence by
+ *                   sentence. Requests shows what waits on MK from each member (unanswered
+ *                   recap questions, changes to approve, Daily Sync items) and what was asked
+ *                   of them. Claude chats: an Open in Claude link per member, and an office-log
+ *                   prompt that writes a chat's recap and proposals into the office.
  * =========================================================================
  */
 (function () {
@@ -86,7 +91,8 @@
   var MENU = null;  // whose ⋯ settings menu is open
   var TAB = {};     // the open tab on each team member's sheet
   var LOGTAB = 'checks'; // the open tab on the Team log
-  var shownView = null;  // the view on screen, so the sheet only animates when it changes
+  var shownView = null;
+  var ME = '';             // the signed-in account's id, for the office-log prompt  // the view on screen, so the sheet only animates when it changes
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
 
   function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [], reports: [], home: null }; }
@@ -423,6 +429,48 @@
       window.speechSynthesis.speak(u);
     } catch (e) { /* speech is a nicety; the text is on screen */ }
   }
+  /** Speak one more piece of a reply, after whatever is already being said. */
+  function speakMore(w, text) {
+    if (!settings.voice || !('speechSynthesis' in window) || !text || !text.trim()) return;
+    try {
+      var u = new SpeechSynthesisUtterance(String(text).slice(0, 600));
+      u.rate = 1.02; u.pitch = w === 'pa' ? 1.15 : w === 'ea' ? 0.95 : 1.05;
+      var v = pickVoice(w); if (v) u.voice = v;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* speech is a nicety */ }
+  }
+  /**
+   * Call /api/turn and read its answer as it is written. handlers: transcript(text), delta(piece).
+   * Resolves with { reply, model, transcript }. Falls back to a plain JSON answer if the server sends one.
+   */
+  async function streamTurn(payload, handlers) {
+    var s = await sb.auth.getSession(), token = s && s.data && s.data.session ? s.data.session.access_token : '';
+    var r = await fetch('/api/turn', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(Object.assign({ stream: true }, payload)) });
+    var type = r.headers.get('content-type') || '';
+    if (!r.ok || type.indexOf('event-stream') < 0 || !r.body || !r.body.getReader) {
+      var j = null; try { j = await r.json(); } catch (e) { /* no body */ }
+      if (!r.ok) throw { status: r.status, message: (j && j.message) || 'The request did not go through. Try again.' };
+      return j || {};
+    }
+    var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', done = null, failed = null;
+    for (;;) {
+      var part = await reader.read(); if (part.done) break;
+      buf += dec.decode(part.value, { stream: true });
+      var i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        var raw = buf.slice(0, i), ev = 'message', data = ''; buf = buf.slice(i + 2);
+        raw.split('\n').forEach(function (line) { if (line.indexOf('event:') === 0) ev = line.slice(6).trim(); else if (line.indexOf('data:') === 0) data += line.slice(5).trim(); });
+        var d = null; try { d = JSON.parse(data); } catch (e) { continue; }
+        if (ev === 'transcript' && handlers.transcript) handlers.transcript(d.text || '');
+        else if (ev === 'delta' && handlers.delta) handlers.delta(d.t || '');
+        else if (ev === 'done') done = d;
+        else if (ev === 'error') failed = d;
+      }
+    }
+    if (failed) throw { message: failed.message || 'That did not go through. Send it again.' };
+    if (!done) throw { message: 'The answer was cut off. Send it again.' };
+    return done;
+  }
   /** Start listening. Must be called from a tap. */
   var REC_LIMIT = 70;        // seconds of speech in one message (keeps the upload under the server's limit)
   var REC_RELEASE = 120000;  // a paused recording lets go of the microphone after this long; Resume asks for it again
@@ -527,7 +575,7 @@
   /* ---------- conversations ---------- */
   async function loadConversations() {
     var open = await sb.from('office_conversations').select('id,assistant,mode,focus,started_at').eq('status', 'open').order('started_at', { ascending: false }).limit(6);
-    var fin = await sb.from('office_conversations').select('id,assistant,title,recap,started_at,ended_at').eq('status', 'recapped').order('ended_at', { ascending: false }).limit(60);
+    var fin = await sb.from('office_conversations').select('id,assistant,title,recap,started_at,ended_at,source,link').eq('status', 'recapped').order('ended_at', { ascending: false }).limit(60);
     PAST = {};
     (fin.data || []).forEach(function (r) { var l = PAST[r.assistant] || (PAST[r.assistant] = []); if (l.length < 10) l.push(r); });
     var rows = open.data || [];
@@ -564,15 +612,26 @@
     var pend = ui.bubble('assistant', input.audio ? 'Listening to that…' : '…');
     try {
       var priv = missionOn(w) || Boolean(c.priv && claudeReady());
-      var d = await api('/api/turn', { assistant: w, persona: personaFor(w), model: turnModel(w), private: priv, history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) });
+      // The reply appears as it is written, and is spoken a sentence at a time, so the first words come quickly.
+      var shown = '', spokenTo = 0, started = false, t0 = Date.now();
+      try { window.speechSynthesis.cancel(); } catch (e) { /* nothing speaking */ }
+      var d = await streamTurn({ assistant: w, persona: personaFor(w), model: turnModel(w), private: priv, history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) }, {
+        transcript: function (t) { if (input.audio && t && !shownUser) { shownUser = ui.bubble('user', t, pend); pend.textContent = '…'; } },
+        delta: function (piece) {
+          if (!started) { started = true; pend.textContent = ''; ui.stamp('First words in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
+          shown += piece; pend.textContent = shown; var box = pend.parentNode; if (box) box.scrollTop = box.scrollHeight;
+          var m = /^[\s\S]*[.!?](\s|$)/.exec(shown.slice(spokenTo)); // speak each finished sentence
+          if (m) { speakMore(w, shown.slice(spokenTo, spokenTo + m[0].length)); spokenTo += m[0].length; }
+        }
+      });
       if (priv) c.priv = true;
-      var said = String(d.transcript || '').trim();
-      if (input.audio && said) { shownUser = ui.bubble('user', said, pend); }
+      var said = String(d.transcript || input.text || '').trim();
+      if (input.audio && said && !shownUser) { shownUser = ui.bubble('user', said, pend); }
       if (said) addMsg(w, 'user', (c.focus ? '[About: ' + c.focus.name + '] ' : '') + said);
-      pend.textContent = d.reply || '';
+      pend.textContent = d.reply || shown || '';
       if (d.reply && said) addMsg(w, 'assistant', d.reply, d.model);
-      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label + (priv ? ' · Mission Control attached' : '') : '');
-      speak(w, d.reply);
+      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label + (priv ? ' · Mission Control attached' : '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' : '');
+      if (spokenTo === 0) speak(w, d.reply); else speakMore(w, (d.reply || shown).slice(spokenTo));
     } catch (e) {
       pend.className = 'msg them err'; pend.textContent = e.message || 'That did not go through. Send it again.';
     }
@@ -992,6 +1051,14 @@
     row.appendChild(line('Model', sel)); row.appendChild(line('For', dur));
     var vr = el('div', 'mrow'); vr.appendChild(el('span', null, 'Spoken replies')); vr.appendChild(vb); row.appendChild(vr);
     row.appendChild(note); row.appendChild(mh);
+    if (m.builtin) {
+      var ca = el('input'); ca.type = 'url'; ca.id = 'claude-' + w; ca.placeholder = 'https://claude.ai/project/…'; ca.value = (settings.claude || {})[w] || '';
+      ca.addEventListener('change', function () { var v = ca.value.trim(); if (v && !/^https:\/\//.test(v)) { ca.value = ''; return; } settings.claude = settings.claude || {}; settings.claude[w] = v; saveSettings(); render(); });
+      row.appendChild(line('Claude chat', ca));
+    }
+    var lp = ibtn('askbtn', 'copy', 'Copy the office-log prompt'); lp.addEventListener('click', function () { copyText(logPrompt(w), lp); });
+    row.appendChild(el('div', 'stamp', 'Talked with ' + m.name + ' in a Claude chat? Paste this at the end of it: the chat writes its recap and its proposals into the office.'));
+    row.appendChild(lp);
     if (cur && cur.until && cur.until <= Date.now()) { delete settings.models[w]; saveSettings(); }
     return row;
   }
@@ -1013,6 +1080,8 @@
       more.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (open) { var sel = menu.querySelector('select'); if (sel) sel.focus(); }
     });
+    var cl = claudeLink(w);
+    if (cl) { var oc = setLabel(el('a', 'more claudebtn'), 'chat', ''); oc.href = cl; oc.target = '_blank'; oc.rel = 'noopener'; oc.setAttribute('aria-label', 'Open ' + m.name + ' in Claude'); oc.title = 'Open ' + m.name + ' in Claude'; $('sheetTools').appendChild(oc); }
     $('sheetTools').appendChild(more); flagMore(w);
     var conv = el('div', 'conv'); conv.id = 'conv'; body.appendChild(conv); conversation(w, conv);
     personTabs(w, body);
@@ -1022,6 +1091,49 @@
     var b = $('more'); if (!b) return;
     var o = settings.models && settings.models[w];
     b.classList.toggle('flag', Boolean(o && o.id && o.id !== defaultFor(w) && modelFor(w) === o.id));
+  }
+  /**
+   * What waits on MK from one team member: questions from recaps he has not answered, changes waiting for
+   * his approval, and the Daily Sync items its runs posted. count is what the Requests tab shows.
+   */
+  function waitingOn(w) {
+    var qs = [], approvals = [], sync = S.openSync.filter(function (t) { return whoOf(t.name) === w; });
+    past(w).forEach(function (r) { ((r.recap && r.recap.context) || []).forEach(function (cx, i) { if (!cx.saved && cx.q) qs.push({ conv: r, cx: cx, i: i }); }); });
+    var byConv = {};
+    AUDIT.filter(function (a) { return a.assistant === w && a.state === 'pending'; }).forEach(function (a) { (byConv[a.conversation_id] = byConv[a.conversation_id] || []).push(a); });
+    Object.keys(byConv).forEach(function (id) { approvals.push({ id: id, list: byConv[id], conv: past(w).filter(function (r) { return r.id === id; })[0] || null }); });
+    return { qs: qs, approvals: approvals, sync: sync, count: qs.length + approvals.reduce(function (n, x) { return n + x.list.length; }, 0) + sync.length };
+  }
+  /** The Requests tab: what waits on MK from this member (answerable in place), then what MK asked of it. */
+  function requestsInto(panel, w) {
+    var m = WHO[w], wo = waitingOn(w), p = S.per[w];
+    panel.appendChild(el('h3', null, 'Waiting on you'));
+    if (!wo.count) panel.appendChild(el('p', 'empty', 'Nothing from ' + m.name + ' is waiting on you.'));
+    wo.approvals.forEach(function (x) {
+      var box = el('div', 'card waitcard'); box.appendChild(setLabel(el('b'), 'check', x.list.length + (x.list.length === 1 ? ' change' : ' changes') + ' to approve'));
+      box.appendChild(el('div', 'stamp', (x.conv ? x.conv.title + ' · ' : '') + x.list.map(function (a) { return a.summary; }).slice(0, 3).join(' · ')));
+      if (x.conv) { var ob = ibtn('askbtn', 'slides', 'Open the recap'); ob.addEventListener('click', function () { openPast(w, x.conv); }); box.appendChild(ob); }
+      panel.appendChild(box);
+    });
+    wo.qs.forEach(function (q) {
+      var box = el('div', 'card waitcard'); box.appendChild(setLabel(el('b'), 'info', q.cx.q));
+      box.appendChild(el('div', 'stamp', 'From "' + (q.conv.title || 'a conversation') + '", ' + fmt(Date.parse(q.conv.ended_at || q.conv.started_at))));
+      var f = el('form', 'ask'), inp = el('input'), sv = setLabel(el('button', 'btn primary'), 'check', 'Answer');
+      inp.type = 'text'; inp.maxLength = 400; inp.id = 'wq-' + w + '-' + q.conv.id.slice(0, 8) + '-' + q.i; inp.placeholder = 'Your answer'; inp.setAttribute('aria-label', 'Answer: ' + q.cx.q); sv.type = 'submit';
+      f.appendChild(inp); f.appendChild(sv); box.appendChild(f);
+      f.addEventListener('submit', async function (ev) {
+        ev.preventDefault(); var a = inp.value.trim(); if (!a) return;
+        q.cx.a = a; q.cx.saved = true; sv.disabled = true;
+        var r = await sb.from('office_conversations').update({ recap: q.conv.recap, updated_at: new Date().toISOString() }).eq('id', q.conv.id);
+        if (r.error) { q.cx.saved = false; sv.disabled = false; notice('Your answer was not saved. Check your connection.'); return; }
+        render();
+      });
+      panel.appendChild(box);
+    });
+    if (wo.sync.length) { panel.appendChild(el('div', 'stamp', 'From the Daily Sync')); panel.appendChild(rowsOf(wo.sync, '', w)); }
+    panel.appendChild(el('h3', null, 'Asked of ' + m.name));
+    if (needClickUp(panel)) return;
+    panel.appendChild(rowsOf(p.requests.filter(function (t) { return !isDone(t); }), 'Nothing asked of ' + m.name + ' right now. Tasks you approve from a recap land here.', w));
   }
   /** A safe reading view of a report: headings, lists, bold and links, all set as text. */
   function mdInto(host, text) {
@@ -1074,7 +1186,7 @@
     function open(list) { return list.filter(function (t) { return !isDone(t); }); }
     var live = CU.state === 'live', tabs = [], team = m.builtin ? Object.keys(WHO).filter(function (k) { return !WHO[k].builtin && WHO[k].boss === w; }) : [];
     if (!m.builtin) tabs.push(['setup', 'Setup', 'sliders', m.status === 'building' ? 1 : 0]);
-    tabs.push(['requests', 'Requests', 'inbox', live ? open(p.requests).length : 0]);
+    tabs.push(['requests', 'Requests', 'inbox', waitingOn(w).count + (live ? open(p.requests).length : 0)]);
     tabs.push(['projects', 'Projects', 'folder', live ? open(p.projects).length : 0]);
     tabs.push(['reports', 'Reports', 'slides', live ? p.reports.length : 0]);
     if (m.builtin) tabs.push(['team', 'Team', 'todos', team.reduce(function (n, k) { return n + WHO[k].checklist.filter(function (c) { return WHO[k].status === 'active' && dutyState(k, c).level === 'bad'; }).length; }, 0)]);
@@ -1106,6 +1218,7 @@
         past(w).forEach(function (r) {
           var li = el('li', 'item'); li.appendChild(el('div', 'rt', r.title || 'Conversation'));
           var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(r.ended_at || r.started_at))));
+          if (r.source === 'claude_chat') { rm.appendChild(el('span', 'st', 'From a Claude chat')); if (/^https:\/\//.test(r.link || '')) { var lk2 = setLabel(el('a', 'open'), 'external', 'Open chat'); lk2.href = r.link; lk2.target = '_blank'; lk2.rel = 'noopener'; rm.appendChild(lk2); } }
           var ob = ibtn('askbtn', 'slides', 'Open recap'); ob.addEventListener('click', function () { openPast(w, r); }); rm.appendChild(ob); li.appendChild(rm); ul.appendChild(li);
         });
         section('Conversations', [ul]);
@@ -1165,6 +1278,7 @@
         });
         panel.appendChild(rl2); return;
       }
+      if (k === 'requests') { requestsInto(panel, w); return; }
       if (needClickUp(panel)) return;
       if (k === 'requests') panel.appendChild(rowsOf(open(p.requests), 'Nothing queued. New tasks you approve from a recap land here.', w));
       else if (k === 'projects') panel.appendChild(rowsOf(open(p.projects), 'No projects on ' + m.name + "'s desk.", w));
@@ -1448,6 +1562,33 @@
       '',
       contract('<CODE>', '<Name>', '')
     ].join('\n');
+  }
+  /** Where a member's Claude chat or project is: a bot's registry link, or Pia's and Sloane's from the settings. */
+  function claudeLink(w) { var m = WHO[w]; var u = m.builtin ? ((settings.claude || {})[w] || '') : ((m.row && m.row.link) || ''); return /^https:\/\//.test(u) ? u : ''; }
+  /**
+   * Pasted at the end of a Claude chat: the chat writes its own recap, its key turns and its proposals
+   * into the office with the Supabase connector, so the office remembers it and can act on it.
+   */
+  function logPrompt(w) {
+    var m = WHO[w], code = w;
+    return [
+      'OFFICE LOG: write this conversation into my MKC office, so the office remembers it.',
+      'You are ' + m.name + ' (' + m.title + ', team code ' + code + '). Use the Supabase connector, project gnhrdsndmjswkmcmoamr, execute_sql. Use dollar quoting ($q$…$q$) for every text and JSON value. My account id is ' + (ME || '<ask me>') + '.',
+      '',
+      '1. The conversation and its recap:',
+      "insert into public.office_conversations (user_id, assistant, mode, title, status, recap, started_at, ended_at, source, link) values ('" + (ME || '<id>') + "', '" + code + "', 'write', $q$<title, at most 8 words>$q$, 'recapped', $q$<recap JSON>$q$::jsonb, now(), now(), 'claude_chat', <this chat's address in $q$…$q$, or null>) returning id;",
+      'The recap JSON is {"topics":[{"title":"","summary":""}],"qa":[{"q":"","a":""}],"context":[{"q":"a question I still need to answer","a":"","saved":false}],"next":["who does what next"],"priv":false}. Set "priv" to true if we discussed Mission Control (my plan, habits or money).',
+      '',
+      "2. The key turns (at most 20, my requests and your commitments, in order): insert into public.office_messages (conversation_id, user_id, role, content, model) values (<id from step 1>, '" + (ME || '<id>') + "', 'user' or 'assistant', $q$<text>$q$, 'claude-chat'), …;",
+      '',
+      '3. Changes:',
+      '- Changes you already made in this chat: one row each with state \'done\', applied_at now(), so the office keeps a record.',
+      "- Changes I agreed to that you did not make: one row each with state 'pending', so the office checks them and I approve them there.",
+      "insert into public.office_actions (user_id, conversation_id, assistant, change, item_id, item, value, summary, state, applied_at) values ('" + (ME || '<id>') + "', <id>, '" + code + "', <status | due_date | priority | comment | new_task" + (w === 'ea' ? ' | new_account' : '') + ">, $q$<ClickUp task id or empty>$q$, $q$<item name>$q$, $q$<new value>$q$, $q$<one sentence>$q$, <'done' or 'pending'>, <now() or null>);",
+      (w === 'ea' ? "For new_account also set detail = $q${\"branch\":\"MCO\",\"sub_branch\":\"BCM\",\"status\":\"Active\",\"notes\":\"…\"}$q$::jsonb." : ''),
+      '',
+      '4. Tell me the conversation id and what you logged. Never put passwords, account numbers or verification codes in any of it.'
+    ].filter(function (x) { return x !== ''; }).join('\n');
   }
   /** A short message MK pastes into a bot's chat to run one office session: pick up, work, report. */
   function syncPrompt(m) {
@@ -1860,6 +2001,7 @@
   /* ---------- sign-in and start ---------- */
   async function start() {
     $('gate').hidden = true; $('app').hidden = false;
+    try { var ss = await sb.auth.getSession(); ME = ss && ss.data && ss.data.session && ss.data.session.user ? ss.data.session.user.id : ''; } catch (e) { ME = ''; }
     notice('Opening the office…');
     try { conf = await api('/api/config'); }
     catch (e) {
