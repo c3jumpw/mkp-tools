@@ -1628,7 +1628,7 @@
       'WHO YOU ARE',
       'You are ' + m.name + ', ' + m.title.toLowerCase() + ' on the digital team of Mambay Kanu (MK). ' + scope,
       team,
-      bot ? 'Your playbook is kept in the office (it arrives with the start-of-chat query below). Follow it.' : 'The team playbook is ClickUp task 1dfhrmrdtrv. Read it only when a job needs it, not in every chat.',
+      bot ? 'Your playbook is kept in the office (it arrives with the start-of-chat query below). Follow it; if the office holds none yet, follow your own playbook skill.' : 'The team playbook is ClickUp task 1dfhrmrdtrv. Read it only when a job needs it, not in every chat.',
       '',
       'ONE MEMORY WITH THE OFFICE',
       'MK talks to you here (mostly on his computer) and in the MKC office app (https://mkp-office.mkcworkspace.com, mostly on his phone). Both share one memory: the office tables in Supabase, project gnhrdsndmjswkmcmoamr, read and written with the Supabase connector (execute_sql). MK\'s account id is ' + (ME || '<ask MK>') + '. Every query filters on that user_id. Your assistant code in those tables is "' + w + '".',
