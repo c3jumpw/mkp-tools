@@ -3,6 +3,7 @@
   VERSION HISTORY
     v1  2026-12-10  Initial version.
     v2  2026-12-10  Address moved to mkp-office.mkcworkspace.com.
+    v3  2026-12-10  Mission Control wired in; Claude-only rule for plan data.
 -->
 # MKC office
 
@@ -26,7 +27,7 @@ kept in Supabase so the team remembers it.
 |---|---|---|
 | `GEMINI_API_KEY` | Yes | Voice (hearing what was said) and the Gemini models |
 | `CLICKUP_TOKEN` | Optional | Task lists in the office, and approved updates applied straight away |
-| `ANTHROPIC_API_KEY` | Optional | Claude Sonnet and Opus in each team member's model menu |
+| `ANTHROPIC_API_KEY` | Optional | Claude Sonnet and Opus in each team member's model menu, and Mission Control for Pia and Sloane |
 | `GEMINI_MODEL`, `GEMINI_MODEL_FAST`, `GEMINI_MODEL_PRO` | Optional | Override the Gemini model behind each level |
 
 After adding or changing one, redeploy the project.
@@ -59,6 +60,27 @@ and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`.
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
 | `office_staff` | The team registry: every recruited bot, where it runs, its tools, schedule and rules |
 
+## Mission Control
+
+The office reads Mission Control's `mission_*` tables under the same
+sign-in. The Mission Control tile shows today's habits, Top 4, quests in
+play, bills due and the latest coach note. Ticking a habit or changing the
+plan still happens in Mission Control (https://mission.mkcworkspace.com).
+
+- **Who sees it.** Pia gets the plan and the money. Sloane gets the plan
+  without the money. Recruited bots get neither.
+- **Claude only.** The plan is attached to a turn only when Claude is
+  answering it. With `ANTHROPIC_API_KEY` set, Claude Sonnet is the default
+  for Pia and Sloane. Put one of them on Gemini and the plan is withheld
+  for new conversations. A conversation that has already carried the plan
+  stays on Claude, and its recap is recalled only to Claude. The server
+  enforces this too: `api/turn.js` drops the plan from any turn that is
+  not private, and refuses a private turn when no Claude key is set.
+- **Voice.** A spoken turn is written down by Gemini, which receives the
+  recording and nothing else. Claude then answers with the plan.
+- **The one write.** A recap of a check-in or review can carry a coach
+  note. It is added to `mission_coach_log` only when the person taps Save.
+
 ## How voice works
 
 Talk records from the microphone in the browser, converts it to a small
@@ -80,5 +102,7 @@ hiring desk writes this contract into the build prompt it produces.
   task lists stay empty.
 - The assistants answer from the data the office holds. Mail, calendars, the
   CRM and DayForge are not linked to this app yet.
+- The assistants cannot tick habits, set the Top 4 or edit quests. Streaks
+  are counted over the last 45 days.
 - Turn-based voice: tap Talk, speak, tap Send. Hands-free conversation is a
   later step.

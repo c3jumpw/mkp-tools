@@ -15,6 +15,9 @@
  *   Thinking     /api/turn and /api/recap (Gemini, or Claude when a key is set).
  *   ClickUp      /api/clickup (reads the team's lists; makes approved changes).
  *   Voice in     Microphone -> 16 kHz mono WAV in the browser -> /api/turn.
+ *   Mission      Reads the mission_* tables (Mission Control, same sign-in) and
+ *   Control      attaches a summary to Pia's and Sloane's turns, on Claude only.
+ *                The one write is a coach-log note the person saves from a recap.
  *   Voice out    The browser's own speech (speechSynthesis).
  *
  * ASSUMPTIONS
@@ -26,6 +29,8 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
+ *   v2  2026-12-10  Mission Control wired in: plan view, check-ins, coach-log notes,
+ *                   and Claude as the default for Pia and Sloane while it is attached.
  * =========================================================================
  */
 (function () {
@@ -35,8 +40,8 @@
   var SUPABASE_KEY = 'sb_publishable_4152AaKgN3Q_jrKcD-I4Tg_0_sUKNvr';
   var LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
   var WHO = {
-    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your day plan and notes', 'Habits, bills and the 90-day plan', 'Birthdays and occasions', 'Personal appointments, errands and reminders'] },
-    ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'ClickUp tasks and the clean-up projects', 'Calls, texts and meeting notes', 'Clients, the CRM, mail triage and reports'] }
+    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders'] },
+    ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'The 90-day plan, quests and the weekly review', 'ClickUp tasks and the clean-up projects', 'Calls, texts, meeting notes, clients and reports'] }
   };
   var FACE = {
     pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--ink)"/><circle cx="92" cy="40" r="10" fill="var(--ink)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--ink)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--ink)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--ink)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -53,6 +58,8 @@
   var PAST = {};   // finished conversations per team member, newest first
   var DECK = {};   // recap on screen per team member: {conv, actions, idx}
   var STAFFROWS = []; // recruited bots, from office_staff
+  var MC = { state: 'loading', profile: null, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [] }; // Mission Control, read-only
+  var MC_WINDOW = 45; // days of history loaded; a streak longer than this shows as "45+"
   var view = 'pa', busy = false, REC = null, recTimer = null;
 
   function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [] }; }
@@ -104,8 +111,16 @@
   function modelFor(w) {
     var o = settings.models && settings.models[w];
     if (o && o.id && (!o.until || o.until > Date.now())) { var m = modelInfo(o.id); if (m && m.available) return o.id; }
-    return conf.defaultModel;
+    return defaultFor(w);
   }
+  function isClaude(id) { return id === 'sonnet' || id === 'opus'; }
+  function claudeReady() { var m = modelInfo('sonnet'); return Boolean(conf.claude && m && m.available); }
+  /** Pia and Sloane carry Mission Control, which only Claude may read, so Claude is their default while it is attached. */
+  function defaultFor(w) { return WHO[w] && WHO[w].builtin && MC.state === 'live' && claudeReady() ? 'sonnet' : conf.defaultModel; }
+  /** The model for the next turn. A conversation that has already carried Mission Control stays on Claude. */
+  function turnModel(w) { var id = modelFor(w), c = CONV[w]; return c && c.priv && claudeReady() && !isClaude(id) ? 'sonnet' : id; }
+  /** True when this turn may carry Mission Control: Pia or Sloane, the plan loaded, and Claude answering. */
+  function missionOn(w) { return Boolean(WHO[w] && WHO[w].builtin && MC.state === 'live' && claudeReady() && isClaude(turnModel(w))); }
   async function saveSettings() {
     var r = await sb.from('office_settings').upsert({ data: settings, updated_at: new Date().toISOString() });
     if (r.error) notice('Your setting was not saved. Check your connection and try again.');
@@ -156,6 +171,110 @@
     return 'idle';
   }
   /** Every item the assistants may talk about or propose changes to. */
+  /* ---------- Mission Control (read-only here; the same sign-in owns both apps) ---------- */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function fromYmd(s) { var p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(s, n) { var d = fromYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
+  function money(n) { var v = Number(n); return isFinite(v) ? '$' + Math.round(v).toLocaleString('en-US') : ''; }
+  /** Load the plan. Row security returns only the signed-in person's rows. */
+  async function loadMission() {
+    try {
+      var since = addDays(ymd(new Date()), -MC_WINDOW);
+      var r = await Promise.all([
+        sb.from('mission_profile').select('wave,plan').maybeSingle(),
+        sb.from('mission_routine').select('id,label,at,stat,xp,days,info,wave,floor,sort'),
+        sb.from('mission_days').select('day,done,top4,note').gte('day', since),
+        sb.from('mission_quests').select('id,title,theme,phase,stat,notes,steps,done,done_at,sort').order('sort', { ascending: true }),
+        sb.from('mission_bills').select('id,name,amount,freq,due_day,due_month,bucket,paid'),
+        sb.from('mission_debts').select('id,name,owed,sort').order('sort', { ascending: true }),
+        sb.from('mission_debt_payments').select('debt_id,amount,paid_on'),
+        sb.from('mission_purchases').select('name,est,status,priority').in('status', ['queue', 'approved']),
+        sb.from('mission_metrics').select('metric,value,measured_on').order('measured_on', { ascending: false }).limit(40),
+        sb.from('mission_coach_log').select('kind,title,body,created_at').order('created_at', { ascending: false }).limit(6)
+      ]);
+      if (r.some(function (x) { return x.error; })) { if (MC.state !== 'live') MC.state = 'error'; return; }
+      if (!r[0].data) { MC.state = 'none'; return; }
+      var days = {}; (r[2].data || []).forEach(function (d) { days[d.day] = { done: d.done || {}, top4: d.top4 || [], note: d.note || '' }; });
+      MC = { state: 'live', profile: r[0].data, routine: r[1].data || [], days: days, quests: r[3].data || [], bills: r[4].data || [], debts: r[5].data || [],
+        payments: r[6].data || [], purchases: r[7].data || [], metrics: r[8].data || [], coach: r[9].data || [] };
+    } catch (e) { if (MC.state !== 'live') MC.state = 'error'; }
+  }
+  /** Habits that count on a date: scheduled that weekday, in a wave already started, and not an info row. Same rule as Mission Control. */
+  function mcHabits(date) {
+    var wd = fromYmd(date).getDay(), wave = (MC.profile && MC.profile.wave) || 1;
+    return MC.routine.filter(function (h) { return !h.info && (h.days || []).indexOf(wd) >= 0 && (h.wave || 1) <= wave; })
+      .sort(function (a, b) { return String(a.at || '99:99').localeCompare(String(b.at || '99:99')) || (a.sort || 0) - (b.sort || 0); });
+  }
+  /** One day: its record, its habits, and whether it was held (every habit done in full or at its floor). */
+  function mcDay(date) {
+    var rec = MC.days[date] || { done: {}, top4: [], note: '' }, hs = mcHabits(date), hit = 0;
+    hs.forEach(function (h) { var v = rec.done && rec.done[h.id]; if (v === 'full' || v === 'floor') hit++; });
+    return { rec: rec, habits: hs, hit: hit, total: hs.length, held: hs.length > 0 && hit === hs.length };
+  }
+  /** Held days back from today; an unfinished today does not break it. Counted over the loaded window only. */
+  function mcStreak(today) {
+    var d = mcDay(today).held ? today : addDays(today, -1), n = 0;
+    while (n < MC_WINDOW && mcDay(d).held) { n++; d = addDays(d, -1); }
+    return n;
+  }
+  function mcHeld(today, span) { var c = 0; for (var i = 0; i < span; i++) if (mcDay(addDays(today, -i)).held) c++; return c; }
+  /** When a bill is next due, by Mission Control's rule. Null for weekly, one-off or undated bills. */
+  function mcNextDue(b) {
+    if (!b.due_day || b.freq === 'o' || b.freq === 'w') return null;
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), y = today.getFullYear(), m = today.getMonth(), paid = b.paid || {};
+    function at(yy, mm) { return new Date(yy, mm, Math.min(b.due_day, new Date(yy, mm + 1, 0).getDate())); }
+    function out(d, isPaid) { return { date: ymd(d), days: Math.round((d - today) / 864e5), paid: isPaid }; }
+    if (b.freq === 'm') return paid[y + '-' + pad2(m + 1)] ? out(at(y, m + 1), true) : out(at(y, m), false);
+    if (b.freq === 'y' && b.due_month) {
+      var mm = b.due_month - 1;
+      if (paid[String(y)]) return out(at(y + 1, mm), true);
+      var d0 = at(y, mm); return Math.round((d0 - today) / 864e5) < -45 ? out(at(y + 1, mm), false) : out(d0, false);
+    }
+    return null;
+  }
+  /** Unpaid bills that are late or due within `within` days, soonest first. */
+  function mcDue(within) {
+    return MC.bills.map(function (b) { var n = mcNextDue(b); return n && !n.paid && n.days <= within ? { name: b.name, amount: b.amount, date: n.date, days: n.days } : null; })
+      .filter(Boolean).sort(function (a, b) { return a.days - b.days; });
+  }
+  function mcPlanDay(today) {
+    var p = (MC.profile && MC.profile.plan) || {}; if (!p.start || !p.end) return null;
+    return { n: Math.round((fromYmd(today) - fromYmd(p.start)) / 864e5) + 1, len: Math.round((fromYmd(p.end) - fromYmd(p.start)) / 864e5) + 1 };
+  }
+  /** The summary an assistant gets. Sloane gets the plan without the money; Pia gets both. */
+  function missionBrief(w) {
+    if (MC.state !== 'live') return null;
+    var today = ymd(new Date()), t = mcDay(today), plan = (MC.profile && MC.profile.plan) || {}, pd = mcPlanDay(today), st = mcStreak(today);
+    var open = MC.quests.filter(function (q) { return !q.done; }), last = [];
+    for (var i = 1; i <= 14; i++) { var dd = addDays(today, -i), x = mcDay(dd), tp = x.rec.top4 || []; last.push(dd + ': ' + x.hit + ' of ' + x.total + ' habits' + (x.held ? ', held' : '') + ', Top 4 ' + tp.filter(function (p) { return p.done; }).length + ' of ' + tp.length + (x.rec.note ? ', note: ' + String(x.rec.note).slice(0, 160) : '')); }
+    var out = {
+      source: 'Mission Control, read when the office opened or last refreshed',
+      today: today, planDay: pd ? 'day ' + pd.n + ' of ' + pd.len : null, wave: (MC.profile && MC.profile.wave) || 1,
+      streak: st >= MC_WINDOW ? MC_WINDOW + ' or more held days' : st + ' held days', heldInLast14: mcHeld(today, 14) + ' of 14 (10 unlocks the next wave)', daysLogged: Object.keys(MC.days).length,
+      plan: plan,
+      todayHabits: t.habits.map(function (h) { var v = t.rec.done && t.rec.done[h.id]; return { at: String(h.at || '').slice(0, 5), habit: h.label, state: v === 'full' ? 'done in full' : v === 'floor' ? 'done at the floor' : 'open', floor: h.floor || undefined }; }),
+      todayTop4: (t.rec.top4 || []).map(function (p) { return { item: p.t, done: Boolean(p.done) }; }),
+      todayNote: t.rec.note || undefined,
+      last14Days: last,
+      questsNow: open.filter(function (q) { return q.phase === 'now'; }).slice(0, 25).map(function (q) { return { title: q.title, theme: q.theme, notes: q.notes ? String(q.notes).slice(0, 200) : undefined, steps: (q.steps || []).slice(0, 12).map(function (s) { return (s.d ? '[done] ' : '[open] ') + s.t; }) }; }),
+      questsNext: open.filter(function (q) { return q.phase === 'next'; }).slice(0, 30).map(function (q) { return q.title; }),
+      questCounts: { now: open.filter(function (q) { return q.phase === 'now'; }).length, next: open.filter(function (q) { return q.phase === 'next'; }).length, later: open.filter(function (q) { return q.phase === 'later'; }).length, finished: MC.quests.length - open.length },
+      coachLog: MC.coach.slice(0, 5).map(function (c) { return { kind: c.kind, title: c.title, when: fmtDay(Date.parse(c.created_at)), body: String(c.body || '').slice(0, 700) }; })
+    };
+    if (w === 'pa') {
+      var paidBy = {}; MC.payments.forEach(function (p) { paidBy[p.debt_id] = (paidBy[p.debt_id] || 0) + Number(p.amount || 0); });
+      var seen = {}, latest = []; MC.metrics.forEach(function (m) { if (!seen[m.metric]) { seen[m.metric] = 1; latest.push({ metric: m.metric, value: m.value, on: m.measured_on }); } });
+      out.money = {
+        billsLateOrDueIn14Days: mcDue(14).map(function (b) { return { bill: b.name, amount: b.amount, due: b.date, days: b.days }; }),
+        debts: MC.debts.map(function (d) { var pdn = paidBy[d.id] || 0; return { debt: d.name, owed: d.owed, paid: pdn, left: Math.max(0, Number(d.owed || 0) - pdn) }; }),
+        purchaseQueue: MC.purchases.slice(0, 20).map(function (p) { return { item: p.name, estimate: p.est, status: p.status }; }),
+        latestNumbers: latest
+      };
+    }
+    return out;
+  }
+
   function knownItems() {
     var seen = {}, out = [];
     CU.tasks.concat(CU.todos).forEach(function (t) {
@@ -180,13 +299,15 @@
       team: Object.keys(WHO).map(brief),
       myProfile: WHO[w].builtin ? undefined : { purpose: WHO[w].purpose, duties: WHO[w].duties, runsOn: WHO[w].platformLabel, tools: WHO[w].tools, schedule: WHO[w].schedule, rules: WHO[w].rules, status: WHO[w].status },
       items: knownItems(),
-      rememberedConversations: past(w).slice(0, 5).map(function (r) {
+      rememberedConversations: past(w).filter(function (r) { return !(r.recap && r.recap.priv) || missionOn(w); }).slice(0, 5).map(function (r) {
         var rc = r.recap || {};
         return { title: r.title, when: fmt(Date.parse(r.ended_at || r.started_at)), topics: (rc.topics || []).map(function (t) { return t.title + ': ' + t.summary; }),
           answersFromMK: (rc.context || []).filter(function (x) { return x.saved; }).map(function (x) { return x.q + ' -> ' + x.a; }), nextSteps: rc.next || [] };
       }),
       focus: c && c.focus ? c.focus : null,
-      notLinkedYet: ['Gmail', 'Google Calendar', 'Zoho Mail', 'MKC CRM', 'Frontrow', 'DayForge', 'Mission Control']
+      missionControl: missionOn(w) ? missionBrief(w) : undefined,
+      notLinkedYet: ['Gmail', 'Google Calendar', 'Zoho Mail', 'MKC CRM', 'Frontrow', 'DayForge'].concat(missionOn(w) ? [] : [
+        !WHO[w].builtin ? 'Mission Control (shared with Pia and Sloane only)' : MC.state !== 'live' ? 'Mission Control (it did not load)' : 'Mission Control (shared only while this assistant is on a Claude model)'])
     };
   }
 
@@ -270,15 +391,17 @@
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       if (!CONV[r.assistant]) {
-        var ms = await sb.from('office_messages').select('role,content').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200);
-        CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, messages: (ms.data || []).filter(function (m) { return m.role !== 'note'; }) };
+        var ms = await sb.from('office_messages').select('role,content,model').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200);
+        var kept = (ms.data || []).filter(function (m) { return m.role !== 'note'; });
+        // A reply written by Claude may have carried Mission Control, so the conversation stays private.
+        CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, priv: kept.some(function (m) { return isClaude(m.model); }), messages: kept.map(function (m) { return { role: m.role, content: m.content }; }) };
       }
     }
   }
   async function startConv(w, mode) {
     var r = await sb.from('office_conversations').insert({ assistant: w, mode: mode }).select('id').single();
     if (r.error || !r.data) throw { message: 'The conversation could not be started. Check your connection and try again.' };
-    CONV[w] = { id: r.data.id, mode: mode, focus: null, messages: [] };
+    CONV[w] = { id: r.data.id, mode: mode, focus: null, priv: false, messages: [] };
     DECK[w] = null;
     return CONV[w];
   }
@@ -297,13 +420,15 @@
     if (input.text) shownUser = ui.bubble('user', (c.focus ? '[About: ' + (strip(c.focus.name) || c.focus.name) + '] ' : '') + input.text);
     var pend = ui.bubble('assistant', input.audio ? 'Listening to that…' : '…');
     try {
-      var d = await api('/api/turn', { assistant: w, persona: personaFor(w), model: modelFor(w), history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) });
+      var priv = missionOn(w) || Boolean(c.priv && claudeReady());
+      var d = await api('/api/turn', { assistant: w, persona: personaFor(w), model: turnModel(w), private: priv, history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) });
+      if (priv) c.priv = true;
       var said = String(d.transcript || '').trim();
       if (input.audio && said) { shownUser = ui.bubble('user', said, pend); }
       if (said) addMsg(w, 'user', (c.focus ? '[About: ' + c.focus.name + '] ' : '') + said);
       pend.textContent = d.reply || '';
       if (d.reply && said) addMsg(w, 'assistant', d.reply, d.model);
-      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label : '');
+      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label + (priv ? ' · Mission Control attached' : '') : '');
       speak(w, d.reply);
     } catch (e) {
       pend.className = 'msg them err'; pend.textContent = e.message || 'That did not go through. Send it again.';
@@ -329,8 +454,9 @@
     if (c.messages.length < 2) { notice('Say or write something first, then finish.'); return; }
     busy = true; render();
     try {
-      var d = await api('/api/recap', { assistant: w, persona: personaFor(w), model: modelFor(w), transcript: c.messages, items: knownItems() });
-      var recap = { topics: d.topics || [], qa: d.qa || [], context: d.context || [], next: d.next || [] };
+      var d = await api('/api/recap', { assistant: w, persona: personaFor(w), model: turnModel(w), private: Boolean(c.priv && claudeReady()), transcript: c.messages, items: knownItems() });
+      // priv marks a recap that may hold plan or money details, so it is only recalled to Claude.
+      var recap = { topics: d.topics || [], qa: d.qa || [], context: d.context || [], next: d.next || [], coach: d.coach || null, priv: Boolean(c.priv) };
       var ended = new Date().toISOString();
       var up = await sb.from('office_conversations').update({ status: 'recapped', title: d.title, recap: recap, ended_at: ended, updated_at: ended }).eq('id', c.id);
       if (up.error) throw { message: 'The recap was written but could not be saved. Tap Finish and recap again.' };
@@ -381,6 +507,25 @@
   }
 
   /* ---------- drawing: lists ---------- */
+  /** Save a recap's coach note to Mission Control's coach log. Only ever runs from a tap on Save. */
+  async function saveCoach(w) {
+    var d = DECK[w], r = d && d.conv.recap, n = r && r.coach; if (!n || n.saved || busy) return;
+    busy = true;
+    var ins = await sb.from('mission_coach_log').insert({ kind: n.kind, title: n.title, body: n.body });
+    busy = false;
+    if (ins.error) { notice('The note was not saved to the coach log. Check your connection and tap Save again.'); return; }
+    n.saved = true; notice('');
+    sb.from('office_conversations').update({ recap: r, updated_at: new Date().toISOString() }).eq('id', d.conv.id).then(function () {});
+    await loadMission(); render();
+  }
+  /** Open (or continue) a conversation with a team member and send an opening line. */
+  async function beginWith(w, text) {
+    try {
+      if (!CONV[w]) await startConv(w, 'write');
+      view = w; render();
+      var host = $('conv'); if (host && host._ui) { host.scrollIntoView({ block: 'center', behavior: 'smooth' }); sendTurn(w, { text: text }, host._ui); }
+    } catch (e) { notice(e.message || 'The conversation could not be started.'); }
+  }
   function rowsOf(list, empty, who) {
     var ul = el('ul', 'rows');
     if (!list.length) { ul.appendChild(el('li', 'empty', empty)); return ul; }
@@ -433,6 +578,14 @@
         }
         s4.appendChild(c);
       });
+    }
+    if (r.coach && r.coach.body) {
+      var sc = slide('Coach log', r.coach.title || 'A note for Mission Control'), cc = el('div', 'card');
+      cc.appendChild(el('div', 'stamp', r.coach.kind === 'daily' ? 'Daily check-in' : r.coach.kind === 'weekly' ? 'Weekly review' : 'Note'));
+      cc.appendChild(el('div', null, r.coach.body));
+      if (r.coach.saved) cc.appendChild(el('span', 'st go', 'Saved to the coach log'));
+      else { var svc = el('button', 'btn primary', 'Save to the coach log'); svc.type = 'button'; svc.addEventListener('click', function () { saveCoach(w); }); cc.appendChild(svc); }
+      sc.appendChild(cc);
     }
     if ((r.context || []).length) {
       var s5 = slide('Context needed', m.name + ' needs this from you');
@@ -558,26 +711,32 @@
     var m = WHO[w], row = el('div', 'setrow'), sel = el('select'), dur = el('select'), note = el('span', 'stamp', ''), vb = el('button', 'askbtn', ''), cur = settings.models && settings.models[w];
     sel.id = 'model-' + w; sel.setAttribute('aria-label', 'Model for ' + m.name); dur.id = 'dur-' + w; dur.setAttribute('aria-label', 'For how long');
     var active = modelFor(w);
-    conf.models.forEach(function (x) { var o = el('option', null, x.label + (x.available ? '' : ' (needs a key)') + (x.id === conf.defaultModel ? ' · default' : '')); o.value = x.id; o.disabled = !x.available; if (x.id === active) o.selected = true; sel.appendChild(o); });
+    conf.models.forEach(function (x) { var o = el('option', null, x.label + (x.available ? '' : ' (needs a key)') + (x.id === defaultFor(w) ? ' · default' : '')); o.value = x.id; o.disabled = !x.available; if (x.id === active) o.selected = true; sel.appendChild(o); });
     [['60', 'for 1 hour'], ['240', 'for 4 hours'], ['day', 'for today'], ['0', 'until I change it']].forEach(function (d) { var o = el('option', null, d[1]); o.value = d[0]; dur.appendChild(o); });
     dur.value = '240';
     function say() {
       var o = settings.models && settings.models[w];
-      note.textContent = o && o.id && o.id !== conf.defaultModel && modelFor(w) === o.id ? (o.until ? 'Back to the default at ' + new Date(o.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ', ' + new Date(o.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Stays until you change it') : '';
+      note.textContent = o && o.id && o.id !== defaultFor(w) && modelFor(w) === o.id ? (o.until ? 'Back to the default at ' + new Date(o.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ', ' + new Date(o.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Stays until you change it') : '';
     }
     function apply() {
       var until = null, v = dur.value;
       if (v === 'day') { var e = new Date(); e.setHours(23, 59, 0, 0); until = e.getTime(); } else if (v !== '0') until = Date.now() + Number(v) * 60000;
       if (!settings.models) settings.models = {};
-      if (sel.value === conf.defaultModel) delete settings.models[w]; else settings.models[w] = { id: sel.value, until: until };
-      saveSettings(); say();
+      if (sel.value === defaultFor(w)) delete settings.models[w]; else settings.models[w] = { id: sel.value, until: until };
+      saveSettings(); say(); hint();
     }
-    sel.addEventListener('change', apply); dur.addEventListener('change', function () { if (sel.value !== conf.defaultModel) apply(); });
+    sel.addEventListener('change', apply); dur.addEventListener('change', function () { if (sel.value !== defaultFor(w)) apply(); });
     vb.type = 'button';
     function vlab() { vb.textContent = settings.voice ? 'Voice replies: on' : 'Voice replies: off'; vb.setAttribute('aria-pressed', settings.voice ? 'true' : 'false'); }
     vb.addEventListener('click', function () { settings.voice = !settings.voice; vlab(); saveSettings(); if (settings.voice) { unlockSpeech(); speak(w, m.name + " here. I'll read my replies out loud."); } else { try { window.speechSynthesis.cancel(); } catch (e) { /* quiet already */ } } });
-    vlab(); say();
-    row.appendChild(sel); row.appendChild(dur); row.appendChild(vb); row.appendChild(note);
+    // Says plainly whether this person can see the plan right now, since that depends on the model.
+    var mh = el('span', 'stamp', '');
+    function hint() {
+      mh.textContent = !m.builtin || MC.state !== 'live' ? '' : !claudeReady() ? 'Mission Control is not shared: it needs a Claude key.' :
+        isClaude(modelFor(w)) ? 'Mission Control is attached.' : (CONV[w] && CONV[w].priv ? 'This conversation stays on Claude because it already includes Mission Control.' : 'Mission Control is withheld while ' + m.name + ' is on Gemini.');
+    }
+    vlab(); say(); hint();
+    row.appendChild(sel); row.appendChild(dur); row.appendChild(vb); row.appendChild(note); row.appendChild(mh);
     if (cur && cur.until && cur.until <= Date.now()) { delete settings.models[w]; saveSettings(); }
     return row;
   }
@@ -622,6 +781,40 @@
     a.appendChild(el('h3', null, 'Due within 7 days')); a.appendChild(rowsOf(soon, 'Nothing due this week.'));
     b.appendChild(el('h3', null, 'Overdue, newest first')); b.appendChild(rowsOf(over.slice().sort(function (x, y) { return num(y.due_date) - num(x.due_date); }).slice(0, 30), 'Nothing overdue.'));
     two.appendChild(a); two.appendChild(b); body.appendChild(two);
+  }
+  /** Mission Control at a glance. Read-only: ticking and editing stay in Mission Control itself. */
+  function viewMission(body) {
+    $('sheetTitle').textContent = 'Mission Control'; $('sheetStamp').textContent = '';
+    if (MC.state !== 'live') {
+      body.appendChild(el('p', 'empty', MC.state === 'loading' ? 'Loading your plan…' : MC.state === 'none' ? 'No plan was found for this account in Mission Control.' : 'Mission Control did not load. It will be tried again shortly.'));
+      return;
+    }
+    var today = ymd(new Date()), t = mcDay(today), pd = mcPlanDay(today), st = mcStreak(today), sub = el('div', 'sub');
+    $('sheetStamp').textContent = pd ? 'day ' + pd.n + ' of ' + pd.len : '';
+    [(st >= MC_WINDOW ? MC_WINDOW + '+' : st) + ' day streak', mcHeld(today, 14) + ' of last 14 held', 'wave ' + ((MC.profile && MC.profile.wave) || 1), t.hit + ' of ' + t.total + ' habits today'].forEach(function (x) { sub.appendChild(el('span', 'st', x)); });
+    body.appendChild(sub);
+    var acts = el('div', 'rm'), b1 = el('button', 'btn primary', 'Check in with Pia'), b2 = el('button', 'btn', 'Weekly review with Sloane'), lk = el('a', 'askbtn', 'Open Mission Control');
+    b1.type = b2.type = 'button'; lk.href = 'https://mission.mkcworkspace.com'; lk.target = '_blank'; lk.rel = 'noopener';
+    b1.addEventListener('click', function () { beginWith('pa', "Let's do today's check-in."); });
+    b2.addEventListener('click', function () { beginWith('ea', "Let's do the weekly review of my plan."); });
+    acts.appendChild(b1); acts.appendChild(b2); acts.appendChild(lk); body.appendChild(acts);
+    body.appendChild(el('p', 'stamp', claudeReady() ? 'Pia and Sloane see this only while they are on a Claude model. Sloane does not see the money. To tick a habit or change the plan, open Mission Control.' : 'Pia and Sloane cannot see this yet: it is shared only with Claude, and no Claude key is set.'));
+    function list(title, rows, empty) {
+      var d = el('div'); d.appendChild(el('h3', null, title)); var ul = el('ul', 'rows');
+      if (!rows.length) ul.appendChild(el('li', 'empty', empty));
+      rows.forEach(function (r) { var li = el('li', 'item'); li.appendChild(el('div', 'rt', r[0])); var rm = el('div', 'rm'); (r[1] || []).forEach(function (p) { if (p && p[0]) rm.appendChild(el('span', 'st' + (p[1] ? ' ' + p[1] : ''), p[0])); }); li.appendChild(rm); ul.appendChild(li); });
+      d.appendChild(ul); return d;
+    }
+    var two = el('div', 'two');
+    two.appendChild(list('Today', t.habits.map(function (h) { var v = t.rec.done && t.rec.done[h.id]; return [h.label, [[String(h.at || '').slice(0, 5)], [v === 'full' ? 'done' : v === 'floor' ? 'floor' : 'open', v ? 'go' : '']]]; }), 'No habits are scheduled today.'));
+    two.appendChild(list('Top 4', (t.rec.top4 || []).map(function (p) { return [p.t, [[p.done ? 'done' : 'open', p.done ? 'go' : '']]]; }), 'No Top 4 picked for today yet.'));
+    two.appendChild(list('Quests in play', MC.quests.filter(function (q) { return !q.done && q.phase === 'now'; }).slice(0, 12).map(function (q) { var n = (q.steps || []).length, dn = (q.steps || []).filter(function (s) { return s.d; }).length; return [q.title, [[q.theme], [n ? dn + ' of ' + n + ' steps' : 'no steps yet']]]; }), 'No quests are marked for now.'));
+    two.appendChild(list('Bills late or due in 14 days', mcDue(14).map(function (b) { return [b.name, [[money(b.amount)], [b.days < 0 ? 'was due ' + fmtDay(fromYmd(b.date).getTime()) : b.days === 0 ? 'due today' : 'due ' + fmtDay(fromYmd(b.date).getTime()), b.days < 0 ? 'bad' : b.days <= 3 ? 'wait' : '']]]; }), 'Nothing is due in the next two weeks.'));
+    body.appendChild(two);
+    if (MC.coach.length) {
+      var c0 = MC.coach[0], say = el('div', 'say'); say.appendChild(el('div', 'stamp', 'Latest coach note · ' + fmtDay(Date.parse(c0.created_at)))); say.appendChild(el('b', null, c0.title || 'Note')); say.appendChild(el('div', null, String(c0.body || '').slice(0, 600)));
+      body.appendChild(say);
+    }
   }
   function viewLog(body) {
     $('sheetTitle').textContent = 'Team log'; $('sheetStamp').textContent = 'every background run, newest first';
@@ -811,7 +1004,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', S.openSync.length], ['todos', 'To-dos', over], ['log', 'Team log', 0]].forEach(function (t) {
+    [['tray', 'Waiting on you', S.openSync.length], ['todos', 'To-dos', over], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0], ['log', 'Team log', 0]].forEach(function (t) {
       var b = el('button', 'tile' + (view === t[0] ? ' on' : ''), t[1]); b.type = 'button'; if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -819,12 +1012,12 @@
     var sheet = $('sheet'), body = $('sheetBody'); body.textContent = '';
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else viewLog(body);
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await loadClickUp();
+    await Promise.all([loadClickUp(), loadMission()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -842,7 +1035,7 @@
     var st = await sb.from('office_settings').select('data').maybeSingle();
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
     await loadStaff();
-    await Promise.all([loadConversations(), loadClickUp()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     setInterval(refresh, 90000);
