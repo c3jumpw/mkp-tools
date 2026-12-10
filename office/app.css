@@ -145,3 +145,20 @@ details summary{cursor:pointer;font-weight:600;margin:14px 0 6px;color:var(--mut
 
 /* v2: a link styled as a pill button (Open Mission Control) */
 a.askbtn{text-decoration:none;display:inline-block}
+
+/* v3: the recording bar. One Send button; the bar takes the text box's place while recording. */
+.ask{align-items:center}
+.recbar{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--paper)}
+.recbar[hidden]{display:none}
+.recbar .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--bad)}
+.recbar.live .dot{animation:recpulse 1.2s ease-in-out infinite}
+.recbar.paused .dot{width:auto;height:auto;border-radius:0;background:none;font-size:10px;line-height:1;color:var(--muted)}
+.recbar.paused .dot::before{content:"\275A\275A"}
+.recbar.paused .lvl{visibility:hidden}
+.recbar .rtime{font:600 13px var(--mono);white-space:nowrap;font-variant-numeric:tabular-nums}
+.recbar .lvl{flex:1;min-width:16px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.recbar .lvl i{display:block;height:100%;width:0;background:var(--good);transition:width .15s linear}
+.recdel{flex:none;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:9px;padding:8px 10px;font-weight:600;cursor:pointer}
+.recdel:hover{border-color:var(--bad);color:var(--bad)}
+@keyframes recpulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.recbar.live .dot{animation:none}.recbar .lvl i{transition:none}}
