@@ -103,6 +103,9 @@ before that. Deleting more than five seconds of speech takes a second tap.
   with its team member.
 - A silent recording is not sent. If the level meter stays flat, the
   microphone is not reaching the page.
+- When Google reports a Gemini model as overloaded, the server tries it
+  once more and then the other Gemini models, so a busy model does not
+  stop voice. The line under the reply names the model that answered.
 
 ## The team contract (every bot, wherever it runs)
 

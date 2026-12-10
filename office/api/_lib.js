@@ -24,6 +24,8 @@
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  claudeFor(): private data (Mission Control) is answered by Claude only.
  *   v3  2026-12-10  Error messages name the key that was rejected; checkKeys() for /api/health.
+ *   v4  2026-12-10  Gemini: when a model is overloaded (503), retry once, then try the other
+ *                   Gemini models. Seen live: Flash returned 503 while Flash-Lite answered.
  * =========================================================================
  */
 
@@ -141,25 +143,36 @@ async function gemini(model, o) {
   };
   if (o.system) payload.systemInstruction = { parts: [{ text: o.system }] };
   if (o.json) payload.generationConfig.responseMimeType = 'application/json';
-  let res;
-  try {
-    res = await timed(`${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      // Key in a header rather than the URL, so it never lands in request logs.
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify(payload)
-    }, o.timeoutMs || 50000);
-  } catch (e) {
-    return { ok: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Gemini. Try again.' };
+  /** One attempt on one model. `busy` marks an overload, which is worth another try. */
+  async function once(name, ms) {
+    let res;
+    try {
+      res = await timed(`${GEMINI_ENDPOINT}/${encodeURIComponent(name)}:generateContent`, {
+        method: 'POST',
+        // Key in a header rather than the URL, so it never lands in request logs.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(payload)
+      }, ms);
+    } catch (e) {
+      return { ok: false, busy: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Gemini. Try again.' };
+    }
+    const text = await res.text();
+    if (!res.ok) { console.error('gemini failed', res.status, name, text.slice(0, 300)); return { ok: false, busy: res.status === 503 || res.status === 500, message: why(res.status, text, 'GEMINI_API_KEY') }; }
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) { /* handled below */ }
+    const cand = data && data.candidates && data.candidates[0];
+    const out = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.map((p) => p.text || '').join('').trim() : '';
+    if (!out) return { ok: false, busy: false, message: 'The model did not write anything. Try again.' };
+    return { ok: true, text: out, model: name };
   }
-  const text = await res.text();
-  if (!res.ok) { console.error('gemini failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text, 'GEMINI_API_KEY') }; }
-  let data = null;
-  try { data = JSON.parse(text); } catch (e) { /* handled below */ }
-  const cand = data && data.candidates && data.candidates[0];
-  const out = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.map((p) => p.text || '').join('').trim() : '';
-  if (!out) return { ok: false, message: 'The model did not write anything. Try again.' };
-  return { ok: true, text: out };
+  // The model asked for, once more after a short wait, then the other Gemini models (everyday first).
+  const others = models().filter((m) => m.provider === 'gemini' && m.model !== model).sort((x, y) => (x.id === 'gemini' ? -1 : y.id === 'gemini' ? 1 : 0)).map((m) => m.model);
+  const started = Date.now();
+  let r = await once(model, o.timeoutMs || 50000);
+  if (!r.ok && r.busy) { await new Promise((done) => setTimeout(done, 700)); r = await once(model, 20000); }
+  for (let i = 0; i < others.length && !r.ok && r.busy && Date.now() - started < 30000; i++) r = await once(others[i], 20000);
+  if (!r.ok && r.busy) r.message = 'Gemini is overloaded right now on every model that was tried. Wait a minute and send it again.';
+  return r;
 }
 
 /**

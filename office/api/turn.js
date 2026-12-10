@@ -18,6 +18,7 @@
  *   v1  2026-12-10  Initial version. Recruited bots answer through the persona the browser sends.
  *   v2  2026-12-10  Mission Control: a private turn is answered by Claude only, and the
  *                   plan data is dropped from any turn that is not private.
+ *   v3  2026-12-10  Reports the Gemini model that really answered when an overloaded one was skipped.
  */
 const { send, member, body, pickModel, claudeFor, models, gemini, ask, parseJson, WHO, personaOf } = require('./_lib');
 
@@ -48,6 +49,12 @@ function systemFor(w, context, persona) {
       `\n${JSON.stringify(mc).slice(0, 18000)}`;
   }
   return s;
+}
+
+/** The menu id of the model that really answered (Gemini may have stepped to another model under load). */
+function answeredBy(m, r) {
+  const hit = r && r.model ? models().find((x) => x.model === r.model) : null;
+  return hit ? hit.id : m.id;
 }
 
 module.exports = async (req, res) => {
@@ -85,7 +92,7 @@ module.exports = async (req, res) => {
       if (!r.ok) return send(res, 502, { message: r.message });
       const j = parseJson(r.text);
       if (!j || typeof j.reply !== 'string') return send(res, 502, { message: 'The reply came back in a form the app could not read. Try again.' });
-      return send(res, 200, { transcript: String(j.transcript || '').slice(0, 4000), reply: j.reply.slice(0, 4000), model: m.id });
+      return send(res, 200, { transcript: String(j.transcript || '').slice(0, 4000), reply: j.reply.slice(0, 4000), model: answeredBy(m, r) });
     }
     // Claude cannot hear audio: Gemini writes down what was said first.
     const t = await gemini(listen.model, { contents: [{ role: 'user', parts: [
@@ -100,5 +107,5 @@ module.exports = async (req, res) => {
   if (!said) return send(res, 400, { message: 'Say or write something first.' });
   const r = await ask(m, { system, history: history.concat([{ role: 'user', content: said }]), maxTokens: 1500 });
   if (!r.ok) return send(res, 502, { message: r.message });
-  return send(res, 200, { transcript: said, reply: r.text.slice(0, 4000), model: m.id });
+  return send(res, 200, { transcript: said, reply: r.text.slice(0, 4000), model: answeredBy(m, r) });
 };
