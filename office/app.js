@@ -34,6 +34,9 @@
  *                   and Claude as the default for Pia and Sloane while it is attached.
  *   v3  2026-12-10  Recorder: pause, resume and delete before sending; one Send button;
  *                   a level meter; clearer microphone errors; a key check at start.
+ *   v4  2026-12-10  Mobile layout: an Office / Team switch with an illustrated office;
+ *                   a person's sheet leads with the Plus, keeps settings behind a ⋯ menu
+ *                   and puts the rest in tabs; icons on tabs, tiles and buttons.
  * =========================================================================
  */
 (function () {
@@ -47,8 +50,8 @@
     ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'The 90-day plan, quests and the weekly review', 'ClickUp tasks and the clean-up projects', 'Calls, texts, meeting notes, clients and reports'] }
   };
   var FACE = {
-    pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--ink)"/><circle cx="92" cy="40" r="10" fill="var(--ink)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--ink)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--ink)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--ink)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>',
-    ea: '<svg viewBox="164 26 112 126" aria-hidden="true"><path d="M172 152 q0-56 48-56 q48 0 48 56z" fill="var(--ea)"/><path d="M212 98 l8 16 l8-16" fill="var(--card)"/><circle cx="220" cy="68" r="27" fill="var(--skin)"/><path d="M193 62 q4-28 27-28 q23 0 27 28 q-10-10-27-10 q-17 0-27 10z" fill="var(--ink)"/><path d="M192 66 q0-36 28-36 q28 0 28 36" fill="none" stroke="var(--ink)" stroke-width="4"/><rect x="186" y="60" width="10" height="18" rx="4" fill="var(--ink)"/><path d="M191 78 q2 16 20 14" fill="none" stroke="var(--ink)" stroke-width="2.4"/><circle cx="212" cy="92" r="3" fill="var(--ink)"/><circle cx="211" cy="68" r="2.6" fill="var(--ink)"/><circle cx="231" cy="68" r="2.6" fill="var(--ink)"/><path d="M214 80 q7 5 14 0" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></svg>'
+    pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--hair)"/><circle cx="92" cy="40" r="10" fill="var(--hair)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--hair)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    ea: '<svg viewBox="164 26 112 126" aria-hidden="true"><path d="M172 152 q0-56 48-56 q48 0 48 56z" fill="var(--ea)"/><path d="M212 98 l8 16 l8-16" fill="var(--card)"/><circle cx="220" cy="68" r="27" fill="var(--skin)"/><path d="M193 62 q4-28 27-28 q23 0 27 28 q-10-10-27-10 q-17 0-27 10z" fill="var(--hair)"/><path d="M192 66 q0-36 28-36 q28 0 28 36" fill="none" stroke="var(--hair)" stroke-width="4"/><rect x="186" y="60" width="10" height="18" rx="4" fill="var(--hair)"/><path d="M191 78 q2 16 20 14" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="212" cy="92" r="3" fill="var(--hair)"/><circle cx="211" cy="68" r="2.6" fill="var(--hair)"/><circle cx="231" cy="68" r="2.6" fill="var(--hair)"/><path d="M214 80 q7 5 14 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></svg>'
   };
 
   /* ---------- state ---------- */
@@ -64,6 +67,8 @@
   var MC = { state: 'loading', profile: null, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [] }; // Mission Control, read-only
   var MC_WINDOW = 45; // days of history loaded; a streak longer than this shows as "45+"
   var view = 'pa', busy = false, REC = null, recTimer = null;
+  var MENU = null;  // whose ⋯ settings menu is open
+  var TAB = {};     // the open tab on each team member's sheet
 
   function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [] }; }
 
@@ -71,6 +76,62 @@
   function $(id) { return document.getElementById(id); }
   /** Make an element; text is always set as text, never as markup. */
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  /* Icons: 24-unit line drawings written for this app. Fixed markup only; nothing from data goes in here. */
+  var ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+    pencil: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z"/><path d="M14 7l3 3"/>',
+    send: '<path d="M21 3L3 10.5l7 2.5 2.5 7z"/><path d="M10 13l11-10"/>',
+    pause: '<path d="M9 5v14M15 5v14"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+    more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/>',
+    inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 3h5L16 13h5"/>',
+    todos: '<path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01" stroke-width="3"/>',
+    log: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    office: '<path d="M5 21V8a7 7 0 0 1 14 0v13"/><path d="M3 21h18M8 17h8"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="14" cy="11.5" r="1.6"/>',
+    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+    slides: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    skip: '<path d="M6 6l8 6-8 6zM18 6v12"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+    bookmark: '<path d="M6 3.5h12V21l-6-4-6 4z"/>',
+    chevL: '<path d="M15 5l-7 7 7 7"/>',
+    chevR: '<path d="M9 5l7 7-7 7"/>',
+    copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V4H4v11.5h4.5"/>',
+    play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',
+    logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+    volume: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
+    mute: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M17 9.5l4 5M21 9.5l-4 5"/>',
+    folder: '<path d="M3 6.5h6l2 2.5h10v10.5H3z"/>',
+    history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4M12 8v4.5l3 1.8"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6h.01"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+    activity: '<path d="M3 12h4l2.5-6.5 5 13L17 12h4"/>',
+    userplus: '<circle cx="9" cy="8" r="3.8"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+  };
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  /** One icon as an inline SVG element. */
+  function svgIcon(name) {
+    var g = document.createElementNS(SVGNS, 'svg');
+    g.setAttribute('viewBox', '0 0 24 24'); g.setAttribute('class', 'ic'); g.setAttribute('aria-hidden', 'true'); g.setAttribute('focusable', 'false');
+    g.innerHTML = ICONS[name] || ''; // fixed markup from ICONS above
+    return g;
+  }
+  /** Give a button or link an icon and a label (either may be empty). Returns the node. */
+  function setLabel(node, icon, text) {
+    node.textContent = '';
+    if (icon) node.appendChild(svgIcon(icon));
+    if (text) node.appendChild(el('span', 'lbl', text));
+    return node;
+  }
+  /** A plain button with an icon and a label. */
+  function ibtn(cls, icon, text) { var b = el('button', cls); b.type = 'button'; return setLabel(b, icon, text); }
   function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
   function fmt(n) { if (!n) return ''; try { return new Date(n).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
   function fmtDay(n) { if (!n) return ''; try { return new Date(n).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return ''; } }
@@ -591,7 +652,7 @@
       if (!who && t.list && t.list.name) rm.appendChild(el('span', 'tag', String(t.list.name).slice(0, 22)));
       var due = num(t.due_date), late = due && due < Date.now();
       rm.appendChild(el('span', 'st' + (late ? ' bad' : isGoing(t.status) ? ' go' : ''), due ? (late ? 'was due ' : 'due ') + fmtDay(due) : String(t.status || '')));
-      var ab = el('button', 'askbtn', 'Ask / comment'); ab.type = 'button';
+      var ab = ibtn('askbtn', 'chat', 'Ask / comment');
       ab.setAttribute('aria-label', 'Ask ' + WHO[owner].name + ' about this item or comment on it');
       ab.addEventListener('click', function () { askAbout(owner, t); });
       rm.appendChild(ab); li.appendChild(rm); ul.appendChild(li);
@@ -622,13 +683,13 @@
         var c = el('div', 'card'); c.appendChild(el('b', null, a.summary));
         c.appendChild(el('div', 'stamp', a.change === 'new_task' ? 'New request for ' + m.name : (a.change === 'comment' ? 'Comment on: ' : 'Change ' + a.change.replace('_', ' ') + ' on: ') + (a.item || '')));
         if (a.state === 'pending') {
-          var row = el('div', 'row'), ok = el('button', 'btn primary', 'Approve'), no = el('button', 'btn', 'Skip'); ok.type = no.type = 'button';
+          var row = el('div', 'row'), ok = ibtn('btn primary', 'check', 'Approve'), no = ibtn('btn', 'skip', 'Skip');
           ok.addEventListener('click', function () { approve(w, a); }); no.addEventListener('click', function () { skip(a); });
           row.appendChild(ok); row.appendChild(no); c.appendChild(row);
         } else {
           c.appendChild(el('span', 'st ' + (a.state === 'done' ? 'go' : a.state === 'failed' ? 'bad' : a.state === 'queued' ? 'wait' : ''),
             a.state === 'done' ? 'Applied in ClickUp' : a.state === 'failed' ? (a.error || 'Not applied') : a.state === 'working' ? 'Applying…' : a.state === 'queued' ? 'Approved; waiting for ClickUp to be linked' : 'Skipped'));
-          if (a.state === 'failed') { var again = el('button', 'btn', 'Try again'); again.type = 'button'; again.addEventListener('click', function () { approve(w, a); }); c.appendChild(again); }
+          if (a.state === 'failed') { var again = ibtn('btn', 'refresh', 'Try again'); again.addEventListener('click', function () { approve(w, a); }); c.appendChild(again); }
         }
         s4.appendChild(c);
       });
@@ -638,7 +699,7 @@
       cc.appendChild(el('div', 'stamp', r.coach.kind === 'daily' ? 'Daily check-in' : r.coach.kind === 'weekly' ? 'Weekly review' : 'Note'));
       cc.appendChild(el('div', null, r.coach.body));
       if (r.coach.saved) cc.appendChild(el('span', 'st go', 'Saved to the coach log'));
-      else { var svc = el('button', 'btn primary', 'Save to the coach log'); svc.type = 'button'; svc.addEventListener('click', function () { saveCoach(w); }); cc.appendChild(svc); }
+      else { var svc = ibtn('btn primary', 'bookmark', 'Save to the coach log'); svc.addEventListener('click', function () { saveCoach(w); }); cc.appendChild(svc); }
       sc.appendChild(cc);
     }
     if ((r.context || []).length) {
@@ -647,7 +708,7 @@
         var c = el('div', 'card'); c.appendChild(el('b', null, cx.q));
         if (cx.saved) { c.appendChild(el('div', null, cx.a)); c.appendChild(el('span', 'st go', 'Saved')); }
         else {
-          var f = el('form', 'ask'), inp = el('input'), sv = el('button', 'btn primary', 'Save');
+          var f = el('form', 'ask'), inp = el('input'), sv = setLabel(el('button', 'btn primary'), 'check', 'Save');
           inp.type = 'text'; inp.maxLength = 400; inp.id = 'cx-' + w + '-' + i; inp.value = cx.a || ''; inp.placeholder = 'Your answer'; inp.setAttribute('aria-label', 'Answer: ' + cx.q); sv.type = 'submit';
           inp.addEventListener('input', function () { cx.a = inp.value; });
           f.appendChild(inp); f.appendChild(sv);
@@ -663,7 +724,7 @@
     var s6 = slide('Next steps', 'What happens now');
     if ((r.next || []).length) { var ul = el('ul', 'plain'); r.next.forEach(function (x) { ul.appendChild(el('li', null, x)); }); s6.appendChild(ul); }
     else s6.appendChild(el('p', 'empty', 'Nothing further came out of this one.'));
-    var nav = el('div', 'decknav'), pv = el('button', 'btn', 'Back'), nx = el('button', 'btn', 'Next'), ct = el('span', 'stamp', ''), cl = el('button', 'linkbtn', 'Close recap');
+    var nav = el('div', 'decknav'), pv = setLabel(el('button', 'btn'), 'chevL', 'Back'), nx = setLabel(el('button', 'btn'), 'chevR', 'Next'), ct = el('span', 'stamp', ''), cl = setLabel(el('button', 'linkbtn'), 'x', 'Close recap');
     pv.type = nx.type = cl.type = 'button';
     function upd() { ct.textContent = (d.idx + 1) + ' / ' + slides.length; pv.disabled = d.idx === 0; nx.disabled = d.idx === slides.length - 1; }
     function go(i) { d.idx = Math.max(0, Math.min(slides.length - 1, i)); try { track.scrollTo({ left: slides[d.idx].offsetLeft, behavior: 'smooth' }); } catch (e) { track.scrollLeft = slides[d.idx].offsetLeft; } upd(); }
@@ -680,8 +741,8 @@
 
   /* ---------- drawing: the conversation ---------- */
   function thread(w, host) {
-    var m = WHO[w], c = CONV[w], wrap = el('div'), box = el('div', 'thread'), chipSlot = el('div'), f = el('form', 'ask'), inp = el('input'), mic = el('button', 'btn mic', 'Talk'), send = el('button', 'btn primary', 'Send'), ms = el('div', 'stamp', ''),
-      bar = el('div', 'recbar'), del = el('button', 'recdel', '\u2715'), rtime = el('span', 'rtime', '0:00'), lvl = el('span', 'lvl'), lvlFill = el('i'), armed = false;
+    var m = WHO[w], c = CONV[w], wrap = el('div'), box = el('div', 'thread'), chipSlot = el('div'), f = el('form', 'ask'), inp = el('input'), mic = setLabel(el('button', 'btn mic'), 'mic', 'Talk'), send = setLabel(el('button', 'btn primary'), 'send', 'Send'), ms = el('div', 'stamp', ''),
+      bar = el('div', 'recbar'), del = setLabel(el('button', 'recdel'), 'x', ''), rtime = el('span', 'rtime', '0:00'), lvl = el('span', 'lvl'), lvlFill = el('i'), armed = false;
     box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Conversation with ' + m.name);
     inp.type = 'text'; inp.maxLength = 1000; inp.id = 'msg-' + w; inp.placeholder = 'Message ' + m.name; inp.setAttribute('aria-label', 'Message ' + m.name);
     mic.type = 'button'; send.type = 'submit'; del.type = 'button'; del.setAttribute('aria-label', 'Delete this recording');
@@ -695,7 +756,7 @@
       chipSlot.textContent = ''; var fc = c.focus; if (!fc) { inp.placeholder = 'Message ' + m.name; return; }
       var ch = el('div', 'focus'), top = el('div', 'ftop'), acts = el('div', 'facts');
       top.appendChild(el('span', 'stamp', 'About')); top.appendChild(el('b', null, strip(fc.name) || fc.name)); ch.appendChild(top);
-      var sc = el('button', 'askbtn', 'Save my message as a comment'); sc.type = 'button';
+      var sc = ibtn('askbtn', 'chat', 'Save my message as a comment');
       sc.addEventListener('click', async function () {
         var q = inp.value.trim(); if (!q) { inp.placeholder = 'Type the comment first'; inp.focus(); return; }
         if (CU.state !== 'live') { bubble('assistant', 'ClickUp is not linked to this app yet, so I cannot save comments on items. Tell me in the conversation and it will go in the recap.').className = 'msg them err'; return; }
@@ -704,8 +765,8 @@
         catch (e) { note.className = 'msg them err'; note.textContent = e.message || 'The comment was not saved.'; }
       });
       acts.appendChild(sc);
-      if (fc.url) { var a = el('a', 'open', 'Open in ClickUp'); a.href = fc.url; a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a); }
-      var x = el('button', 'linkbtn', 'Done with this'); x.type = 'button';
+      if (fc.url) { var a = setLabel(el('a', 'open'), 'external', 'Open in ClickUp'); a.href = fc.url; a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a); }
+      var x = ibtn('linkbtn', 'x', 'Done with this');
       x.addEventListener('click', function () { c.focus = null; chip(); sb.from('office_conversations').update({ focus: null }).eq('id', c.id).then(function () {}); });
       acts.appendChild(x); ch.appendChild(acts); chipSlot.appendChild(ch); inp.placeholder = 'Ask about it, or type a comment';
     }
@@ -716,13 +777,13 @@
     function paint() {
       var r = REC && REC.w === w ? REC : null;
       inp.hidden = Boolean(r); bar.hidden = !r; del.hidden = !r;
-      if (!r) { mic.className = 'btn mic'; mic.textContent = 'Talk'; mic.disabled = busy; armed = false; del.textContent = '✕'; return; }
+      if (!r) { mic.className = 'btn mic'; setLabel(mic, 'mic', 'Talk'); mic.disabled = busy; armed = false; setLabel(del, 'x', ''); return; }
       var sec = recSeconds(r), t = Math.floor(sec / 60) + ':' + ('0' + Math.floor(sec % 60)).slice(-2);
       rtime.textContent = t; // the bar's shape and the line below say whether it is live, paused or full
       bar.className = 'recbar' + (r.paused ? ' paused' : ' live');
       bar.setAttribute('aria-label', (r.paused ? 'Recording paused at ' : 'Recording, ') + t);
       lvlFill.style.width = r.paused ? '0%' : Math.min(100, Math.round(r.level * 500)) + '%';
-      mic.className = 'btn mic' + (r.paused ? '' : ' live'); mic.textContent = r.paused ? 'Resume' : 'Pause'; mic.disabled = r.full || busy;
+      mic.className = 'btn mic' + (r.paused ? '' : ' live'); setLabel(mic, r.paused ? 'mic' : 'pause', r.paused ? 'Resume' : 'Pause'); mic.disabled = r.full || busy;
       ms.textContent = r.full ? 'That is the limit for one message, about a minute. Send it, then carry on in the next one.'
         : r.paused ? 'Paused. Resume to add more, Send when you are done, or ✕ to delete it.'
         : !r.heard && sec > 3 ? 'No sound is reaching the app yet. Check the microphone, or pause and type instead.'
@@ -745,7 +806,7 @@
     del.addEventListener('click', function () {
       if (!REC || REC.w !== w) return;
       // More than a few seconds of speech takes a second tap, so a slip does not lose it.
-      if (recSeconds(REC) > 5 && !armed) { armed = true; del.textContent = 'Delete?'; setTimeout(function () { armed = false; del.textContent = '✕'; }, 3000); return; }
+      if (recSeconds(REC) > 5 && !armed) { armed = true; setLabel(del, 'trash', 'Delete?'); setTimeout(function () { armed = false; setLabel(del, 'x', ''); }, 3000); return; }
       recStop(true); clearInterval(recTimer); paint(); ms.textContent = 'Recording deleted.';
     });
     f.addEventListener('submit', function (ev) {
@@ -770,10 +831,11 @@
     if (busy && !CONV[w]) { host.appendChild(el('p', 'empty', m.name + ' is writing up the conversation…')); return; }
     if (DECK[w] && !CONV[w]) host.appendChild(deck(w));
     if (!CONV[w]) {
-      var start = el('div', 'start'), plus = el('button', 'plus', '+'), lab = el('div', 'pluslab'), opts = el('div', 'startopts'), talk = el('button', 'btn primary', 'Talk'), write = el('button', 'btn', 'Write');
+      var start = el('div', 'start'), plus = el('button', 'plus'), lab = el('div', 'pluslab'), opts = el('div', 'startopts'), talk = setLabel(el('button', 'btn primary'), 'mic', 'Talk'), write = setLabel(el('button', 'btn'), 'pencil', 'Write');
+      plus.appendChild(svgIcon('plus'));
       plus.type = talk.type = write.type = 'button'; plus.setAttribute('aria-label', 'New conversation with ' + m.name); plus.setAttribute('aria-expanded', 'false'); opts.hidden = true;
-      lab.appendChild(el('b', null, DECK[w] ? 'Start another conversation' : 'New conversation with ' + m.name));
-      lab.appendChild(el('small', null, 'Talk it through or write it out. ' + m.name + ' recaps it in slides, makes the updates you approve and remembers it.'));
+      lab.appendChild(el('b', null, DECK[w] ? 'Start another conversation' : 'New conversation'));
+      lab.appendChild(el('small', null, 'Talk or write. You get a recap in slides.'));
       plus.addEventListener('click', function () { opts.hidden = !opts.hidden; plus.setAttribute('aria-expanded', opts.hidden ? 'false' : 'true'); plus.classList.toggle('openx', !opts.hidden); });
       async function begin(voice) {
         talk.disabled = write.disabled = true;
@@ -788,7 +850,7 @@
       opts.appendChild(talk); opts.appendChild(write); start.appendChild(plus); start.appendChild(lab); host.appendChild(start); host.appendChild(opts);
     } else {
       host.appendChild(thread(w, host));
-      var row = el('div', 'convrow'), fin = el('button', 'btn primary', 'Finish and recap'), dis = el('button', 'linkbtn', 'Discard'); fin.type = dis.type = 'button';
+      var row = el('div', 'convrow'), fin = ibtn('btn primary', 'slides', 'Finish and recap'), dis = ibtn('linkbtn', 'x', 'Discard');
       fin.addEventListener('click', function () { if (REC && REC.w === w) { notice('Send or delete the recording first, then finish.'); return; } finish(w); });
       dis.addEventListener('click', function () { if (REC && REC.w === w) recStop(true); discard(w); });
       row.appendChild(fin); row.appendChild(dis); host.appendChild(row);
@@ -797,7 +859,7 @@
 
   /* ---------- drawing: views ---------- */
   function settingsRow(w) {
-    var m = WHO[w], row = el('div', 'setrow'), sel = el('select'), dur = el('select'), note = el('span', 'stamp', ''), vb = el('button', 'askbtn', ''), cur = settings.models && settings.models[w];
+    var m = WHO[w], row = el('div', 'setrow menu'), sel = el('select'), dur = el('select'), note = el('span', 'stamp', ''), vb = el('button', 'askbtn', ''), cur = settings.models && settings.models[w];
     sel.id = 'model-' + w; sel.setAttribute('aria-label', 'Model for ' + m.name); dur.id = 'dur-' + w; dur.setAttribute('aria-label', 'For how long');
     var active = modelFor(w);
     conf.models.forEach(function (x) { var o = el('option', null, x.label + (x.available ? '' : ' (needs a key)') + (x.id === defaultFor(w) ? ' · default' : '')); o.value = x.id; o.disabled = !x.available; if (x.id === active) o.selected = true; sel.appendChild(o); });
@@ -812,11 +874,11 @@
       if (v === 'day') { var e = new Date(); e.setHours(23, 59, 0, 0); until = e.getTime(); } else if (v !== '0') until = Date.now() + Number(v) * 60000;
       if (!settings.models) settings.models = {};
       if (sel.value === defaultFor(w)) delete settings.models[w]; else settings.models[w] = { id: sel.value, until: until };
-      saveSettings(); say(); hint();
+      saveSettings(); say(); hint(); flagMore(w);
     }
     sel.addEventListener('change', apply); dur.addEventListener('change', function () { if (sel.value !== defaultFor(w)) apply(); });
     vb.type = 'button';
-    function vlab() { vb.textContent = settings.voice ? 'Voice replies: on' : 'Voice replies: off'; vb.setAttribute('aria-pressed', settings.voice ? 'true' : 'false'); }
+    function vlab() { setLabel(vb, settings.voice ? 'volume' : 'mute', settings.voice ? 'On' : 'Off'); vb.setAttribute('aria-pressed', settings.voice ? 'true' : 'false'); }
     vb.addEventListener('click', function () { settings.voice = !settings.voice; vlab(); saveSettings(); if (settings.voice) { unlockSpeech(); speak(w, m.name + " here. I'll read my replies out loud."); } else { try { window.speechSynthesis.cancel(); } catch (e) { /* quiet already */ } } });
     // Says plainly whether this person can see the plan right now, since that depends on the model.
     var mh = el('span', 'stamp', '');
@@ -825,36 +887,109 @@
         isClaude(modelFor(w)) ? 'Mission Control is attached.' : (CONV[w] && CONV[w].priv ? 'This conversation stays on Claude because it already includes Mission Control.' : 'Mission Control is withheld while ' + m.name + ' is on Gemini.');
     }
     vlab(); say(); hint();
-    row.appendChild(sel); row.appendChild(dur); row.appendChild(vb); row.appendChild(note); row.appendChild(mh);
+    /** One labelled line of the menu. */
+    function line(text, node) { var r = el('label', 'mrow'); r.appendChild(el('span', null, text)); r.appendChild(node); return r; }
+    vb.setAttribute('aria-label', 'Spoken replies');
+    row.appendChild(el('div', 'mhead', m.name + "'s settings"));
+    row.appendChild(line('Model', sel)); row.appendChild(line('For', dur));
+    var vr = el('div', 'mrow'); vr.appendChild(el('span', null, 'Spoken replies')); vr.appendChild(vb); row.appendChild(vr);
+    row.appendChild(note); row.appendChild(mh);
     if (cur && cur.until && cur.until <= Date.now()) { delete settings.models[w]; saveSettings(); }
     return row;
   }
+  /** A team member's sheet: the Plus (or the open conversation) first, settings behind ⋯, and the rest in tabs. */
   function viewAssistant(w, body) {
-    var m = WHO[w], p = S.per[w], st = stateOf(w);
-    $('sheetTitle').textContent = m.name + ', ' + m.title.toLowerCase(); $('sheetStamp').textContent = st === 'working' ? 'working now' : st === 'waiting' ? 'has something for you' : 'at desk';
-    if (!m.builtin) profile(w, body);
-    body.appendChild(settingsRow(w));
-    var conv = el('div', 'conv'); conv.id = 'conv'; body.appendChild(conv); conversation(w, conv);
-    var two = el('div', 'two'), a = el('div'), b = el('div');
-    a.appendChild(el('h3', null, 'Past conversations'));
-    var ul = el('ul', 'rows');
-    if (!past(w).length) ul.appendChild(el('li', 'empty', 'None yet. Finished conversations are kept here.'));
-    past(w).forEach(function (r) {
-      var li = el('li', 'item'); li.appendChild(el('div', 'rt', r.title || 'Conversation'));
-      var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(r.ended_at || r.started_at))));
-      var ob = el('button', 'askbtn', 'Open recap'); ob.type = 'button'; ob.addEventListener('click', function () { openPast(w, r); }); rm.appendChild(ob); li.appendChild(rm); ul.appendChild(li);
+    var m = WHO[w], st = stateOf(w);
+    $('sheetTitle').textContent = m.name + ', ' + m.title.toLowerCase();
+    $('sheetStamp').textContent = CONV[w] ? 'in conversation' : st === 'working' ? 'working now' : st === 'waiting' ? 'has something for you'
+      : m.builtin ? 'at desk' : m.status === 'building' ? 'being built' : m.status === 'paused' ? 'paused' : 'on the team';
+    var menu = settingsRow(w), more = el('button', 'more');
+    menu.id = 'menu-' + w; menu.hidden = MENU !== w;
+    var done = ibtn('linkbtn', 'check', 'Done'); done.addEventListener('click', function () { more.click(); more.focus(); }); menu.appendChild(done);
+    body.appendChild(menu);
+    more.type = 'button'; more.id = 'more'; more.appendChild(svgIcon('more'));
+    more.setAttribute('aria-label', m.name + "'s settings"); more.setAttribute('aria-controls', menu.id); more.setAttribute('aria-expanded', MENU === w ? 'true' : 'false');
+    more.addEventListener('click', function () {
+      var open = menu.hidden; menu.hidden = !open; MENU = open ? w : null;
+      more.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) { var sel = menu.querySelector('select'); if (sel) sel.focus(); }
     });
-    a.appendChild(ul);
-    b.appendChild(el('h3', null, 'Your requests'));
-    if (!needClickUp(b)) {
-      b.appendChild(rowsOf(p.requests.filter(function (t) { return !isDone(t); }), 'Nothing queued.', w));
-      b.appendChild(el('h3', null, 'Projects on ' + m.name + "'s desk")); b.appendChild(rowsOf(p.projects.filter(function (t) { return !isDone(t); }), 'No projects yet.', w));
-      b.appendChild(el('h3', null, 'Last run'));
-      if (p.last) { var s = el('div', 'say'); s.appendChild(el('div', null, p.last.job + ' (' + (p.last.result === 'ok' ? 'completed' : 'failed') + ')')); s.appendChild(el('div', 'stamp', fmt(p.last.at) + ' · ' + p.runs + ' run' + (p.runs === 1 ? '' : 's') + ' logged')); var ch = el('div', 'sub'); p.last.checks.forEach(function (c) { ch.appendChild(el('span', 'chk', c)); }); s.appendChild(ch); b.appendChild(s); }
-      else b.appendChild(el('p', 'empty', 'No runs logged yet.'));
+    $('sheetTools').appendChild(more); flagMore(w);
+    var conv = el('div', 'conv'); conv.id = 'conv'; body.appendChild(conv); conversation(w, conv);
+    personTabs(w, body);
+  }
+  /** A dot on ⋯ while a team member is on a model other than their default, so a temporary switch is never forgotten. */
+  function flagMore(w) {
+    var b = $('more'); if (!b) return;
+    var o = settings.models && settings.models[w];
+    b.classList.toggle('flag', Boolean(o && o.id && o.id !== defaultFor(w) && modelFor(w) === o.id));
+  }
+  /** Requests, projects, runs, history and the job description, one tab at a time. */
+  function personTabs(w, body) {
+    var m = WHO[w], p = S.per[w];
+    function open(list) { return list.filter(function (t) { return !isDone(t); }); }
+    var live = CU.state === 'live', tabs = [];
+    if (!m.builtin) tabs.push(['setup', 'Setup', 'sliders', m.status === 'building' ? 1 : 0]);
+    tabs.push(['requests', 'Requests', 'inbox', live ? open(p.requests).length : 0]);
+    tabs.push(['projects', 'Projects', 'folder', live ? open(p.projects).length : 0]);
+    tabs.push(['run', 'Runs', 'activity', 0]);
+    tabs.push(['history', 'History', 'history', past(w).length]);
+    tabs.push(['about', 'About', 'info', 0]);
+    if (!TAB[w] || !tabs.some(function (t) { return t[0] === TAB[w]; })) TAB[w] = !m.builtin && m.status === 'building' ? 'setup' : 'requests';
+    var bar = el('div', 'tabs' + (tabs.length > 5 ? ' six' : '')), panel = el('div', 'tabpanel');
+    bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', m.name + "'s work"); panel.setAttribute('role', 'tabpanel'); panel.id = 'tp-' + w; panel.tabIndex = 0;
+    function fill(k) {
+      panel.textContent = '';
+      if (k === 'setup') { profile(w, panel); return; }
+      if (k === 'about') {
+        if (!m.builtin && m.purpose) panel.appendChild(el('p', null, m.purpose));
+        panel.appendChild(el('h3', null, 'What ' + m.name + ' looks after'));
+        var du = el('ul', 'plain'); m.duties.forEach(function (d) { du.appendChild(el('li', null, d)); }); panel.appendChild(du);
+        return;
+      }
+      if (k === 'history') {
+        var ul = el('ul', 'rows');
+        if (!past(w).length) ul.appendChild(el('li', 'empty', 'None yet. Finished conversations are kept here, each with its recap.'));
+        past(w).forEach(function (r) {
+          var li = el('li', 'item'); li.appendChild(el('div', 'rt', r.title || 'Conversation'));
+          var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(r.ended_at || r.started_at))));
+          var ob = ibtn('askbtn', 'slides', 'Open recap'); ob.addEventListener('click', function () { openPast(w, r); }); rm.appendChild(ob); li.appendChild(rm); ul.appendChild(li);
+        });
+        panel.appendChild(ul); return;
+      }
+      if (needClickUp(panel)) return;
+      if (k === 'requests') panel.appendChild(rowsOf(open(p.requests), 'Nothing queued. New tasks you approve from a recap land here.', w));
+      else if (k === 'projects') panel.appendChild(rowsOf(open(p.projects), 'No projects on ' + m.name + "'s desk.", w));
+      else {
+        if (!p.last) { panel.appendChild(el('p', 'empty', 'No runs logged yet.')); return; }
+        var sy = el('div', 'say'); sy.appendChild(el('b', null, p.last.job + (p.last.result === 'ok' ? '' : ' (failed)')));
+        sy.appendChild(el('div', 'stamp', 'Last run ' + fmt(p.last.at) + ' · ' + p.runs + ' run' + (p.runs === 1 ? '' : 's') + ' logged'));
+        var ch = el('div', 'sub'); p.last.checks.forEach(function (c) { ch.appendChild(el('span', 'chk', c)); }); sy.appendChild(ch); panel.appendChild(sy);
+        var earlier = S.runs.filter(function (r) { return r.who === w; }).slice(1, 6);
+        if (earlier.length) {
+          panel.appendChild(el('h3', null, 'Before that'));
+          var rl = el('ul', 'rows'); earlier.forEach(function (r) { var li = el('li', 'item'); li.appendChild(el('div', 'rt', r.job)); var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(r.at))); rm.appendChild(el('span', 'st ' + (r.result === 'ok' ? 'go' : 'bad'), r.result === 'ok' ? 'Completed' : 'Failed')); li.appendChild(rm); rl.appendChild(li); });
+          panel.appendChild(rl);
+        }
+      }
     }
-    var d2 = el('details'); d2.appendChild(el('summary', null, 'What ' + m.name + ' looks after')); var du = el('ul', 'plain'); m.duties.forEach(function (d) { du.appendChild(el('li', null, d)); }); d2.appendChild(du); b.appendChild(d2);
-    two.appendChild(a); two.appendChild(b); body.appendChild(two);
+    function show(k, focus) {
+      TAB[w] = k;
+      Array.prototype.forEach.call(bar.children, function (b) { var on = b.getAttribute('data-k') === k; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; b.classList.toggle('on', on); if (on && focus) b.focus(); });
+      fill(k);
+    }
+    tabs.forEach(function (t) {
+      var b = ibtn('tab', t[2], t[1]); b.setAttribute('role', 'tab'); b.setAttribute('data-k', t[0]); b.id = 'tab-' + w + '-' + t[0]; b.setAttribute('aria-controls', panel.id);
+      if (t[3]) b.appendChild(el('span', 'cnt', t[3] > 99 ? '99+' : String(t[3])));
+      b.addEventListener('click', function () { show(t[0]); }); bar.appendChild(b);
+    });
+    bar.addEventListener('keydown', function (ev) {
+      var i = tabs.map(function (t) { return t[0]; }).indexOf(TAB[w]), n = tabs.length;
+      if (ev.key === 'ArrowRight') i = (i + 1) % n; else if (ev.key === 'ArrowLeft') i = (i - 1 + n) % n; else if (ev.key === 'Home') i = 0; else if (ev.key === 'End') i = n - 1; else return;
+      ev.preventDefault(); show(tabs[i][0], true);
+    });
+    body.appendChild(bar); body.appendChild(panel); show(TAB[w]);
+    panel.setAttribute('aria-labelledby', 'tab-' + w + '-' + TAB[w]);
   }
   function viewTray(body) {
     $('sheetTitle').textContent = 'Waiting on you'; $('sheetStamp').textContent = CU.state === 'live' ? (S.openSync.length ? S.openSync.length + ' open' : 'all clear') : '';
@@ -882,7 +1017,7 @@
     $('sheetStamp').textContent = pd ? 'day ' + pd.n + ' of ' + pd.len : '';
     [(st >= MC_WINDOW ? MC_WINDOW + '+' : st) + ' day streak', mcHeld(today, 14) + ' of last 14 held', 'wave ' + ((MC.profile && MC.profile.wave) || 1), t.hit + ' of ' + t.total + ' habits today'].forEach(function (x) { sub.appendChild(el('span', 'st', x)); });
     body.appendChild(sub);
-    var acts = el('div', 'rm'), b1 = el('button', 'btn primary', 'Check in with Pia'), b2 = el('button', 'btn', 'Weekly review with Sloane'), lk = el('a', 'askbtn', 'Open Mission Control');
+    var acts = el('div', 'rm'), b1 = setLabel(el('button', 'btn primary'), 'sun', 'Check in with Pia'), b2 = setLabel(el('button', 'btn'), 'calendar', 'Weekly review with Sloane'), lk = setLabel(el('a', 'askbtn'), 'external', 'Open Mission Control');
     b1.type = b2.type = 'button'; lk.href = 'https://mission.mkcworkspace.com'; lk.target = '_blank'; lk.rel = 'noopener';
     b1.addEventListener('click', function () { beginWith('pa', "Let's do today's check-in."); });
     b2.addEventListener('click', function () { beginWith('ea', "Let's do the weekly review of my plan."); });
@@ -915,7 +1050,7 @@
       var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(r.at))); r.checks.forEach(function (c) { rm.appendChild(el('span', 'chk', c)); });
       if (r.waiting > 0) rm.appendChild(el('span', 'st wait', r.waiting + ' waiting on you'));
       rm.appendChild(el('span', 'st ' + (r.result === 'ok' ? 'go' : 'bad'), r.result === 'ok' ? 'Completed' : 'Failed'));
-      var ab = el('button', 'askbtn', 'Ask / comment'); ab.type = 'button'; ab.addEventListener('click', function () { askAbout(r.who, r.task); }); rm.appendChild(ab);
+      var ab = ibtn('askbtn', 'chat', 'Ask / comment'); ab.addEventListener('click', function () { askAbout(r.who, r.task); }); rm.appendChild(ab);
       li.appendChild(rm); ul.appendChild(li);
     });
     body.appendChild(ul);
@@ -934,7 +1069,7 @@
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
         platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status };
     });
-    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && !WHO[view]) view = 'pa';
+    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && !WHO[view]) view = 'pa';
   }
   /** A short team code from a name: letters and digits only, never one already taken. */
   function codeFrom(name) {
@@ -997,7 +1132,8 @@
     ].join('\n');
   }
   function copyText(text, btn) {
-    function done(ok) { var t = btn.textContent; btn.textContent = ok ? 'Copied' : 'Select the text and copy it'; setTimeout(function () { btn.textContent = t; }, 1800); }
+    // Keeps the button's icon and label, shows the result for a moment, then puts them back.
+    function done(ok) { var keep = Array.prototype.slice.call(btn.childNodes); setLabel(btn, ok ? 'check' : 'info', ok ? 'Copied' : 'Select the text and copy it'); setTimeout(function () { btn.textContent = ''; keep.forEach(function (n) { btn.appendChild(n); }); }, 1800); }
     try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
   }
   function field(label, node, hint) { var l = el('label', 'hf'); l.appendChild(el('span', null, label)); l.appendChild(node); if (hint) l.appendChild(el('small', null, hint)); l.htmlFor = node.id; return l; }
@@ -1012,7 +1148,7 @@
     var detail = input('h-detail', 'Which tool? e.g. Zapier, WorkBeaver, Perplexity, Google Antigravity', 80), sched = input('h-sched', 'e.g. Weekdays at 9 am, or leave empty for on demand', 120), rules = area('h-rules', '', 3); rules.value = HOUSE_RULES;
     var boss = el('select'); boss.id = 'h-boss'; [['ea', 'Sloane (executive assistant)'], ['pa', 'Pia (personal assistant)'], ['mk', 'Me, directly']].forEach(function (b) { var o = el('option', null, b[1]); o.value = b[0]; boss.appendChild(o); });
     var tools = el('div', 'chips'); TOOLS.forEach(function (t, i) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'h-tool-' + i; c.value = t; l.appendChild(c); l.appendChild(el('span', null, t)); l.htmlFor = c.id; tools.appendChild(l); });
-    var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = el('button', 'btn primary', 'Create profile and build prompt'); go.type = 'submit';
+    var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'userplus', 'Create profile and build prompt'); go.type = 'submit';
     var dl = field('Which outside tool', detail); dl.hidden = true;
     plat.addEventListener('change', function () { dl.hidden = plat.value !== 'outside_tool'; });
     f.appendChild(el('h3', null, '1. Who is it?')); f.appendChild(field('Name', name)); f.appendChild(field('Job title', title)); f.appendChild(field('Purpose', purpose));
@@ -1052,23 +1188,158 @@
       var pre = el('textarea', 'prompt'); pre.readOnly = true; pre.id = 'bp-' + w; pre.rows = 10; pre.value = x.build_prompt || ''; pre.setAttribute('aria-label', 'Build prompt'); box.appendChild(pre);
     }
     var row = el('div', 'row');
-    var cp = el('button', 'btn primary', 'Copy build prompt'); cp.type = 'button'; cp.addEventListener('click', function () { copyText(x.build_prompt || '', cp); }); row.appendChild(cp);
+    var cp = ibtn('btn primary', 'copy', 'Copy build prompt'); cp.addEventListener('click', function () { copyText(x.build_prompt || '', cp); }); row.appendChild(cp);
     function setStatus(s) { return async function () { await sb.from('office_staff').update({ status: s, updated_at: new Date().toISOString() }).eq('id', x.id); await loadStaff(); digest(); render(); }; }
-    if (x.status !== 'active') { var act = el('button', 'btn', 'Mark as active'); act.type = 'button'; act.addEventListener('click', setStatus('active')); row.appendChild(act); }
-    if (x.status === 'active') { var pz = el('button', 'btn', 'Pause'); pz.type = 'button'; pz.addEventListener('click', setStatus('paused')); row.appendChild(pz); }
-    if (x.link && /^https:\/\//.test(x.link)) { var a = el('a', 'btn', 'Open where it runs'); a.href = x.link; a.target = '_blank'; a.rel = 'noopener'; row.appendChild(a); }
-    var rm = el('button', 'linkbtn', 'Remove from the team'); rm.type = 'button'; var armed = false;
+    if (x.status !== 'active') { var act = ibtn('btn', 'play', 'Mark as active'); act.addEventListener('click', setStatus('active')); row.appendChild(act); }
+    if (x.status === 'active') { var pz = ibtn('btn', 'pause', 'Pause'); pz.addEventListener('click', setStatus('paused')); row.appendChild(pz); }
+    if (x.link && /^https:\/\//.test(x.link)) { var a = setLabel(el('a', 'btn'), 'external', 'Open where it runs'); a.href = x.link; a.target = '_blank'; a.rel = 'noopener'; row.appendChild(a); }
+    var rm = ibtn('linkbtn', 'trash', 'Remove from the team'); var armed = false;
     rm.addEventListener('click', async function () {
-      if (!armed) { armed = true; rm.textContent = 'Tap again to remove ' + m.name + '. This only removes the profile here; anything built elsewhere keeps running until you switch it off.'; return; }
+      if (!armed) { armed = true; setLabel(rm, 'trash', 'Tap again to remove ' + m.name + '. This only removes the profile here; anything built elsewhere keeps running until you switch it off.'); return; }
       await sb.from('office_staff').delete().eq('id', x.id); view = 'hire'; await loadStaff(); digest(); render();
     });
     row.appendChild(rm); box.appendChild(row); body.appendChild(box);
   }
 
+  /* ---------- the office view ---------- */
+  // Office (the illustrated room) or Team (cards). Remembered on this device only, since a phone and a desktop may want different ones.
+  var LAYOUT = 'cards';
+  try { var savedLayout = localStorage.getItem('mkc-office-layout'); if (savedLayout === 'office' || savedLayout === 'cards') LAYOUT = savedLayout; } catch (e) { /* stays on cards */ }
+  function setLayout(v) { LAYOUT = v; try { localStorage.setItem('mkc-office-layout', v); } catch (e) { /* this device only */ } render(); }
+  /** Open a part of the office in the sheet and bring the sheet into view (unless it already sits beside the room). */
+  function openView(v) {
+    view = v; render();
+    var wide = LAYOUT === 'office' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
+    if (!wide) $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  var AV_PA = '<rect x="0" y="150" width="320" height="40" fill="var(--wood)"/><rect x="186" y="62" width="96" height="66" rx="6" fill="var(--ink)"/><rect x="192" y="68" width="84" height="54" rx="3" fill="var(--card)"/>' +
+    '<g class="lines" fill="var(--pa)"><rect x="198" y="76" width="56" height="6" rx="3"/><rect x="198" y="90" width="70" height="6" rx="3"/><rect x="198" y="104" width="42" height="6" rx="3"/></g>' +
+    '<rect x="226" y="128" width="16" height="14" fill="var(--ink)"/><rect x="206" y="142" width="56" height="8" rx="3" fill="var(--ink)"/>' +
+    '<path d="M70 150q0-52 46-52t46 52z" fill="var(--pa)"/><rect class="arm l" x="84" y="112" width="13" height="38" rx="6" fill="var(--pa)"/><rect class="arm r" x="135" y="112" width="13" height="38" rx="6" fill="var(--pa)"/>' +
+    '<g class="head"><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66q2-34 30-33q28 1 27 31q-12-16-30-14q-16 1-27 16z" fill="var(--hair)"/><circle cx="92" cy="40" r="10" fill="var(--hair)"/>' +
+    '<circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--hair)" stroke-width="2.4"/><path d="M108 85q8 6 16 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></g>' +
+    '<g class="bubble"><rect x="148" y="12" width="46" height="36" rx="10" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><text class="bubt" id="sc-pa-bub" x="171" y="37" text-anchor="middle">!</text></g>' +
+    '<text class="zz" x="152" y="40">· · ·</text>';
+  var AV_EA = '<rect x="0" y="150" width="320" height="40" fill="var(--wood)"/><rect x="40" y="56" width="104" height="72" rx="6" fill="var(--ink)"/><rect x="46" y="62" width="92" height="60" rx="3" fill="var(--card)"/>' +
+    '<g class="lines" fill="var(--ea)"><rect x="52" y="70" width="34" height="18" rx="3"/><rect x="92" y="70" width="40" height="18" rx="3"/><rect x="52" y="96" width="80" height="6" rx="3"/></g>' +
+    '<rect x="84" y="128" width="16" height="14" fill="var(--ink)"/><rect x="64" y="142" width="56" height="8" rx="3" fill="var(--ink)"/>' +
+    '<path d="M172 150q0-54 48-54t48 54z" fill="var(--ea)"/><path d="M212 98l8 16 8-16" fill="var(--card)"/><rect class="arm l" x="186" y="112" width="13" height="38" rx="6" fill="var(--ea)"/><rect class="arm r" x="241" y="112" width="13" height="38" rx="6" fill="var(--ea)"/>' +
+    '<g class="head"><circle cx="220" cy="68" r="27" fill="var(--skin)"/><path d="M193 62q4-28 27-28t27 28q-10-10-27-10t-27 10z" fill="var(--hair)"/><path d="M192 66q0-36 28-36t28 36" fill="none" stroke="var(--hair)" stroke-width="4"/>' +
+    '<rect x="186" y="60" width="10" height="18" rx="4" fill="var(--hair)"/><path d="M191 78q2 16 20 14" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="212" cy="92" r="3" fill="var(--hair)"/>' +
+    '<circle cx="211" cy="68" r="2.6" fill="var(--hair)"/><circle cx="231" cy="68" r="2.6" fill="var(--hair)"/><path d="M214 80q7 5 14 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></g>' +
+    '<g class="bubble"><rect x="250" y="10" width="46" height="36" rx="10" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><text class="bubt" id="sc-ea-bub" x="273" y="35" text-anchor="middle">!</text></g>' +
+    '<text class="zz" x="256" y="38">· · ·</text>';
+  /** The room, drawn once. Fixed markup only: every word or number from data is set later with textContent. */
+  var SCENE = '<svg class="scene" viewBox="0 0 360 448" role="group" aria-label="The office. Tap anything in the room to open it.">' +
+    '<rect width="360" height="198" fill="var(--wall)"/><rect y="198" width="360" height="250" fill="var(--floor)"/><rect y="195" width="360" height="5" fill="var(--metal)"/>' +
+    // Mission Control whiteboard
+    '<g class="obj" data-open="plan" role="button" tabindex="0" aria-label="Mission Control whiteboard">' +
+      '<rect x="14" y="16" width="204" height="106" rx="5" fill="var(--metal)"/><rect x="19" y="21" width="194" height="96" rx="2" fill="#f7f8fb"/>' +
+      '<text class="wbh" x="30" y="40">MISSION CONTROL</text><text class="wbbig" id="sc-mc1" x="30" y="66"></text><text class="wbt" id="sc-mc2" x="30" y="86"></text><text class="wbt" id="sc-mc3" x="30" y="104"></text>' +
+      '<circle class="bd" id="sc-mcb" cx="212" cy="22" r="11" fill="var(--bad)"/><text class="bdt" id="sc-mcbt" x="212" y="26" text-anchor="middle"></text>' +
+      '<rect class="hl" x="10" y="12" width="212" height="114" rx="7"/></g>' +
+    // Team log clock
+    '<g class="obj" data-open="log" role="button" tabindex="0" aria-label="Team log">' +
+      '<circle cx="290" cy="60" r="34" fill="var(--card)" stroke="var(--ink)" stroke-width="4"/><path d="M290 31v5M290 84v5M261 60h5M314 60h5" stroke="var(--muted)" stroke-width="2"/>' +
+      '<line id="sc-hh" x1="290" y1="60" x2="290" y2="42" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><line id="sc-mh" x1="290" y1="60" x2="290" y2="35" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/><circle cx="290" cy="60" r="3.5" fill="var(--ink)"/>' +
+      '<circle class="hl" cx="290" cy="60" r="40"/><rect class="tagbg" x="252" y="102" width="76" height="18" rx="9"/><text class="tagtxt" x="290" y="115" text-anchor="middle">Team log</text></g>' +
+    // The team wall: one frame per recruited bot
+    '<text class="walllab" x="14" y="166">TEAM</text><g id="sc-team"></g>' +
+    // Pia
+    '<g class="obj who-pa" data-open="pa" role="button" tabindex="0" id="sc-pa-obj" aria-label="Pia, personal assistant">' +
+      '<svg class="av idle" id="sc-pa" x="0" y="204" width="152" height="109" viewBox="48 4 260 186">' + AV_PA + '</svg>' +
+      '<rect class="hl" x="2" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="8" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-pa-tag" x="76" y="332" text-anchor="middle" style="fill:var(--pa)">Pia</text></g>' +
+    // The empty chair: hiring
+    '<g class="obj" data-open="hire" role="button" tabindex="0" aria-label="Empty chair: hire a new bot">' +
+      '<rect x="160" y="226" width="40" height="44" rx="8" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="6 4"/><path d="M180 238v20M170 248h20" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/>' +
+      '<rect x="154" y="272" width="52" height="9" rx="4" fill="var(--metal)"/><path d="M180 281v18M164 304l16-5 16 5" stroke="var(--metal)" stroke-width="4" stroke-linecap="round" fill="none"/>' +
+      '<rect class="hl" x="152" y="220" width="56" height="90" rx="8"/><rect class="tagbg" x="154" y="318" width="52" height="20" rx="10"/><text class="tagtxt" x="180" y="332" text-anchor="middle">Hire</text></g>' +
+    // Sloane
+    '<g class="obj who-ea" data-open="ea" role="button" tabindex="0" id="sc-ea-obj" aria-label="Sloane, executive assistant">' +
+      '<svg class="av idle" id="sc-ea" x="208" y="204" width="152" height="109" viewBox="36 4 260 186">' + AV_EA + '</svg>' +
+      '<rect class="hl" x="210" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="216" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-ea-tag" x="284" y="332" text-anchor="middle" style="fill:var(--ea)">Sloane</text></g>' +
+    // MK's desk
+    '<rect x="30" y="402" width="300" height="12" rx="3" fill="var(--wood)"/><rect x="44" y="414" width="10" height="34" fill="var(--wood)"/><rect x="306" y="414" width="10" height="34" fill="var(--wood)"/>' +
+    '<text class="tagtxt" x="180" y="434" text-anchor="middle" style="fill:var(--muted)">MK’S DESK</text>' +
+    '<g class="obj" data-open="todos" role="button" tabindex="0" aria-label="To-do pad">' +
+      '<rect x="56" y="366" width="98" height="36" rx="3" fill="#fff2a8" stroke="var(--ink)" stroke-width="2"/><rect x="56" y="366" width="98" height="8" fill="var(--amber)"/><path d="M66 382h56M66 389h72M66 396h40" stroke="#172038" stroke-width="2"/>' +
+      '<circle class="bd" id="sc-todob" cx="154" cy="366" r="12" fill="var(--bad)"/><text class="bdt" id="sc-todot" x="154" y="370" text-anchor="middle"></text>' +
+      '<rect class="hl" x="50" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="75" y="346" width="60" height="16" rx="8"/><text class="tagtxt" x="105" y="358" text-anchor="middle">To-dos</text></g>' +
+    '<g class="obj" data-open="tray" role="button" tabindex="0" aria-label="In-tray: waiting on you">' +
+      '<path d="M200 402l6-20h84l6 20z" fill="var(--metal)"/><rect x="212" y="376" width="72" height="8" fill="var(--card)" stroke="var(--ink)"/><rect x="216" y="370" width="64" height="8" fill="var(--card)" stroke="var(--ink)"/>' +
+      '<circle class="bd" id="sc-trayb" cx="298" cy="370" r="12" fill="var(--warn)"/><text class="bdt" id="sc-trayt" x="298" y="374" text-anchor="middle"></text>' +
+      '<rect class="hl" x="194" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="198" y="346" width="100" height="16" rx="8"/><text class="tagtxt" x="248" y="358" text-anchor="middle">Waiting on you</text></g>' +
+    '</svg>';
+  /** Draw the room once and wire its objects; each one opens its part of the office. */
+  function buildScene(room) {
+    room.innerHTML = SCENE; // fixed markup above
+    function act(g) {
+      var v = g.getAttribute('data-open');
+      if (v === '__cards') setLayout('cards'); else if (v) openView(v);
+    }
+    room.addEventListener('click', function (ev) { var g = ev.target.closest && ev.target.closest('.obj'); if (g) act(g); });
+    room.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      var g = ev.target.closest && ev.target.closest('.obj'); if (g) { ev.preventDefault(); act(g); }
+    });
+  }
+  function svgEl(tag, attrs, text) { var n = document.createElementNS(SVGNS, tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (text != null) n.textContent = text; return n; }
+  /** Bring the room up to date: who is doing what, the counts, the whiteboard, the clock and the team wall. */
+  function paintScene() {
+    var room = $('room'); if (!room.firstChild) buildScene(room);
+    function setT(id, t) { var n = $(id); if (n) n.textContent = t; }
+    function badge(id, n) { var c = $(id + 'b'), t = $(id + 't'); if (!c || !t) return; c.style.display = t.style.display = n > 0 ? '' : 'none'; t.textContent = n > 99 ? '99+' : String(n); }
+    if (MC.state === 'live') {
+      var today = ymd(new Date()), d = mcDay(today), pd = mcPlanDay(today), tp = d.rec.top4 || [];
+      setT('sc-mc1', pd ? 'Day ' + pd.n + ' of ' + pd.len : 'Your plan');
+      setT('sc-mc2', d.hit + ' of ' + d.total + ' habits today');
+      setT('sc-mc3', 'Top 4: ' + tp.filter(function (x) { return x.done; }).length + ' of ' + tp.length + ' done');
+      badge('sc-mc', mcDue(3).length);
+    } else {
+      setT('sc-mc1', MC.state === 'loading' ? 'Loading…' : MC.state === 'none' ? 'No plan yet' : 'Not loaded'); setT('sc-mc2', ''); setT('sc-mc3', ''); badge('sc-mc', 0);
+    }
+    var now = new Date(), hr = (now.getHours() % 12) + now.getMinutes() / 60;
+    $('sc-hh').setAttribute('transform', 'rotate(' + (hr * 30).toFixed(1) + ' 290 60)');
+    $('sc-mh').setAttribute('transform', 'rotate(' + (now.getMinutes() * 6) + ' 290 60)');
+    ['pa', 'ea'].forEach(function (w) {
+      var p = S.per[w], st = CONV[w] ? 'working' : stateOf(w), n = p.waiting || p.requests.filter(function (t) { return !isDone(t); }).length;
+      $('sc-' + w).setAttribute('class', 'av ' + st);
+      setT('sc-' + w + '-bub', n > 0 ? (n > 9 ? '9+' : String(n)) : '!');
+      var say = CONV[w] ? 'talking' : st === 'working' ? 'working' : st === 'waiting' ? n + ' for you' : '';
+      setT('sc-' + w + '-tag', WHO[w].name + (say ? ' · ' + say : ''));
+      $('sc-' + w + '-obj').setAttribute('aria-label', WHO[w].name + ', ' + WHO[w].title.toLowerCase() + (say ? ', ' + say : ''));
+    });
+    badge('sc-todo', CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length);
+    badge('sc-tray', S.openSync.length);
+    // The team wall: up to six frames; past that, the sixth frame offers the full list.
+    var wall = $('sc-team'); wall.textContent = '';
+    var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; });
+    if (!bots.length) wall.appendChild(svgEl('text', { class: 'walllab soft', x: 58, y: 166 }, 'Bots you hire hang here'));
+    var shown = bots.length > 6 ? bots.slice(0, 5) : bots;
+    shown.forEach(function (k, i) {
+      var m = WHO[k], x = 58 + i * 46, g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + (m.status === 'building' ? ', being built' : m.status === 'paused' ? ', paused' : '') });
+      var c = m.color ? 'var(--c' + m.color + ')' : 'var(--muted)', cs = m.color ? 'var(--c' + m.color + 's)' : 'var(--paper)';
+      g.appendChild(svgEl('rect', { x: x, y: 142, width: 38, height: 44, rx: 4, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2 }));
+      g.appendChild(svgEl('circle', { cx: x + 19, cy: 164, r: 13, fill: cs }));
+      g.appendChild(svgEl('text', { class: 'ini', x: x + 19, y: 168.5, 'text-anchor': 'middle', fill: c }, m.name.split(/\s+/).map(function (q) { return q.charAt(0); }).join('').slice(0, 2).toUpperCase()));
+      if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 34, cy: 146, r: 5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
+      g.appendChild(svgEl('rect', { class: 'hl', x: x - 3, y: 139, width: 44, height: 50, rx: 6 }));
+      wall.appendChild(g);
+    });
+    if (bots.length > 6) {
+      var x6 = 58 + 5 * 46, more = svgEl('g', { class: 'obj', 'data-open': '__cards', role: 'button', tabindex: '0', 'aria-label': 'All ' + bots.length + ' bots, in the Team layout' });
+      more.appendChild(svgEl('rect', { x: x6, y: 142, width: 38, height: 44, rx: 4, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+      more.appendChild(svgEl('text', { class: 'ini', x: x6 + 19, y: 168.5, 'text-anchor': 'middle', fill: 'var(--ink)' }, '+' + (bots.length - 5)));
+      more.appendChild(svgEl('rect', { class: 'hl', x: x6 - 3, y: 139, width: 44, height: 50, rx: 6 }));
+      wall.appendChild(more);
+    }
+    Array.prototype.forEach.call(room.querySelectorAll('.obj'), function (g) { g.classList.toggle('on', g.getAttribute('data-open') === view); });
+  }
+
   /* ---------- drawing: the page ---------- */
   function render() {
     if (REC && REC.w !== view && !REC.paused) recPause(); // looking elsewhere pauses; the recording waits with its person
-    function go(v) { return function () { view = v; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' }); }; }
+    function go(v) { return function () { openView(v); }; }
     var pp = $('people'); pp.textContent = '';
     ['pa', 'ea'].forEach(function (w) {
       var st = stateOf(w), p = S.per[w], n = p.waiting || p.requests.filter(function (t) { return !isDone(t); }).length;
@@ -1094,11 +1365,19 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', S.openSync.length], ['todos', 'To-dos', over], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0], ['log', 'Team log', 0]].forEach(function (t) {
-      var b = el('button', 'tile' + (view === t[0] ? ' on' : ''), t[1]); b.type = 'button'; if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
+    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', 0, 'log']].forEach(function (t) {
+      var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
-    $('live').textContent = !conf.voice ? 'Voice not set up' : CU.state === 'live' ? 'Voice and ClickUp ready' : 'Voice ready';
+    var lv = $('live'), lvOk = conf.voice && CU.state === 'live', lvSay = !conf.voice ? 'Voice is not set up' : CU.state === 'live' ? 'Voice and ClickUp are ready' : CU.state === 'error' ? 'Voice is ready; ClickUp did not answer' : 'Voice is ready; ClickUp is not linked';
+    lv.textContent = !conf.voice ? 'Voice off' : CU.state === 'live' ? 'Ready' : CU.state === 'error' ? 'ClickUp error' : 'ClickUp off';
+    lv.className = 'pill ' + (lvOk ? 'ok' : 'warn'); lv.title = lvSay; lv.setAttribute('aria-label', lvSay);
+    var office = LAYOUT === 'office';
+    document.body.setAttribute('data-layout', LAYOUT);
+    $('people').hidden = office; $('team').hidden = office; $('tiles').hidden = office; $('room').hidden = !office;
+    Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-layout') === LAYOUT ? 'true' : 'false'); });
+    if (office) paintScene();
+    $('sheetTools').textContent = '';
     var sheet = $('sheet'), body = $('sheetBody'); body.textContent = '';
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
@@ -1148,6 +1427,11 @@
     $('password').value = ''; start();
   });
   $('signout').addEventListener('click', async function () { await sb.auth.signOut(); window.location.reload(); });
+  setLabel($('signout'), 'logout', 'Sign out');
+  Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) {
+    var k = b.getAttribute('data-layout'); setLabel(b, k === 'office' ? 'office' : 'grid', k === 'office' ? 'Office' : 'Team');
+    b.addEventListener('click', function () { if (k !== LAYOUT) setLayout(k); });
+  });
   sb.auth.getSession().then(function (s) {
     if (s && s.data && s.data.session) start(); else { $('gate').hidden = false; }
   });

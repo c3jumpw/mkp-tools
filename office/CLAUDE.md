@@ -60,7 +60,11 @@ environment variable, redeploy.
 ## 6. Checks before shipping
 
 - `node --check` every changed JS file.
-- Phone width (390px) and desktop, light and dark: no sideways scrolling.
+- Phone width (390px) and desktop, light and dark, in both the Office and
+  Team layouts: no sideways scrolling, every tab fits its card, and the
+  first control on a person's sheet is the Plus.
+- New buttons get an icon from `ICONS` in `app.js` (line drawings written
+  for this app; no icon library).
 - Signed in: start a written conversation, finish it, page through the
   recap, approve one update, open it again from Past conversations.
 - Voice on a real phone in Safari and in Chrome: Talk, speak, Pause, Resume,

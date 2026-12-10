@@ -5,6 +5,7 @@
     v2  2026-12-10  Address moved to mkp-office.mkcworkspace.com.
     v3  2026-12-10  Mission Control wired in; Claude-only rule for plan data.
     v4  2026-12-10  Recorder with pause, resume and delete; key check at start.
+    v5  2026-12-10  App icon; Office / Team layouts; person sheet with ⋯ menu and tabs.
 -->
 # MKC office
 
@@ -21,6 +22,23 @@ kept in Supabase so the team remembers it.
   Other, no build step. Server functions are the files in `api/`.
 - **Data:** Supabase project `mkp-tools` (`gnhrdsndmjswkmcmoamr`), tables
   `office_*`. Sign-in is the shared mkp-tools account.
+
+## Layout
+
+Two layouts, switched at the top and remembered on each device:
+
+- **Office**: an illustrated room. Pia and Sloane at their desks, the
+  Mission Control whiteboard, the Team log clock, the team wall (one frame
+  per recruited bot), the empty chair (hiring) and MK's desk with the
+  to-do pad and the in-tray. Every object opens its part of the office.
+  On a wide screen the room and the open sheet sit side by side.
+- **Team**: cards for Pia and Sloane, the team strip and the list tiles.
+
+A team member's sheet leads with the Plus (or the open conversation).
+Model, timer and spoken replies sit behind ⋯; a dot on ⋯ means a temporary
+model switch is running. Requests, projects, runs, history and the job
+description are tabs (a recruited bot also has Setup, with its build
+prompt).
 
 ## Environment variables (Vercel project settings; never in this repo)
 
