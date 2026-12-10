@@ -14,7 +14,8 @@
  *                office_actions, office_settings (own-rows security).
  *   Thinking     /api/turn and /api/recap (Gemini, or Claude when a key is set).
  *   ClickUp      /api/clickup (reads the team's lists; makes approved changes).
- *   Voice in     Microphone -> 16 kHz mono WAV in the browser -> /api/turn.
+ *   Voice in     Microphone -> 16 kHz mono WAV in the browser -> /api/turn. A recording can
+ *                be paused and resumed; nothing leaves the device until Send.
  *   Mission      Reads the mission_* tables (Mission Control, same sign-in) and
  *   Control      attaches a summary to Pia's and Sloane's turns, on Claude only.
  *                The one write is a coach-log note the person saves from a recap.
@@ -31,6 +32,8 @@
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  Mission Control wired in: plan view, check-ins, coach-log notes,
  *                   and Claude as the default for Pia and Sloane while it is attached.
+ *   v3  2026-12-10  Recorder: pause, resume and delete before sending; one Send button;
+ *                   a level meter; clearer microphone errors; a key check at start.
  * =========================================================================
  */
 (function () {
@@ -332,45 +335,96 @@
     } catch (e) { /* speech is a nicety; the text is on screen */ }
   }
   /** Start listening. Must be called from a tap. */
-  async function recStart() {
-    if (REC) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw { message: 'This browser will not give the app a microphone. Open the office in Safari or Chrome.' };
-    try { window.speechSynthesis.cancel(); } catch (e) { /* nothing speaking */ }
+  var REC_LIMIT = 70;        // seconds of speech in one message (keeps the upload under the server's limit)
+  var REC_RELEASE = 120000;  // a paused recording lets go of the microphone after this long; Resume asks for it again
+  /** A plain reason for a microphone failure, by the browser's error name. */
+  function micError(e) {
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'The microphone is blocked for this site. Allow it in the browser\'s site settings. On iPhone, also check Settings, then the browser\'s name, then Microphone. Then tap Talk again.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No microphone was found on this device.';
+    if (n === 'NotReadableError' || n === 'AbortError') return 'Another app is using the microphone. Close it, then tap Talk again.';
+    return 'The microphone could not be started' + (n ? ' (' + n + ')' : '') + '. Reload the page and try again, or type instead.';
+  }
+  /** Seconds of speech captured so far, across every stretch of the recording. */
+  function recSeconds(r) { var s = 0; r.segs.forEach(function (g) { s += g.len / g.rate; }); return s; }
+  /** Open the microphone and feed it into recording `r` as a new stretch. */
+  async function recAttach(r) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) throw { message: 'This browser will not give the app a microphone. Open the office in Safari or Chrome.' };
+    // Made before the permission prompt, so it starts inside the tap. A context made after the prompt can stay asleep and record silence.
+    var ctx = new AC();
+    try { ctx.resume(); } catch (e) { /* tried */ }
     var stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (e) { throw { message: 'The microphone was not allowed. Allow it for this site in your browser settings, then tap Talk again.' }; }
-    var AC = window.AudioContext || window.webkitAudioContext;
-    var ctx = new AC();
+    catch (e) { try { ctx.close(); } catch (x) { /* gone */ } throw { message: micError(e) }; }
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* tried */ } }
-    var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+    var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain(), seg = { rate: ctx.sampleRate, chunks: [], len: 0 };
     mute.gain.value = 0;
-    var r = { stream: stream, ctx: ctx, src: src, proc: proc, chunks: [], len: 0, rate: ctx.sampleRate, started: Date.now(), onFull: null };
+    r.segs.push(seg);
     proc.onaudioprocess = function (e) {
-      var d = e.inputBuffer.getChannelData(0);
-      r.chunks.push(new Float32Array(d)); r.len += d.length;
-      if (r.len / r.rate > 70 && r.onFull) { var f = r.onFull; r.onFull = null; f(); }
+      if (r.paused || r.full) return;
+      var d = e.inputBuffer.getChannelData(0), sum = 0, n = 0;
+      for (var i = 0; i < d.length; i += 16) { sum += d[i] * d[i]; n++; }
+      r.level = Math.sqrt(sum / n);
+      if (r.level > 0.003) r.heard = true;
+      seg.chunks.push(new Float32Array(d)); seg.len += d.length;
+      if (recSeconds(r) >= REC_LIMIT) { r.full = true; recPause(); }
     };
     src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    r.stream = stream; r.ctx = ctx; r.src = src; r.proc = proc;
+  }
+  /** Let go of the microphone. What was captured stays. */
+  function recDetach(r) {
+    if (!r.stream) return;
+    try { r.proc.onaudioprocess = null; r.proc.disconnect(); r.src.disconnect(); } catch (e) { /* already gone */ }
+    r.stream.getTracks().forEach(function (t) { t.stop(); });
+    try { r.ctx.close(); } catch (e) { /* already closed */ }
+    r.stream = r.ctx = r.src = r.proc = null;
+  }
+  /** Start a recording for team member `w`. */
+  async function recStart(w) {
+    if (REC) return;
+    try { window.speechSynthesis.cancel(); } catch (e) { /* nothing speaking */ }
+    var r = { w: w, segs: [], paused: false, full: false, level: 0, heard: false, stream: null, releaseT: null };
+    await recAttach(r);
     REC = r;
   }
-  /** Stop listening. Returns { data (base64 WAV), seconds } or null when cancelled. */
+  /** Pause. The microphone stays open for a quick resume, then is released if the pause runs long. */
+  function recPause() {
+    var r = REC; if (!r || r.paused) return;
+    r.paused = true; r.level = 0; clearTimeout(r.releaseT);
+    if (r.full) recDetach(r);
+    else r.releaseT = setTimeout(function () { if (REC === r && r.paused) recDetach(r); }, REC_RELEASE);
+  }
+  /** Carry on where the recording left off. */
+  async function recResume() {
+    var r = REC; if (!r || !r.paused || r.full) return;
+    clearTimeout(r.releaseT);
+    if (!r.stream) await recAttach(r);
+    r.paused = false;
+  }
+  /** End the recording. Returns { data (base64 WAV), seconds, heard } or null when deleted. */
   function recStop(cancel) {
     var r = REC; REC = null;
     if (!r) return null;
-    try { r.proc.disconnect(); r.src.disconnect(); } catch (e) { /* already gone */ }
-    r.stream.getTracks().forEach(function (t) { t.stop(); });
-    try { r.ctx.close(); } catch (e) { /* already closed */ }
+    clearTimeout(r.releaseT); recDetach(r);
     if (cancel) return null;
-    var all = new Float32Array(r.len), off = 0;
-    r.chunks.forEach(function (c) { all.set(c, off); off += c.length; });
-    // Down to 16 kHz mono, which keeps a minute of speech under 2 MB.
-    var ratio = r.rate / 16000, n = Math.floor(all.length / ratio), pcm = new Int16Array(n);
-    for (var i = 0; i < n; i++) {
-      var a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio)), sum = 0;
-      for (var k = a; k < b; k++) sum += all[k];
-      var v = b > a ? sum / (b - a) : 0;
-      pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff;
-    }
+    // Down to 16 kHz mono, which keeps a minute of speech under 2 MB. Each stretch is resampled at its own rate.
+    var parts = [], total = 0;
+    r.segs.forEach(function (g) {
+      var all = new Float32Array(g.len), off = 0;
+      g.chunks.forEach(function (c) { all.set(c, off); off += c.length; });
+      var ratio = g.rate / 16000, n = Math.floor(all.length / ratio), out = new Int16Array(n);
+      for (var i = 0; i < n; i++) {
+        var a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio)), sum = 0;
+        for (var k = a; k < b; k++) sum += all[k];
+        var v = b > a ? sum / (b - a) : 0;
+        out[i] = Math.max(-1, Math.min(1, v)) * 0x7fff;
+      }
+      parts.push(out); total += n;
+    });
+    var pcm = new Int16Array(total), at = 0;
+    parts.forEach(function (p) { pcm.set(p, at); at += p.length; });
     var buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf);
     function wr(o, s) { for (var j = 0; j < s.length; j++) dv.setUint8(o + j, s.charCodeAt(j)); }
     wr(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE'); wr(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
@@ -378,7 +432,7 @@
     for (var p = 0; p < pcm.length; p++) dv.setInt16(44 + p * 2, pcm[p], true);
     var bytes = new Uint8Array(buf), bin = '';
     for (var q = 0; q < bytes.length; q += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(q, q + 0x8000));
-    return { data: btoa(bin), seconds: pcm.length / 16000 };
+    return { data: btoa(bin), seconds: pcm.length / 16000, heard: r.heard };
   }
 
   /* ---------- conversations ---------- */
@@ -626,14 +680,16 @@
 
   /* ---------- drawing: the conversation ---------- */
   function thread(w, host) {
-    var m = WHO[w], c = CONV[w], wrap = el('div'), box = el('div', 'thread'), chipSlot = el('div'), f = el('form', 'ask'), inp = el('input'), mic = el('button', 'btn mic', 'Talk'), send = el('button', 'btn primary', 'Send'), ms = el('div', 'stamp', '');
+    var m = WHO[w], c = CONV[w], wrap = el('div'), box = el('div', 'thread'), chipSlot = el('div'), f = el('form', 'ask'), inp = el('input'), mic = el('button', 'btn mic', 'Talk'), send = el('button', 'btn primary', 'Send'), ms = el('div', 'stamp', ''),
+      bar = el('div', 'recbar'), del = el('button', 'recdel', '\u2715'), rtime = el('span', 'rtime', '0:00'), lvl = el('span', 'lvl'), lvlFill = el('i'), armed = false;
     box.setAttribute('role', 'log'); box.setAttribute('aria-label', 'Conversation with ' + m.name);
     inp.type = 'text'; inp.maxLength = 1000; inp.id = 'msg-' + w; inp.placeholder = 'Message ' + m.name; inp.setAttribute('aria-label', 'Message ' + m.name);
-    mic.type = 'button'; send.type = 'submit';
+    mic.type = 'button'; send.type = 'submit'; del.type = 'button'; del.setAttribute('aria-label', 'Delete this recording');
+    bar.setAttribute('role', 'status'); bar.appendChild(el('span', 'dot')); bar.appendChild(rtime); lvl.appendChild(lvlFill); bar.appendChild(lvl);
     function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them'), text); if (before) box.insertBefore(d, before); else box.appendChild(d); box.scrollTop = box.scrollHeight; return d; }
     if (!c.messages.length) bubble('assistant', 'Hi MK. Talk or type. When you finish I will recap it in slides and put any changes up for your approval.');
     c.messages.forEach(function (x) { bubble(x.role, x.content); });
-    var ui = { bubble: bubble, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on && !REC; } };
+    var ui = { bubble: bubble, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on; } };
     host._ui = ui;
     function chip() {
       chipSlot.textContent = ''; var fc = c.focus; if (!fc) { inp.placeholder = 'Message ' + m.name; return; }
@@ -653,27 +709,60 @@
       x.addEventListener('click', function () { c.focus = null; chip(); sb.from('office_conversations').update({ focus: null }).eq('id', c.id).then(function () {}); });
       acts.appendChild(x); ch.appendChild(acts); chipSlot.appendChild(ch); inp.placeholder = 'Ask about it, or type a comment';
     }
-    function micIdle() { mic.className = 'btn mic'; mic.textContent = 'Talk'; clearInterval(recTimer); }
-    async function stopAndSend() {
-      var out = recStop(false); micIdle();
-      if (!out || out.seconds < 0.5) { ms.textContent = 'That was too short to hear. Tap Talk, speak, then tap Send.'; return; }
-      await sendTurn(w, { audio: { mime: 'audio/wav', data: out.data } }, ui);
+    /**
+     * The composer has one Send button. Idle: a text box, Talk, Send (sends the text).
+     * Recording: a delete button, the recording bar, Pause or Resume, Send (sends the recording).
+     */
+    function paint() {
+      var r = REC && REC.w === w ? REC : null;
+      inp.hidden = Boolean(r); bar.hidden = !r; del.hidden = !r;
+      if (!r) { mic.className = 'btn mic'; mic.textContent = 'Talk'; mic.disabled = busy; armed = false; del.textContent = '✕'; return; }
+      var sec = recSeconds(r), t = Math.floor(sec / 60) + ':' + ('0' + Math.floor(sec % 60)).slice(-2);
+      rtime.textContent = t; // the bar's shape and the line below say whether it is live, paused or full
+      bar.className = 'recbar' + (r.paused ? ' paused' : ' live');
+      bar.setAttribute('aria-label', (r.paused ? 'Recording paused at ' : 'Recording, ') + t);
+      lvlFill.style.width = r.paused ? '0%' : Math.min(100, Math.round(r.level * 500)) + '%';
+      mic.className = 'btn mic' + (r.paused ? '' : ' live'); mic.textContent = r.paused ? 'Resume' : 'Pause'; mic.disabled = r.full || busy;
+      ms.textContent = r.full ? 'That is the limit for one message, about a minute. Send it, then carry on in the next one.'
+        : r.paused ? 'Paused. Resume to add more, Send when you are done, or ✕ to delete it.'
+        : !r.heard && sec > 3 ? 'No sound is reaching the app yet. Check the microphone, or pause and type instead.'
+        : 'Listening. Pause any time. Nothing is sent until you tap Send.';
     }
+    function watch() { clearInterval(recTimer); if (REC && REC.w === w) recTimer = setInterval(function () { if (!REC || REC.w !== w) { clearInterval(recTimer); } paint(); }, 200); }
     mic.addEventListener('click', async function () {
-      if (REC) { stopAndSend(); return; }
       if (busy) return;
+      if (REC && REC.w === w) {
+        if (REC.paused) { try { await recResume(); } catch (e) { paint(); ms.textContent = e.message || 'The microphone could not be started.'; return; } } else recPause();
+        paint(); return;
+      }
+      if (REC) { ms.textContent = 'You have a recording waiting with ' + WHO[REC.w].name + '. Send or delete that one first.'; return; }
       if (!conf.voice) { ms.textContent = 'Voice needs GEMINI_API_KEY in the Vercel project.'; return; }
       unlockSpeech();
-      try {
-        await recStart();
-        REC.onFull = stopAndSend;
-        mic.className = 'btn mic live'; mic.textContent = 'Send 0:00'; ms.textContent = 'Listening. Tap Send when you are done.';
-        recTimer = setInterval(function () { if (!REC) { clearInterval(recTimer); return; } var s = Math.floor((Date.now() - REC.started) / 1000); mic.textContent = 'Send ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }, 500);
-      } catch (e) { micIdle(); ms.textContent = e.message || 'The microphone could not be started.'; }
+      mic.disabled = true; ms.textContent = 'Starting the microphone…';
+      try { await recStart(w); watch(); paint(); }
+      catch (e) { paint(); ms.textContent = e.message || 'The microphone could not be started.'; }
     });
-    f.addEventListener('submit', function (ev) { ev.preventDefault(); var q = inp.value.trim(); if (!q || busy) return; if (REC) { recStop(true); micIdle(); } inp.value = ''; unlockSpeech(); sendTurn(w, { text: q }, ui); });
+    del.addEventListener('click', function () {
+      if (!REC || REC.w !== w) return;
+      // More than a few seconds of speech takes a second tap, so a slip does not lose it.
+      if (recSeconds(REC) > 5 && !armed) { armed = true; del.textContent = 'Delete?'; setTimeout(function () { armed = false; del.textContent = '✕'; }, 3000); return; }
+      recStop(true); clearInterval(recTimer); paint(); ms.textContent = 'Recording deleted.';
+    });
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault(); if (busy) return;
+      if (REC && REC.w === w) {
+        var out = recStop(false); clearInterval(recTimer); paint();
+        if (!out || out.seconds < 0.5) { ms.textContent = 'That was too short to hear. Tap Talk, speak, then tap Send.'; return; }
+        if (!out.heard) { ms.textContent = 'That recording was silent, so it was not sent. Check the microphone and try again.'; return; }
+        ms.textContent = ''; unlockSpeech(); sendTurn(w, { audio: { mime: 'audio/wav', data: out.data } }, ui); return;
+      }
+      var q = inp.value.trim(); if (!q) return;
+      inp.value = ''; unlockSpeech(); sendTurn(w, { text: q }, ui);
+    });
+    f.appendChild(del); f.appendChild(bar);
     f.appendChild(inp); f.appendChild(mic); f.appendChild(send);
     wrap.appendChild(box); wrap.appendChild(chipSlot); wrap.appendChild(f); wrap.appendChild(ms); chip();
+    paint(); watch(); // a recording paused before a redraw is still here
     return wrap;
   }
   function conversation(w, host) {
@@ -700,8 +789,8 @@
     } else {
       host.appendChild(thread(w, host));
       var row = el('div', 'convrow'), fin = el('button', 'btn primary', 'Finish and recap'), dis = el('button', 'linkbtn', 'Discard'); fin.type = dis.type = 'button';
-      fin.addEventListener('click', function () { if (REC) recStop(true); finish(w); });
-      dis.addEventListener('click', function () { if (REC) recStop(true); discard(w); });
+      fin.addEventListener('click', function () { if (REC && REC.w === w) { notice('Send or delete the recording first, then finish.'); return; } finish(w); });
+      dis.addEventListener('click', function () { if (REC && REC.w === w) recStop(true); discard(w); });
       row.appendChild(fin); row.appendChild(dis); host.appendChild(row);
     }
   }
@@ -978,6 +1067,7 @@
 
   /* ---------- drawing: the page ---------- */
   function render() {
+    if (REC && REC.w !== view && !REC.paused) recPause(); // looking elsewhere pauses; the recording waits with its person
     function go(v) { return function () { view = v; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' }); }; }
     var pp = $('people'); pp.textContent = '';
     ['pa', 'ea'].forEach(function (w) {
@@ -1038,6 +1128,14 @@
     await Promise.all([loadConversations(), loadClickUp(), loadMission()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
+    // A wrong key is the commonest reason nothing answers, so say so up front and name the key.
+    api('/api/health').then(function (h) {
+      var bad = [];
+      if (h.gemini === 'rejected') bad.push('Google rejected GEMINI_API_KEY, so voice and the Gemini models are off. Replace it with a key from Google AI Studio (they usually start with "AIza").');
+      if (h.claude === 'rejected') bad.push('Anthropic rejected ANTHROPIC_API_KEY, so Pia and Sloane cannot answer with Mission Control attached.');
+      if (h.clickup === 'rejected') bad.push('ClickUp rejected CLICKUP_TOKEN, so task lists are empty and approved updates wait. Use a personal token from ClickUp (Settings, Apps); they start with "pk_".');
+      if (bad.length) notice(bad.join(' ') + ' Change it in the Vercel project (Settings, Environment Variables), then redeploy.');
+    }, function () { /* the check is a courtesy; the office works without it */ });
     setInterval(refresh, 90000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   }

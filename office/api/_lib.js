@@ -23,6 +23,7 @@
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  claudeFor(): private data (Mission Control) is answered by Claude only.
+ *   v3  2026-12-10  Error messages name the key that was rejected; checkKeys() for /api/health.
  * =========================================================================
  */
 
@@ -115,10 +116,10 @@ async function timed(url, init, ms) {
 }
 
 /** A short, safe reason from a provider's error body. */
-function why(status, text) {
+function why(status, text, keyName) {
   let reason = '';
   try { const e = JSON.parse(text).error || {}; reason = e.status || e.type || ''; } catch (e) { /* not JSON */ }
-  if (status === 401 || status === 403 || /API_KEY_INVALID|authentication_error|invalid x-api-key/i.test(text)) return 'The API key was rejected. Check the key in the Vercel project settings.';
+  if (status === 401 || status === 403 || /API_KEY_INVALID|authentication_error|invalid x-api-key/i.test(text)) return `${keyName || 'The API key'} was rejected by the provider. Replace it in the Vercel project settings, then redeploy.`;
   if (status === 404) return 'That model is not available to this key.';
   if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate_limit|billing/i.test(text)) return 'The model is out of quota or rate limited right now. Try again shortly.';
   return `The model returned an error (${status}${reason ? ' ' + reason : ''}).`;
@@ -152,7 +153,7 @@ async function gemini(model, o) {
     return { ok: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Gemini. Try again.' };
   }
   const text = await res.text();
-  if (!res.ok) { console.error('gemini failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text) }; }
+  if (!res.ok) { console.error('gemini failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text, 'GEMINI_API_KEY') }; }
   let data = null;
   try { data = JSON.parse(text); } catch (e) { /* handled below */ }
   const cand = data && data.candidates && data.candidates[0];
@@ -181,7 +182,7 @@ async function claude(model, o) {
     return { ok: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Claude. Try again.' };
   }
   const text = await res.text();
-  if (!res.ok) { console.error('claude failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text) }; }
+  if (!res.ok) { console.error('claude failed', res.status, model, text.slice(0, 300)); return { ok: false, message: why(res.status, text, 'ANTHROPIC_API_KEY') }; }
   let data = null;
   try { data = JSON.parse(text); } catch (e) { /* handled below */ }
   const out = data && Array.isArray(data.content) ? data.content.map((b) => (b && b.type === 'text' ? b.text : '')).join('').trim() : '';
@@ -216,6 +217,28 @@ async function ask(m, o) {
   });
 }
 
+/**
+ * Ask each provider whether it accepts the key it was given, with a free
+ * read-only call. Returns 'ok', 'missing', 'rejected' or 'unknown' for each.
+ * 'ok' means the key is accepted; it does not prove there is credit behind it.
+ */
+async function checkKeys() {
+  async function probe(name, url, headers, bad) {
+    if (!secret(name)) return 'missing';
+    try {
+      const r = await timed(url, { method: 'GET', headers }, 8000);
+      if (r.ok) return 'ok';
+      return bad.includes(r.status) ? 'rejected' : 'unknown';
+    } catch (e) { return 'unknown'; }
+  }
+  const [g, c, u] = await Promise.all([
+    probe('GEMINI_API_KEY', `${GEMINI_ENDPOINT}?pageSize=1`, { 'x-goog-api-key': secret('GEMINI_API_KEY') }, [400, 401, 403]),
+    probe('ANTHROPIC_API_KEY', 'https://api.anthropic.com/v1/models?limit=1', { 'x-api-key': secret('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' }, [401, 403]),
+    probe('CLICKUP_TOKEN', 'https://api.clickup.com/api/v2/user', { Authorization: secret('CLICKUP_TOKEN') }, [401, 403])
+  ]);
+  return { gemini: g, claude: c, clickup: u };
+}
+
 /** The first JSON object in a model's answer, or null. */
 function parseJson(text) {
   try { const m = /\{[\s\S]*\}/.exec(String(text || '')); return m ? JSON.parse(m[0]) : null; } catch (e) { return null; }
@@ -232,4 +255,4 @@ function personaOf(p) {
   return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile') };
 }
 
-module.exports = { secret, send, member, body, models, pickModel, claudeFor, gemini, claude, ask, parseJson, WHO, personaOf };
+module.exports = { secret, send, member, body, models, pickModel, claudeFor, checkKeys, gemini, claude, ask, parseJson, WHO, personaOf };

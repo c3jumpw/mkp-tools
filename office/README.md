@@ -4,6 +4,7 @@
     v1  2026-12-10  Initial version.
     v2  2026-12-10  Address moved to mkp-office.mkcworkspace.com.
     v3  2026-12-10  Mission Control wired in; Claude-only rule for plan data.
+    v4  2026-12-10  Recorder with pause, resume and delete; key check at start.
 -->
 # MKC office
 
@@ -41,6 +42,7 @@ After adding or changing one, redeploy the project.
 | `app.js` | Everything the browser does: sign-in, conversations, voice, recap deck, hiring desk |
 | `api/_lib.js` | Sign-in check, JSON replies, Gemini and Claude behind one interface |
 | `api/config.js` | What is switched on (models, voice, ClickUp); never returns a key |
+| `api/health.js` | Whether each provider accepts its key, checked when the office opens |
 | `api/turn.js` | One conversation turn, typed or spoken |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes |
@@ -83,11 +85,24 @@ plan still happens in Mission Control (https://mission.mkcworkspace.com).
 
 ## How voice works
 
-Talk records from the microphone in the browser, converts it to a small
-16 kHz WAV, and sends it to `/api/turn`. Gemini writes down what was said
-and, on a Gemini model, answers in the same call. The reply is read aloud by
-the device's own voice when "Voice replies" is on. Recordings stop at about
-70 seconds. Nothing is recorded unless Talk was tapped.
+The composer has one Send button. Talk starts a recording and the text box
+gives way to a recording bar: a delete button, the clock with a level
+meter, and Pause. Pause stops the clock; Resume carries on in the same
+message. Send sends whatever has been recorded; nothing leaves the device
+before that. Deleting more than five seconds of speech takes a second tap.
+
+- The browser converts the recording to a small 16 kHz WAV and sends it to
+  `/api/turn`. Gemini writes down what was said and, on a Gemini model,
+  answers in the same call. The reply is read aloud by the device's own
+  voice when "Voice replies" is on.
+- One message holds about 70 seconds of speech. At the limit the recording
+  pauses itself and asks to be sent.
+- A paused recording keeps the microphone open for two minutes for a quick
+  resume, then lets go of it; Resume asks for it again.
+- Opening another part of the office pauses a live recording. It waits
+  with its team member.
+- A silent recording is not sent. If the level meter stays flat, the
+  microphone is not reaching the page.
 
 ## The team contract (every bot, wherever it runs)
 

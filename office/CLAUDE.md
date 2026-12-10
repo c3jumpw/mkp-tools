@@ -63,8 +63,10 @@ environment variable, redeploy.
 - Phone width (390px) and desktop, light and dark: no sideways scrolling.
 - Signed in: start a written conversation, finish it, page through the
   recap, approve one update, open it again from Past conversations.
-- Voice on a real phone in Safari: Talk, speak, Send; the transcript and the
-  reply both appear, and the reply is read aloud with Voice replies on.
+- Voice on a real phone in Safari and in Chrome: Talk, speak, Pause, Resume,
+  speak, Send; the level meter moves, the clock stops while paused, the
+  transcript holds both halves, and the reply is read aloud with Voice
+  replies on. There is never more than one Send button.
 - Hiring desk: create a profile, copy the build prompt, remove the profile.
 - Mission Control: the tile matches Mission Control's Today screen; a
   check-in with Pia is stamped as answered on Claude; with Pia switched to
