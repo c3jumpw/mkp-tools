@@ -1,6 +1,7 @@
 /**
  * clickup.js — POST /api/clickup
- * PURPOSE  The office's only door to ClickUp. Reads the digital team's
+ * PURPOSE  The office's only door to ClickUp (directly, or through MKC Core,
+ *          which keeps a copy of the same lists). Reads the digital team's
  *          lists and MK's dated tasks, reads one item in full, and makes the
  *          changes MK approved (status, due date, priority, comment, new
  *          request). The ClickUp token stays on the server.
@@ -21,8 +22,19 @@
  *   Every change is read back from ClickUp afterwards: the answer carries
  *   verified (true when ClickUp shows what was asked for) and now (what it shows).
  *   read() is exported for api/review.js, which only reads.
- *   Without CLICKUP_TOKEN every op answers { linked:false } and the app
- *   queues approved changes instead.
+ *   Without CLICKUP_TOKEN or OFFICE_CORE_KEY every op answers { linked:false }
+ *   and the app queues approved changes instead.
+ * MKC CORE
+ *   When OFFICE_CORE_KEY is set (the same value as on Frontrow Manager, at
+ *   least 32 characters), team, task, comments, update, comment and create
+ *   go to MKC Core's office door (MKC_CORE_URL, default Frontrow Manager's
+ *   address, + /api/core-office). Reads then come from Core's copy, so the
+ *   office stops spending ClickUp's daily call limit on them; Core writes to
+ *   ClickUp and reads the change back from its copy. The answers keep the
+ *   shapes above. ClickUp is used directly when Core is not set up, cannot be
+ *   reached for a read, has not copied the item (404) or turns a change away
+ *   before making it (401, 429, 503, linked:false). create_account stays on
+ *   ClickUp: Core's account op does not set the sub-branch or status yet.
  * ASSUMPTIONS
  *   - Workspace, list and user ids are fixed below; none is a secret.
  *   - New tasks can only be created in the Requests list.
@@ -31,6 +43,7 @@
  *   v2  2026-12-10  Read-back after every change; date_created on items; read() for reviews.
  *   v3  2026-12-10  Bots' home lists in the team read.
  *   v4  2026-12-10  CRM accounts (create_account), comments (read), the Reports list.
+ *   v5  2026-12-11  MKC Core first when OFFICE_CORE_KEY is set; ClickUp stays the fallback.
  */
 const { send, member, body, secret } = require('./_lib');
 const CRM = require('./_crm');
@@ -79,14 +92,76 @@ function read(token, path) { return cu(token, 'GET', path); }
 /** The day of a ClickUp due date in New York, as YYYY-MM-DD. */
 function dayOf(ms) { const n = Number(ms); return n ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(n)) : ''; }
 
+/** MKC Core's office door. On only when OFFICE_CORE_KEY is set. */
+const CORE_OPS = ['team', 'task', 'comments', 'update', 'comment', 'create'];
+function coreKey() { const k = secret('OFFICE_CORE_KEY'); return k.length >= 32 ? k : ''; }
+function coreUrl() { return (secret('MKC_CORE_URL') || 'https://frontrow-manager.mkcworkspace.com').replace(/\/+$/, '') + '/api/core-office'; }
+
+/** One call to MKC Core. Returns { ok, status, data }; status 0 when Core did not answer. */
+async function core(payload) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const r = await fetch(coreUrl(), {
+      method: 'POST', signal: ctrl.signal,
+      headers: { Authorization: `Bearer ${coreKey()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* empty body */ }
+    return { ok: r.ok, status: r.status, data };
+  } catch (e) {
+    return { ok: false, status: 0, data: null };
+  } finally { clearTimeout(t); }
+}
+
+/**
+ * Answers an op from MKC Core. Returns { status, body } to send, or null to
+ * use ClickUp directly instead. A write is only handed to ClickUp when Core
+ * turned it away before making it, so a change is never made twice.
+ */
+async function viaCore(op, b, me) {
+  const actor = 'office ' + String(me.id || '').slice(0, 8);
+  if (op === 'team') {
+    const r = await core({ op: 'team', homes: Array.isArray(b.homes) ? b.homes.slice(0, 12) : [] });
+    if (!r.ok || !r.data || !r.data.linked) return null;
+    // Core sends the Reports list with the team lists; the app reads it apart.
+    const isReport = (t) => /^reports$/i.test(String((t.list && t.list.name) || '').trim());
+    const all = Array.isArray(r.data.tasks) ? r.data.tasks : [];
+    const reports = all.filter(isReport).sort((x, y) => Number(x.date_created || 0) - Number(y.date_created || 0)).slice(0, 100);
+    const reportsList = reports.length ? String(reports[0].list.id || '') || null : null;
+    return { status: 200, body: { linked: true, source: 'mkc-core', tasks: all.filter((t) => !isReport(t)), todos: r.data.todos || [], todos_scope: r.data.todos_scope || '', staff: r.data.staff || [], reports, reportsList, more: false } };
+  }
+  if (op === 'task' || op === 'comments') {
+    if (!okId(b.id)) return { status: 400, body: { message: 'That item has no usable id.' } };
+    const r = await core({ op: 'task', id: String(b.id) });
+    if (!r.ok || !r.data || !r.data.item) return null;
+    if (op === 'task') return { status: 200, body: { linked: true, source: 'mkc-core', item: r.data.item } };
+    const list = Array.isArray(r.data.item.comments) ? r.data.item.comments.slice().reverse() : [];
+    return { status: 200, body: { linked: true, source: 'mkc-core', comments: list.slice(0, 50).map((x) => ({ text: String(x.body || '').slice(0, 2000), date: Date.parse(x.at) || null, by: String(x.author || '') })) } };
+  }
+  // update, comment, create
+  const payload = op === 'update' ? { op, id: String(b.id || ''), change: String(b.change || ''), value: String(b.value || ''), actor }
+    : op === 'comment' ? { op, id: String(b.id || ''), text: String(b.text || ''), actor }
+    : { op, name: String(b.name || ''), description: String(b.description || ''), actor };
+  const r = await core(payload);
+  if (r.status === 0) return { status: 502, body: { message: 'MKC Core did not answer, so it is not known whether the change was made. Check the item before trying again.' } };
+  if ([401, 404, 429, 503].includes(r.status) || (r.ok && r.data && r.data.linked === false)) return null;
+  return { status: r.status, body: Object.assign({ source: 'mkc-core' }, r.data || { message: 'MKC Core gave no answer.' }) };
+}
+
 const handler = async (req, res) => {
   if (req.method !== 'POST') return send(res, 405, { message: 'Use POST.' });
   const me = await member(req);
   if (!me) return send(res, 401, { message: 'Sign in to use the office.' });
   const token = secret('CLICKUP_TOKEN');
-  if (!token) return send(res, 200, { linked: false });
   const b = body(req);
   const op = String(b.op || '');
+  if (coreKey() && CORE_OPS.includes(op)) {
+    const out = await viaCore(op, b, me);
+    if (out) return send(res, out.status, out.body);
+  }
+  if (!token) return send(res, 200, { linked: false });
 
   if (op === 'team') {
     const week = Date.now() + 7 * 864e5;

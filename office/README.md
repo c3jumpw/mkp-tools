@@ -9,6 +9,7 @@
     v6  2026-12-10  Checks and balances: second-assistant review, read-back, Checks board.
     v7  2026-12-10  Staff sync: bring in existing assistants, home lists, playbooks; transitions.
     v8  2026-12-10  Operations: CRM accounts by Sloane, Reports, Team checklists, Activity, access.
+    v9  2026-12-11  MKC Core: lists read from Core's copy when OFFICE_CORE_KEY is set.
 -->
 # MKC office
 
@@ -54,6 +55,8 @@ reduced motion.
 |---|---|---|
 | `GEMINI_API_KEY` | Yes | Voice (hearing what was said) and the Gemini models |
 | `CLICKUP_TOKEN` | Optional | Task lists in the office, and approved updates applied straight away |
+| `OFFICE_CORE_KEY` | Optional | Reads the lists from MKC Core's copy instead of ClickUp, and sends approved changes through Core. The same value (32 characters or more) goes on Frontrow Manager (`jtg-tools-frontrow-manager`). CRM accounts and the second assistant's checks still use `CLICKUP_TOKEN` |
+| `MKC_CORE_URL` | Optional | MKC Core's address, if it ever moves from https://frontrow-manager.mkcworkspace.com |
 | `ANTHROPIC_API_KEY` | Optional | Claude Sonnet and Opus in each team member's model menu, and Mission Control for Pia and Sloane |
 | `GEMINI_MODEL`, `GEMINI_MODEL_FAST`, `GEMINI_MODEL_PRO` | Optional | Override the Gemini model behind each level |
 

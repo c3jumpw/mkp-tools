@@ -5,6 +5,7 @@
  *          It never returns a key, only whether one is set.
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
+ *   v2  2026-12-11  ClickUp counts as connected through MKC Core too (OFFICE_CORE_KEY).
  */
 const { send, member, models, secret } = require('./_lib');
 
@@ -19,6 +20,6 @@ module.exports = async (req, res) => {
     defaultModel: def ? def.id : null,
     voice: Boolean(secret('GEMINI_API_KEY')),
     claude: Boolean(secret('ANTHROPIC_API_KEY')),
-    clickup: Boolean(secret('CLICKUP_TOKEN'))
+    clickup: Boolean(secret('CLICKUP_TOKEN')) || secret('OFFICE_CORE_KEY').length >= 32
   });
 };
