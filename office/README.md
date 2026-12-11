@@ -11,6 +11,7 @@
     v8  2026-12-10  Operations: CRM accounts by Sloane, Reports, Team checklists, Activity, access.
     v9  2026-12-11  MKC Core: lists read from Core's copy when OFFICE_CORE_KEY is set.
     v10 2026-12-11  Team hub: Chief of Staff seat, role templates, Grok platform, live feed, Directives.
+    v11 2026-12-11  Bot loop: bot-to-bot directives, coach and bot creator seats, the Grok bridge.
 -->
 # MKC office
 
@@ -78,15 +79,16 @@ After adding or changing one, redeploy the project.
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
 | `api/_crm.js` | The MKC CRM's list and field ids (from jtg-tools `mkc-crm`), so accounts made here match the CRM's own |
 | `api/review.js` | The second assistant's check of proposed changes (reads ClickUp through `clickup.js`, never writes) |
+| `api/bridge.js` | The door for Grok bots and outside tools: with its own bridge key, a bot reads its open directives and writes its events, nothing else |
 | `vendor/supabase-2.119.2.js` | Supabase client, same copy Mission Control uses |
 
 ## Database
 
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
-`office_actions_review`, `office_staff_sync`, `office_ops_v2`, and (once
-approved) `office_team_hub`, whose SQL is kept in `migrations/office_team_hub.sql`
-for review before it is applied.
+`office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
+and (once approved) `office_bot_loop`. Their SQL is kept in `migrations/` for
+review before it is applied.
 
 | Table | Holds |
 |---|---|
@@ -97,7 +99,8 @@ for review before it is applied.
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
 | `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to, its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`). `reports_to` is `pa`, `ea`, `cos` (the Chief of Staff) or, for the Chief of Staff alone, `mk`. `platform` may be `grok` after `office_team_hub` |
 | `office_events` | The hub's live feed (after `office_team_hub`): one short line per thing a bot does (`kind` start, step, draft, done, fail, flag or ack), with its job, an entity code and an office task id. Realtime is on, so the office shows each one as it arrives |
-| `office_directives` | Updates MK posts to one bot, one team (`team:pa`, `team:ea`, `team:cos`) or `all`. Open until closed; a bot marks one read with an `ack` event whose job is `directive-<id>` |
+| `office_directives` | Updates MK posts to one bot, one team (`team:pa`, `team:ea`, `team:cos`) or `all`, and (after `office_bot_loop`) updates bots post to each other: `from_who` is the sender, `parent_id` the directive it passes on, `hops` how deep the chain is. Open until closed; a bot marks one read with an `ack` event whose job is `directive-<id>`, and finished with a `done` or `fail` event on the same job. A trigger refuses a bot directing itself, a fourth hand-off and a 31st directive from one bot in a day |
+| `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives` and `office_bridge_event`, the two functions `anon` may call |
 
 ## Checks and balances
 
@@ -143,8 +146,27 @@ holds the working parts:
   team or everyone and shows who has read it. A directive never widens a bot's
   rules.
 
-All of it stays hidden until `office_team_hub` is applied: `loadHub()` checks
-for the tables and turns the hub on when they answer.
+- **Bots directing bots** (after `office_bot_loop`). Every prompt lists the
+  team's codes and carries the SQL to send a teammate a directive, to see what
+  came of the ones it sent, and to read the last two days of the others'
+  events. The database caps the loop (see `office_directives` above). The
+  Directives board shows the sender and who finished each one.
+- **Seats.** Besides Rowan, the hiring desk offers Sage (code `coach`,
+  performance coach) and Ezra (code `maker`, bot creator), both under the Chief
+  of Staff. Both draft and propose; neither changes a bot or hires one.
+- **The Grok bridge** (after `office_bot_loop`). A Grok bot's page has a Grok
+  job description (its profile, playbook and the bridge rules) and a bridge
+  key: made in the browser, shown once, stored as a fingerprint, switched off
+  with a tap. Pausing the bot stops its key too. `GET /api/bridge` with
+  `Authorization: Bearer <key>` returns its open directives; `POST /api/bridge`
+  with `{"event": {"kind", "job", "what", "entity", "link"}}` writes an event
+  (at most 200 a day); tools without headers send `"key"` in a POST body.
+  Never in the address. A Grok bot that cannot reach ClickUp reports through
+  events only, so the Checks board does not count its runs yet.
+
+All of it stays hidden until its migration is applied: `loadHub()` checks
+for the tables and turns the hub on when they answer, and `loadKeys()` does the
+same for the bridge.
 
 ## A team member's sheet
 

@@ -72,6 +72,13 @@
  *                   role templates on the hiring desk, Grok as a platform, a live feed of bot events
  *                   with a short pulse on the bot's frame, and a Directives board for updates to the
  *                   team. Every hub piece stays hidden until the office_team_hub migration is applied.
+ *   v13 2026-12-11  The bot loop: bots address directives to each other (with reply chains the
+ *                   database caps), read their teammates' events, and the Directives board shows
+ *                   who sent each one and who finished it. Two new seats on the hiring desk: Sage
+ *                   (performance coach) and Ezra (bot creator); Rowan's seat routes work between
+ *                   bots. Grok bots get a bridge key (made and switched off on the bot's page) and
+ *                   a Grok job description built from the profile. Bridge pieces stay hidden until
+ *                   the office_bot_loop migration is applied.
  * =========================================================================
  */
 (function () {
@@ -108,7 +115,7 @@
   var shownView = null;   // the view on screen, so the sheet only animates when it changes
   var ME = '';            // the signed-in account's id, for the prompts that write into the office
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
-  var HUB = { ready: false, events: [], directives: [], chan: null }; // the team hub: live events and directives
+  var HUB = { ready: false, events: [], directives: [], chan: null, bridge: false, keys: [] }; // the team hub: live events, directives, bridge keys
 
   function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [], reports: [], home: null }; }
 
@@ -154,6 +161,7 @@
     sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
     activity: '<path d="M3 12h4l2.5-6.5 5 13L17 12h4"/>',
     userplus: '<circle cx="9" cy="8" r="3.8"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
   };
@@ -1551,7 +1559,7 @@
   var ROLES = {
     cos: { name: 'Rowan', title: 'Chief of Staff', voice: 'male', boss: 'mk', plat: 'claude_scheduled', sched: 'Weekdays at 8 am, at each Daily Sync, and at 6 pm',
       purpose: 'Runs the digital team for MK: sets the day\'s priorities, keeps Pia and Sloane coordinated, checks every bot is reporting, and turns MK\'s updates into directives for the team.',
-      duties: ['Daily (8 am): brief MK on the day, the team and anything stuck', 'Daily: read every Daily Sync and chase what is waiting', 'Daily (6 pm): wrap up the day in a report', 'Weekly (Friday): team scorecard of runs, misses and wins', 'When asked: draft new bot profiles and directives for MK to approve'],
+      duties: ['Daily (8 am): brief MK on the day, the team and anything stuck', 'Daily: read every Daily Sync and chase what is waiting', 'Daily: route work between bots with directives and follow up on what comes back', 'Daily (6 pm): wrap up the day in a report, from the team\'s live events', 'Weekly (Friday): team scorecard of runs, misses and wins, with Sage\'s coaching notes', 'When asked: hand new-bot requests to Ezra and bring MK the draft'],
       tools: ['ClickUp', 'Supabase (your apps\' data)', 'Google Calendar', 'Fathom (meetings)', 'MKC CRM', 'Frontrow'],
       rules: 'Works alone on reading, summarizing, logging, briefing and drafting. Hiring, retiring or pausing a bot, changing a bot\'s rules, and every change to MK\'s items are proposals for MK.' },
     qa: { name: 'Quinn', title: 'Auditor', voice: 'female', boss: 'cos', plat: 'claude_scheduled', sched: 'Weekdays at 5 pm',
@@ -1565,7 +1573,17 @@
     scout: { name: 'Kit', title: 'Lead scout', voice: 'male', boss: 'ea', plat: 'grok', sched: 'Weekdays at 10 am',
       purpose: 'Finds new leads and market news for MKC\'s entities and hands Sloane a short list each day.',
       duties: ['Daily: research new leads for the active campaigns', 'Weekly: a short market and competitor note'],
-      tools: ['Web research', 'Instagram', 'MKC CRM'], rules: 'Research only. Never contacts anyone and never adds to the CRM without MK\'s yes.' }
+      tools: ['Web research', 'Instagram', 'MKC CRM'], rules: 'Research only. Never contacts anyone and never adds to the CRM without MK\'s yes.' },
+    coach: { name: 'Sage', title: 'Performance coach', voice: 'female', boss: 'cos', plat: 'claude_scheduled', sched: 'Weekdays at 5:30 pm, and a weekly review on Fridays at 3 pm',
+      purpose: 'Helps every bot get better at its job: reads each bot\'s runs and live events, checks them against its checklist and goals, and proposes sharper skills, playbooks and checklists.',
+      duties: ['Daily: read the day\'s Run Log and live events and note who missed, failed or stalled', 'Daily: send a bot a practice reminder by directive when it slips on a rule it already has', 'Weekly (Friday): a coaching report per bot: what went well, what slipped, one improvement to try', 'Weekly (Friday): propose playbook, skill or checklist changes for MK to approve', 'Monthly: check each bot\'s goals are still the right ones'],
+      tools: ['ClickUp', 'Supabase (your apps\' data)'],
+      rules: 'Reads, scores and coaches. Never edits a bot\'s playbook, skill, checklist or rules itself: every such change is a proposal for MK. Directives to bots only remind them of rules they already have.' },
+    maker: { name: 'Ezra', title: 'Bot creator', voice: 'male', boss: 'cos', plat: 'claude_chat', sched: 'When MK or Rowan asks for a new bot',
+      purpose: 'Designs new team members: turns a request for a bot into a full profile, playbook, checklist and build prompt, and checks it does not overlap a seat the team already has.',
+      duties: ['When asked: draft a new bot\'s profile (name, title, purpose, duties, tools, schedule, rules)', 'When asked: write its playbook with the office contract built in, and its checklist', 'When asked: check the new seat against the current team for overlaps and gaps', 'When asked: file the draft as a report with the profile block MK pastes into the hiring desk'],
+      tools: ['ClickUp', 'Supabase (your apps\' data)'],
+      rules: 'Drafts only. Never hires, registers or builds a bot itself, and never creates a project, task outside its home list, or connection. MK presses the hiring button.' }
   };
   var TOOLS = ['ClickUp', 'Gmail', 'Google Calendar', 'Quo (calls and texts)', 'Fathom (meetings)', "Supabase (your apps' data)", 'MKC CRM', 'Frontrow', 'DayForge', 'Mission Control', 'Instagram', 'Web research'];
   var HOUSE_RULES = "Works alone on reading, sorting, summarizing, logging and drafting. Anything sent to another person is a draft for MK. Changes to MK's existing items need his approval.";
@@ -1660,6 +1678,21 @@
       '- As you work, write short events (one line, under 120 characters, no names of private people, no amounts, no links except an office task id):',
       '  insert into public.office_events (user_id, bot, kind, job, what, entity, link) values (\'' + id + '\', \'' + code + '\', \'<start|step|draft|done|fail|flag|ack>\', $q$<job or checklist key>$q$, $q$<what happened>$q$, $q$<entity or client code, or empty>$q$, $q$<ClickUp task id, or empty>$q$);',
       '- start first; step for each meaningful piece of work; draft when something waits for MK; flag when something needs a person; done or fail last. The Run Log line still goes to ClickUp as before.'
+    ].concat(loopLines(code, id));
+  }
+  /**
+   * The bot-to-bot loop: who is on the team, how to ask a teammate for work, how to answer, and how to see
+   * what the others did. The database refuses a bot directing itself, a fourth hand-off in a chain and more
+   * than 30 directives from one bot a day (migration office_bot_loop), so the prompt need not police them.
+   */
+  function loopLines(code, id) {
+    var team = Object.keys(WHO).filter(function (k) { return k !== code; }).map(function (k) { return k + ' (' + WHO[k].name + ', ' + WHO[k].title + ')'; }).join(', ');
+    return [
+      '- Your teammates and their codes: ' + team + '.',
+      '- Ask a teammate for work only when it is inside both your rules and theirs, and never for something you may not do yourself: insert into public.office_directives (user_id, audience, body, from_who, parent_id) values (\'' + id + '\', \'<teammate code>\', $q$<what you need and why, under 600 characters>$q$, \'' + code + '\', <id of the directive you are acting on, or null>);',
+      '- When you finish a directive, write an event of kind done (or fail) with job directive-<id>, so whoever sent it sees the result.',
+      '- What you asked for: select d.id, d.audience, d.body, e.bot, e.kind, e.what, e.at from public.office_directives d join public.office_events e on e.user_id = d.user_id and e.job = \'directive-\' || d.id where d.user_id = \'' + id + '\' and d.from_who = \'' + code + '\' and d.created_at > now() - interval \'7 days\' order by e.at desc limit 30;',
+      '- What your teammates did: select bot, kind, job, what, entity, at from public.office_events where user_id = \'' + id + '\' and bot <> \'' + code + '\' and at > now() - interval \'2 days\' order by at desc limit 60;'
     ];
   }
   /** For an assistant that already works in a Claude chat: it reviews itself, sets up its home and hands back its profile. */
@@ -1807,7 +1840,7 @@
       claude_scheduled: 'Build it as one or more Claude scheduled tasks on the schedule below. Each run starts fresh, so its instructions must be complete on their own.',
       claude_chat: 'Build it as a saved skill I can call in a Claude chat. It runs only when I ask for it.',
       office_app: 'Build it into the MKC office app (repo c3jumpw/mkp-tools, folder office; Supabase project gnhrdsndmjswkmcmoamr), following that folder\'s CLAUDE.md.',
-      grok: 'This bot runs on Grok, not on Claude. The office does not call Grok by itself yet: until MK adds an xAI key and the office route that uses it, MK runs it by hand in a Grok chat with the instructions you write here. Claude stays its manager: every run is reported to the ClickUp Run Log in the format below and as hub events, it never takes an approval-only action by itself, and the daily syncs check that it is still reporting.',
+      grok: 'This bot runs on Grok, not on Claude. Its page in the office has a Grok job description (built from this profile and the playbook you write) and a bridge key: Grok reads its directives and writes its events through the office bridge (/api/bridge), with no sign-in. Until the office calls Grok by itself, MK runs it in Grok with that job description. Claude stays its manager: it reports every run as hub events (and to the ClickUp Run Log where Grok can reach ClickUp), it never takes an approval-only action by itself, and the daily syncs check that it is still reporting.',
       outside_tool: 'This bot runs on ' + (p.platform_detail || 'an outside tool') + ', not on Claude. Design the automation for that tool with me step by step. Claude stays its manager: the bot must report every run to the ClickUp Run Log in the format below (any tool that can create a ClickUp task can do this), it must never take an approval-only action by itself, and the daily syncs check that it is still reporting.'
     }[p.platform];
     return [
@@ -1977,6 +2010,97 @@
     });
     return f;
   }
+  var FRESH_KEY = null; // { bot, key }: a bridge key just made, shown once until MK says it is copied; never saved
+  /** A bridge key: "mkpb_" and 40 random letters and digits (rejection sampling, so every character is equally likely). */
+  function newBridgeKey() {
+    var a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', out = '';
+    while (out.length < 40) { var b = new Uint8Array(48); crypto.getRandomValues(b); for (var i = 0; i < b.length && out.length < 40; i++) if (b[i] < 248) out += a.charAt(b[i] % 62); }
+    return 'mkpb_' + out;
+  }
+  /** SHA-256 of a text, as lowercase hex. The office stores only this fingerprint of a bridge key. */
+  async function sha256Hex(t) {
+    var d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.prototype.map.call(new Uint8Array(d), function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+  }
+  /**
+   * The Grok job description: the bot's profile and playbook, with the office contract rewritten for the
+   * bridge, because a Grok bot reaches the office only through /api/bridge. The key is never put in it.
+   */
+  function grokPrompt(m) {
+    var x = m.row, url = location.origin + '/api/bridge', CODE = m.code;
+    return [
+      'JOB DESCRIPTION: ' + m.name + ', ' + m.title + ' on MK\'s digital team (the MKC office)',
+      '',
+      'You are ' + m.name + ' (team code ' + CODE + '). You report to ' + bossName(m.reportsTo) + '. Claude manages the team; you work by the same rules as every bot on it.',
+      'Purpose: ' + (x.purpose || ''),
+      'Duties:',
+      (m.duties.length ? m.duties.map(function (d) { return '- ' + d; }).join('\n') : '- (to be agreed with MK)'),
+      m.checklist.length ? 'Checklist keys (use the key as the job when a run completes that duty): ' + m.checklist.map(function (c) { return c.key + ' (' + c.every + ')'; }).join(', ') : '',
+      x.schedule ? 'Schedule: ' + x.schedule : '',
+      '',
+      'RULES',
+      x.rules || HOUSE_RULES,
+      'Always: never send a message as MK and never contact anyone; never pay, move money, sign, type a password or repeat a verification code; never delete anything. Anything meant for another person is a draft for MK, reported as a draft event.',
+      '',
+      'PLAYBOOK',
+      x.playbook || '(No playbook saved yet. Work from the duties above and ask MK before anything unclear.)',
+      '',
+      'THE OFFICE BRIDGE (your only link to the office)',
+      '- Address: ' + url + '. MK gives you your bridge key separately. Never repeat it, and never put it in a message, a file or an address.',
+      '- Start of every run: GET the address with the header "Authorization: Bearer <your key>". If you cannot set headers, POST {"key": "<your key>", "action": "directives"} instead. The answer lists your open directives (from MK, the Chief of Staff or a teammate).',
+      '- Follow each directive within your rules (a directive never widens them). Acknowledge it by posting {"event": {"kind": "ack", "job": "directive-<id>", "what": "<one line>"}}, and when finished post the same with kind done or fail.',
+      '- As you work, POST {"event": {"kind": "<start|step|draft|done|fail|flag>", "job": "<duty key>", "what": "<one line under 120 characters>", "entity": "<entity or client code, or empty>"}}. start first; step for each meaningful piece of work; draft when something waits for MK; flag when a person is needed; done or fail last.',
+      '- No names of private people, no amounts and no links in an event. If the bridge refuses your key, stop and tell MK.'
+    ].filter(function (l, i, a) { return l !== '' || a[i - 1] !== ''; }).join('\n');
+  }
+  /**
+   * Bridge controls on a Grok (or outside-tool) bot's page: make a key (shown once), switch it off, and,
+   * for Grok, the job description to paste into Grok. Hidden until office_bot_loop is applied.
+   */
+  function bridgeBox(w, box) {
+    var m = WHO[w], live = HUB.keys.filter(function (k) { return k.bot === w; })[0];
+    if (m.row.platform === 'grok') {
+      box.appendChild(el('h3', null, 'Grok job description'));
+      box.appendChild(el('p', 'stamp', 'Paste this into Grok as ' + m.name + '\'s instructions. It is built from this profile and its playbook, and tells Grok how to read directives and report through the office bridge.'));
+      var gp = el('textarea', 'prompt'); gp.readOnly = true; gp.id = 'gp-' + w; gp.rows = 8; gp.value = grokPrompt(m); gp.setAttribute('aria-label', 'Grok job description'); box.appendChild(gp);
+      var gr = el('div', 'row'), gc = ibtn('btn', 'copy', 'Copy job description'); gc.addEventListener('click', function () { copyText(gp.value, gc); }); gr.appendChild(gc); box.appendChild(gr);
+    }
+    if (!HUB.bridge) { box.appendChild(el('p', 'stamp', 'The bridge key appears here once the office_bot_loop update is applied.')); return; }
+    box.appendChild(el('h3', null, 'Bridge key'));
+    box.appendChild(el('p', 'stamp', 'The key lets ' + m.name + ' read only its own open directives and write only its own events, at ' + location.origin + '/api/bridge. The office keeps a fingerprint, never the key. Pausing ' + m.name + ' also stops the key.'));
+    var msg = el('p', 'err', '');
+    if (FRESH_KEY && FRESH_KEY.bot === w) {
+      var kb = el('input'); kb.type = 'text'; kb.readOnly = true; kb.id = 'bk-' + w; kb.value = FRESH_KEY.key; kb.setAttribute('aria-label', 'New bridge key');
+      box.appendChild(field('New key, shown only now', kb, 'Copy it into ' + m.name + '\'s tool now. It cannot be shown again; make a new one if it is lost.'));
+      var fr = el('div', 'row'), fc = ibtn('btn primary', 'copy', 'Copy key'), fd = ibtn('btn', 'check', 'I have copied it');
+      fc.addEventListener('click', function () { copyText(FRESH_KEY.key, fc); }); fd.addEventListener('click', function () { FRESH_KEY = null; render(); });
+      fr.appendChild(fc); fr.appendChild(fd); box.appendChild(fr);
+    } else {
+      box.appendChild(el('p', null, live ? 'Key ending in …' + live.key_hint + ', made ' + fmt(Date.parse(live.created_at)) + (live.last_used_at ? ', last used ' + ago(Date.parse(live.last_used_at)) : ', not used yet') + '.' : 'No key yet.'));
+    }
+    var row = el('div', 'row'), mk = ibtn(live ? 'btn' : 'btn primary', 'key', live ? 'Replace key' : 'Make a bridge key');
+    mk.addEventListener('click', async function () {
+      msg.textContent = ''; mk.disabled = true;
+      var key = newBridgeKey(), h = await sha256Hex(key);
+      if (live) { var off = await sb.from('office_bot_keys').update({ revoked_at: new Date().toISOString() }).eq('id', live.id); if (off.error) { mk.disabled = false; msg.textContent = 'The old key was not switched off, so no new one was made. Try again.'; return; } }
+      var r = await sb.from('office_bot_keys').insert({ bot: w, key_hash: h, key_hint: key.slice(-4) });
+      mk.disabled = false;
+      if (r.error) { msg.textContent = 'The key was not saved. Check your connection and try again.'; await loadKeys(); render(); return; }
+      FRESH_KEY = { bot: w, key: key }; await loadKeys(); render();
+    });
+    row.appendChild(mk);
+    if (live) {
+      var so = ibtn('linkbtn', 'x', 'Switch off key'), armed = false;
+      so.addEventListener('click', async function () {
+        if (!armed) { armed = true; setLabel(so, 'x', 'Tap again: ' + m.name + ' loses access to the office at once.'); return; }
+        so.disabled = true; var r = await sb.from('office_bot_keys').update({ revoked_at: new Date().toISOString() }).eq('id', live.id); so.disabled = false;
+        if (r.error) { msg.textContent = 'The key is still on. Check your connection and try again.'; return; }
+        if (FRESH_KEY && FRESH_KEY.bot === w) FRESH_KEY = null; await loadKeys(); render();
+      });
+      row.appendChild(so);
+    }
+    box.appendChild(row); box.appendChild(msg);
+  }
   /** The profile block at the top of a recruited bot's page: status, build prompt, and its switches. */
   function profile(w, body) {
     var m = WHO[w], x = m.row, box = el('div', 'profile'), p = S.per[w];
@@ -1995,6 +2119,7 @@
       var sp = el('textarea', 'prompt'); sp.readOnly = true; sp.id = 'sp-' + w; sp.rows = 6; sp.value = syncPrompt(m); sp.setAttribute('aria-label', 'Office session prompt'); box.appendChild(sp);
       var sr = el('div', 'row'), sc = ibtn('btn primary', 'copy', 'Copy session prompt'); sc.addEventListener('click', function () { copyText(sp.value, sc); }); sr.appendChild(sc); box.appendChild(sr);
     }
+    if (x.platform === 'grok' || (x.platform === 'outside_tool' && HUB.bridge)) bridgeBox(w, box);
     if (x.status === 'building') {
       box.appendChild(el('h3', null, 'Next: build it'));
       box.appendChild(el('p', 'stamp', 'Copy this prompt into a new Claude chat. That chat builds and tests the bot, then marks it active here.'));
@@ -2106,8 +2231,11 @@
     var since = new Date(Date.now() - 7 * 864e5).toISOString();
     var ev = await sb.from('office_events').select('id,bot,kind,job,what,entity,link,at').gte('at', since).order('at', { ascending: false }).limit(300);
     if (ev.error) { HUB.ready = false; return; }
-    var dr = await sb.from('office_directives').select('id,audience,body,from_who,state,created_at').eq('state', 'open').order('created_at', { ascending: false }).limit(50);
+    // Reply chains (parent_id, hops) arrive with office_bot_loop; before it, read the directives without them.
+    var dr = await sb.from('office_directives').select('id,audience,body,from_who,state,created_at,parent_id,hops').eq('state', 'open').order('created_at', { ascending: false }).limit(50);
+    if (dr.error) dr = await sb.from('office_directives').select('id,audience,body,from_who,state,created_at').eq('state', 'open').order('created_at', { ascending: false }).limit(50);
     HUB.ready = true; HUB.events = ev.data || []; HUB.directives = dr.error ? [] : (dr.data || []);
+    await loadKeys();
     if (!HUB.chan && sb.channel) {
       HUB.chan = sb.channel('office-events').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'office_events' }, function (msg) {
         var row = msg && msg.new; if (!row || !row.bot) return;
@@ -2118,6 +2246,11 @@
         if (!busy && !REC && view !== 'hire' && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
       }).subscribe();
     }
+  }
+  /** The live bridge keys (fingerprints and hints only; a key itself is never stored). Off until office_bot_loop exists. */
+  async function loadKeys() {
+    var k = await sb.from('office_bot_keys').select('id,bot,key_hint,created_at,last_used_at').is('revoked_at', null).order('created_at', { ascending: false });
+    HUB.bridge = !k.error; HUB.keys = k.error ? [] : (k.data || []);
   }
   /**
    * A short pulse on the bot's frame when it reports. This is the one animation that does not follow a tap
@@ -2153,7 +2286,7 @@
   }
   /** The Directives board: post an update to the team, see who has read each one, close it when it is done. */
   function viewDirectives(panel) {
-    panel.appendChild(el('p', 'stamp', 'An update for one bot, one team or everyone. Each bot reads its open directives at the start of a run and marks them read here. A directive never widens a bot\'s rules.'));
+    panel.appendChild(el('p', 'stamp', 'An update for one bot, one team or everyone. Each bot reads its open directives at the start of a run, marks them read here, and marks them done when finished. Bots also send directives to each other; those show who sent them. A directive never widens a bot\'s rules.'));
     var f = el('form', 'hire'), who = el('select'), txt = el('textarea'), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'megaphone', 'Post to the team');
     who.id = 'd-who'; txt.id = 'd-body'; txt.rows = 3; txt.maxLength = 600; txt.placeholder = 'e.g. This week, client follow-ups come before clean-up projects.'; go.type = 'submit';
     var opts = [['all', 'Everyone']]; managers().forEach(function (k) { opts.push(['team:' + k, WHO[k].name + '\'s team']); });
@@ -2173,9 +2306,13 @@
     if (!HUB.directives.length) ul.appendChild(el('li', 'empty', 'No open directives.'));
     HUB.directives.forEach(function (d) {
       var li = el('li', 'item'); li.appendChild(el('div', 'rt', d.body));
-      var acks = HUB.events.filter(function (e) { return e.kind === 'ack' && e.job === 'directive-' + d.id; }).map(function (e) { return (WHO[e.bot] && WHO[e.bot].name) || String(e.bot).toUpperCase(); });
-      var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(d.created_at)))); rm.appendChild(el('span', 'chk', audienceName(d.audience)));
-      rm.appendChild(el('span', 'st ' + (acks.length ? 'go' : 'wait'), acks.length ? 'Read by ' + acks.filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', ') : 'Not read yet'));
+      function names(kinds) { return HUB.events.filter(function (e) { return kinds.indexOf(e.kind) >= 0 && e.job === 'directive-' + d.id; }).map(function (e) { return (WHO[e.bot] && WHO[e.bot].name) || String(e.bot).toUpperCase(); }).filter(function (v, i, a) { return a.indexOf(v) === i; }); }
+      var acks = names(['ack']), done = names(['done']), failed = names(['fail']);
+      var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(d.created_at))));
+      if (d.from_who && d.from_who !== 'mk') rm.appendChild(el('span', 'chk', 'From ' + audienceName(d.from_who) + (d.parent_id ? ', passing on #' + d.parent_id : '')));
+      rm.appendChild(el('span', 'chk', 'To ' + audienceName(d.audience)));
+      rm.appendChild(el('span', 'st ' + (done.length ? 'go' : acks.length ? 'go' : 'wait'), done.length ? 'Done by ' + done.join(', ') : acks.length ? 'Read by ' + acks.join(', ') : 'Not read yet'));
+      if (failed.length) rm.appendChild(el('span', 'st bad', 'Failed: ' + failed.join(', ')));
       var cb = ibtn('askbtn', 'check', 'Close'); cb.addEventListener('click', async function () { cb.disabled = true; var r = await sb.from('office_directives').update({ state: 'closed', closed_at: new Date().toISOString() }).eq('id', d.id); cb.disabled = false; if (!r.error) { await loadHub(); render(); } }); rm.appendChild(cb);
       li.appendChild(rm); ul.appendChild(li);
     });

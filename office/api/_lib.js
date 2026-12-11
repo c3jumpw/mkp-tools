@@ -30,6 +30,7 @@
  *   v6  2026-12-10  Speed: streamReply() streams a reply as it is written (Gemini and Claude),
  *                   and a system prompt given as { stable, volatile } lets Claude cache the
  *                   stable part between turns (faster first words, cheaper input).
+ *   v7  2026-12-11  Exports SUPABASE_URL and SUPABASE_KEY for the Grok bridge (api/bridge.js).
  * =========================================================================
  */
 
@@ -365,4 +366,4 @@ function personaOf(p) {
   return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile'), playbook };
 }
 
-module.exports = { secret, send, member, body, models, pickModel, claudeFor, checkKeys, streamReply, readSse, flatSystem, gemini, claude, ask, parseJson, WHO, personaOf };
+module.exports = { SUPABASE_URL, SUPABASE_KEY, secret, send, member, body, models, pickModel, claudeFor, checkKeys, streamReply, readSse, flatSystem, gemini, claude, ask, parseJson, WHO, personaOf };

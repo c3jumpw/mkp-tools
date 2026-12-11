@@ -4,6 +4,7 @@
     v1  2026-12-10  Created with app v1.
     v2  2026-12-10  Rule 2a: Mission Control data goes to Claude only.
     v3  2026-12-11  Rule 2c: the Chief of Staff; rule 6: the hub's live pulse.
+    v4  2026-12-11  Rule 2d: the bot loop and the Grok bridge.
 -->
 
 # Working on MKC office
@@ -73,6 +74,21 @@ The same holds for `projectPrompt()` and `pickupSql()` (a member's Claude
 project instructions). The browser tests use a stand-in database that does
 not enforce check constraints: a new kind of change or state needs a named
 migration that widens the check (see `office_actions_new_account`).
+
+## 2d. The bot loop and the bridge
+
+Bots may send each other directives (`loopLines()` in `app.js`). The guard
+rails live in the database (`office_directives_guard`): no self-direction,
+at most three hand-offs in a chain, 30 directives per bot per day. Keep the
+prompt and the trigger in step. A directive never widens a bot's rules.
+
+`api/bridge.js` is the only door for bots that are not Claude. It holds no
+secret: the bridge key is checked inside `office_bridge_directives` and
+`office_bridge_event` (security definer, the only functions `anon` may call).
+A key is made in the browser, shown once and stored as a SHA-256 fingerprint.
+The bridge reads one bot's open directives and writes that bot's events, and
+nothing else: no ClickUp, no conversations, no Mission Control. Widening it
+is the owner's decision.
 
 ## 3. Commenting and versioning (the owner's standard)
 
