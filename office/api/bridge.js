@@ -14,9 +14,10 @@
  *          with the publishable key. Those functions hash the bridge key, find
  *          its live row in office_bot_keys, check the bot is not paused and its
  *          owner is still an office member, and only then read or write.
- *   GET                              -> { bot, directives: [{ id, body, from, answers, at }] }
+ *   GET                              -> { bot, scope, profile, directives: [{ id, body, from, answers, at }], team, events }
  *   POST { action: "directives" }    -> the same, for tools that cannot set headers
  *   POST { event: { kind, job, what, entity, link } } -> { id, bot }
+ *   POST { directive: { to, body, answers } }          -> { id, to, from }   (review keys only)
  *
  * ASSUMPTIONS
  *   - No service key: every check lives in the database (migration
@@ -29,12 +30,12 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-11  Initial version.
+ *   v2  2026-12-11  Shared helpers in _bridge.js; profile and team feed; review kind; directives
+ *                   from a review-scope key. Browser-only bots use /api/desk instead.
  * =========================================================================
  */
-const { SUPABASE_URL, SUPABASE_KEY, send, body } = require('./_lib');
-
-const KINDS = ['start', 'step', 'draft', 'done', 'fail', 'flag', 'ack'];
-const KEY_SHAPE = /^mkpb_[A-Za-z0-9]{40}$/;
+const { send, body } = require('./_lib');
+const { KEY_SHAPE, rpc, eventArgs, directiveArgs } = require('./_bridge');
 
 /** The bridge key from the Authorization header, or from a POST body. Never from the query string. */
 function keyOf(req, b) {
@@ -43,37 +44,9 @@ function keyOf(req, b) {
   return b && typeof b.key === 'string' ? b.key.trim() : '';
 }
 
-/** Call one of the two bridge functions. Returns { status, data }. */
-async function rpc(name, args) {
-  let r;
-  try {
-    r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify(args),
-      signal: AbortSignal.timeout(15000)
-    });
-  } catch (e) {
-    return { status: 502, data: { message: 'The office database did not answer. Try again in a minute.' } };
-  }
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch (e) { data = null; }
-  if (r.ok) return { status: 200, data };
-  const msg = String((data && data.message) || '');
-  const code = String((data && data.code) || '');
-  if (code === 'PGRST202' || r.status === 404) return { status: 503, data: { message: 'The bridge is not switched on yet.' } };
-  if (code === '42501' || /not accepted/i.test(msg)) return { status: 401, data: { message: 'Bridge key not accepted. Ask MK for a new one.' } };
-  if (code === '23514') return { status: 400, data: { message: /today/.test(msg) ? msg : 'The event did not fit the office format (kind, a short job, one line under 200 characters).' } };
-  return { status: 502, data: { message: 'The office could not take that just now.' } };
-}
-
-/** Trim a text field to the length the database allows. */
-function cut(v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); }
-
 module.exports = async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'POST') return send(res, 405, { message: 'Use GET or POST.' });
-  if (req.query && (req.query.key || req.query.token)) return send(res, 400, { message: 'Send the key in the Authorization header or the POST body, never in the address.' });
+  if (req.query && (req.query.key || req.query.token || req.query.k)) return send(res, 400, { message: 'Send the key in the Authorization header or the POST body. A bot with only a browser uses /api/desk.' });
   const b = req.method === 'POST' ? body(req) : {};
   const key = keyOf(req, b);
   if (!KEY_SHAPE.test(key)) return send(res, 401, { message: 'Bridge key missing or not in the right shape.' });
@@ -82,13 +55,16 @@ module.exports = async (req, res) => {
     const r = await rpc('office_bridge_directives', { p_key: key });
     return send(res, r.status, r.data);
   }
-
+  if (b.directive && typeof b.directive === 'object') {
+    const d = directiveArgs(key, b.directive);
+    if (d.error) return send(res, 400, { message: d.error });
+    const r = await rpc('office_bridge_directive', d.args);
+    return send(res, r.status, r.data);
+  }
   const e = b.event && typeof b.event === 'object' ? b.event : null;
-  if (!e) return send(res, 400, { message: 'POST either {"action": "directives"} or {"event": {...}}.' });
-  const kind = cut(e.kind, 10).toLowerCase();
-  const what = cut(e.what, 200);
-  if (KINDS.indexOf(kind) < 0) return send(res, 400, { message: 'kind must be one of ' + KINDS.join(', ') + '.' });
-  if (!what) return send(res, 400, { message: 'what is required: one line saying what happened.' });
-  const r = await rpc('office_bridge_event', { p_key: key, p_kind: kind, p_job: cut(e.job, 80), p_what: what, p_entity: cut(e.entity, 60), p_link: cut(e.link, 40) });
+  if (!e) return send(res, 400, { message: 'POST {"action": "directives"}, {"event": {...}} or, with a review key, {"directive": {...}}.' });
+  const v = eventArgs(key, e);
+  if (v.error) return send(res, 400, { message: v.error });
+  const r = await rpc('office_bridge_event', v.args);
   return send(res, r.status, r.data);
 };

@@ -79,6 +79,11 @@
  *                   bots. Grok bots get a bridge key (made and switched off on the bot's page) and
  *                   a Grok job description built from the profile. Bridge pieces stay hidden until
  *                   the office_bot_loop migration is applied.
+ *   v14 2026-12-11  Grok works through a browser: a bridge key now comes with a desk link
+ *                   (/api/desk) that opens the bot's desk page, and can be a supervisor key that
+ *                   also shows the team's work and lets the bot ask a teammate to redo something.
+ *                   A review event kind for a supervisor's verdict. Rowan suggests growing the
+ *                   office (bigger room, sections, floors, building) when the team gets crowded.
  * =========================================================================
  */
 (function () {
@@ -1559,7 +1564,7 @@
   var ROLES = {
     cos: { name: 'Rowan', title: 'Chief of Staff', voice: 'male', boss: 'mk', plat: 'claude_scheduled', sched: 'Weekdays at 8 am, at each Daily Sync, and at 6 pm',
       purpose: 'Runs the digital team for MK: sets the day\'s priorities, keeps Pia and Sloane coordinated, checks every bot is reporting, and turns MK\'s updates into directives for the team.',
-      duties: ['Daily (8 am): brief MK on the day, the team and anything stuck', 'Daily: read every Daily Sync and chase what is waiting', 'Daily: route work between bots with directives and follow up on what comes back', 'Daily (6 pm): wrap up the day in a report, from the team\'s live events', 'Weekly (Friday): team scorecard of runs, misses and wins, with Sage\'s coaching notes', 'When asked: hand new-bot requests to Ezra and bring MK the draft'],
+      duties: ['Daily (8 am): brief MK on the day, the team and anything stuck', 'Daily: read every Daily Sync and chase what is waiting', 'Daily: route work between bots with directives and follow up on what comes back', 'Daily (6 pm): wrap up the day in a report, from the team\'s live events', 'Weekly (Friday): team scorecard of runs, misses and wins, with Sage\'s coaching notes', 'When asked: hand new-bot requests to Ezra and bring MK the draft', 'When the team grows: suggest growing the office (a bigger room, then sections, floors, a building) once a room looks crowded'],
       tools: ['ClickUp', 'Supabase (your apps\' data)', 'Google Calendar', 'Fathom (meetings)', 'MKC CRM', 'Frontrow'],
       rules: 'Works alone on reading, summarizing, logging, briefing and drafting. Hiring, retiring or pausing a bot, changing a bot\'s rules, and every change to MK\'s items are proposals for MK.' },
     qa: { name: 'Quinn', title: 'Auditor', voice: 'female', boss: 'cos', plat: 'claude_scheduled', sched: 'Weekdays at 5 pm',
@@ -1840,7 +1845,7 @@
       claude_scheduled: 'Build it as one or more Claude scheduled tasks on the schedule below. Each run starts fresh, so its instructions must be complete on their own.',
       claude_chat: 'Build it as a saved skill I can call in a Claude chat. It runs only when I ask for it.',
       office_app: 'Build it into the MKC office app (repo c3jumpw/mkp-tools, folder office; Supabase project gnhrdsndmjswkmcmoamr), following that folder\'s CLAUDE.md.',
-      grok: 'This bot runs on Grok, not on Claude. Its page in the office has a Grok job description (built from this profile and the playbook you write) and a bridge key: Grok reads its directives and writes its events through the office bridge (/api/bridge), with no sign-in. Until the office calls Grok by itself, MK runs it in Grok with that job description. Claude stays its manager: it reports every run as hub events (and to the ClickUp Run Log where Grok can reach ClickUp), it never takes an approval-only action by itself, and the daily syncs check that it is still reporting.',
+      grok: 'This bot runs on Grok, not on Claude. Its page in the office has a Grok job description (built from this profile and the playbook you write) and a desk link: Grok opens its desk page in a browser (/api/desk), reads its directives there and logs its events back, with no Claude or office sign-in and no API key. A supervisor desk also shows the team\'s recent work so the Grok bot can review what the Claude bots did. Until the office calls Grok by itself, MK runs it in Grok with that job description. Claude stays its manager: it reports every run as hub events (and to the ClickUp Run Log where Grok can reach ClickUp), it never takes an approval-only action by itself, and the daily syncs check that it is still reporting.',
       outside_tool: 'This bot runs on ' + (p.platform_detail || 'an outside tool') + ', not on Claude. Design the automation for that tool with me step by step. Claude stays its manager: the bot must report every run to the ClickUp Run Log in the format below (any tool that can create a ClickUp task can do this), it must never take an approval-only action by itself, and the daily syncs check that it is still reporting.'
     }[p.platform];
     return [
@@ -2024,10 +2029,11 @@
   }
   /**
    * The Grok job description: the bot's profile and playbook, with the office contract rewritten for the
-   * bridge, because a Grok bot reaches the office only through /api/bridge. The key is never put in it.
+   * desk, because a Grok bot reaches the office only through its desk link (/api/desk). The key is never put in it.
    */
   function grokPrompt(m) {
-    var x = m.row, url = location.origin + '/api/bridge', CODE = m.code;
+    var x = m.row, CODE = m.code, live = HUB.keys.filter(function (k) { return k.bot === m.code; })[0];
+    var reviewer = !!((FRESH_KEY && FRESH_KEY.bot === m.code && FRESH_KEY.scope === 'review') || (live && live.scope === 'review'));
     return [
       'JOB DESCRIPTION: ' + m.name + ', ' + m.title + ' on MK\'s digital team (the MKC office)',
       '',
@@ -2045,12 +2051,13 @@
       'PLAYBOOK',
       x.playbook || '(No playbook saved yet. Work from the duties above and ask MK before anything unclear.)',
       '',
-      'THE OFFICE BRIDGE (your only link to the office)',
-      '- Address: ' + url + '. MK gives you your bridge key separately. Never repeat it, and never put it in a message, a file or an address.',
-      '- Start of every run: GET the address with the header "Authorization: Bearer <your key>". If you cannot set headers, POST {"key": "<your key>", "action": "directives"} instead. The answer lists your open directives (from MK, the Chief of Staff or a teammate).',
-      '- Follow each directive within your rules (a directive never widens them). Acknowledge it by posting {"event": {"kind": "ack", "job": "directive-<id>", "what": "<one line>"}}, and when finished post the same with kind done or fail.',
-      '- As you work, POST {"event": {"kind": "<start|step|draft|done|fail|flag>", "job": "<duty key>", "what": "<one line under 120 characters>", "entity": "<entity or client code, or empty>"}}. start first; step for each meaningful piece of work; draft when something waits for MK; flag when a person is needed; done or fail last.',
-      '- No names of private people, no amounts and no links in an event. If the bridge refuses your key, stop and tell MK.'
+      'YOUR DESK IN THE OFFICE (your only link to the office)',
+      '- MK gives you your desk link separately: a web address on ' + location.host + ' that ends in your private key. Open it in your browser. Never repeat it, and never put it in a message, a file or another page.',
+      '- Start of every run: open your desk. It shows your open directives (from MK, the Chief of Staff or a teammate), your duties, rules, checklist and playbook, as the office has them today. If the desk and this text differ, the desk wins.',
+      '- Report as you work by opening the log links or sending the form on the desk: start first, step for each meaningful piece of work, draft when something waits for MK, flag when a person is needed, done or fail last. Use the duty key as the job, and job directive-<id> for a directive (mark it read with ack first).',
+      '- Each report is one plain line under 200 characters. No names of private people, no amounts, and no links in a report.',
+      reviewer ? '- You are also a supervisor. Your desk shows the team\'s last two days of work. Check each finished job against that bot\'s duties and rules, log a review with the bot\'s code as entity, and if something needs redoing, ask that bot with the form on your desk. Never redo a Claude bot\'s connected work yourself; Claude bots do the work, you check it.' : '',
+      '- If the desk says your key is not accepted, stop and tell MK.'
     ].filter(function (l, i, a) { return l !== '' || a[i - 1] !== ''; }).join('\n');
   }
   /**
@@ -2061,32 +2068,39 @@
     var m = WHO[w], live = HUB.keys.filter(function (k) { return k.bot === w; })[0];
     if (m.row.platform === 'grok') {
       box.appendChild(el('h3', null, 'Grok job description'));
-      box.appendChild(el('p', 'stamp', 'Paste this into Grok as ' + m.name + '\'s instructions. It is built from this profile and its playbook, and tells Grok how to read directives and report through the office bridge.'));
+      box.appendChild(el('p', 'stamp', 'Paste this into Grok as ' + m.name + '\'s instructions. It is built from this profile and its playbook, and tells Grok to open its desk in the office, where it reads its directives and reports back.'));
       var gp = el('textarea', 'prompt'); gp.readOnly = true; gp.id = 'gp-' + w; gp.rows = 8; gp.value = grokPrompt(m); gp.setAttribute('aria-label', 'Grok job description'); box.appendChild(gp);
       var gr = el('div', 'row'), gc = ibtn('btn', 'copy', 'Copy job description'); gc.addEventListener('click', function () { copyText(gp.value, gc); }); gr.appendChild(gc); box.appendChild(gr);
     }
     if (!HUB.bridge) { box.appendChild(el('p', 'stamp', 'The bridge key appears here once the office_bot_loop update is applied.')); return; }
     box.appendChild(el('h3', null, 'Bridge key'));
-    box.appendChild(el('p', 'stamp', 'The key lets ' + m.name + ' read only its own open directives and write only its own events, at ' + location.origin + '/api/bridge. The office keeps a fingerprint, never the key. Pausing ' + m.name + ' also stops the key.'));
+    box.appendChild(el('p', 'stamp', 'The key opens ' + m.name + '\'s desk: a web page with its profile, playbook and open directives, where it logs its own events. A supervisor key also shows the team\'s last two days and lets it ask a teammate to redo something. No Claude or office sign-in and no API key. The office keeps a fingerprint, never the key. Pausing ' + m.name + ' also stops the key.'));
     var msg = el('p', 'err', '');
     if (FRESH_KEY && FRESH_KEY.bot === w) {
+      var deskLink = location.origin + '/api/desk?k=' + FRESH_KEY.key;
+      var dl = el('input'); dl.type = 'text'; dl.readOnly = true; dl.id = 'bd-' + w; dl.value = deskLink; dl.setAttribute('aria-label', 'Desk link');
+      box.appendChild(field('Desk link, shown only now', dl, 'Give this to ' + m.name + ' in Grok (or any bot with a browser) as its private desk link. It cannot be shown again; make a new key if it is lost.'));
       var kb = el('input'); kb.type = 'text'; kb.readOnly = true; kb.id = 'bk-' + w; kb.value = FRESH_KEY.key; kb.setAttribute('aria-label', 'New bridge key');
-      box.appendChild(field('New key, shown only now', kb, 'Copy it into ' + m.name + '\'s tool now. It cannot be shown again; make a new one if it is lost.'));
-      var fr = el('div', 'row'), fc = ibtn('btn primary', 'copy', 'Copy key'), fd = ibtn('btn', 'check', 'I have copied it');
-      fc.addEventListener('click', function () { copyText(FRESH_KEY.key, fc); }); fd.addEventListener('click', function () { FRESH_KEY = null; render(); });
-      fr.appendChild(fc); fr.appendChild(fd); box.appendChild(fr);
+      box.appendChild(field('The key alone', kb, 'Only for a tool that calls ' + location.origin + '/api/bridge with a header instead of a browser.'));
+      var fr = el('div', 'row'), fl = ibtn('btn primary', 'copy', 'Copy desk link'), fc = ibtn('btn', 'copy', 'Copy key'), fd = ibtn('btn', 'check', 'I have copied it');
+      fl.addEventListener('click', function () { copyText(deskLink, fl); }); fc.addEventListener('click', function () { copyText(FRESH_KEY.key, fc); }); fd.addEventListener('click', function () { FRESH_KEY = null; render(); });
+      fr.appendChild(fl); fr.appendChild(fc); fr.appendChild(fd); box.appendChild(fr);
     } else {
-      box.appendChild(el('p', null, live ? 'Key ending in …' + live.key_hint + ', made ' + fmt(Date.parse(live.created_at)) + (live.last_used_at ? ', last used ' + ago(Date.parse(live.last_used_at)) : ', not used yet') + '.' : 'No key yet.'));
+      box.appendChild(el('p', null, live ? (live.scope === 'review' ? 'Supervisor key' : 'Key') + ' ending in …' + live.key_hint + ', made ' + fmt(Date.parse(live.created_at)) + (live.last_used_at ? ', last used ' + ago(Date.parse(live.last_used_at)) : ', not used yet') + '.' : 'No key yet.'));
     }
+    var sc = el('select'); sc.id = 'bs-' + w; sc.setAttribute('aria-label', 'What the key may do');
+    [['own', 'Own desk only: reads its directives, logs its own work'], ['review', 'Supervisor: also sees the team\'s work and can ask a teammate']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; if (live && live.scope === o[0]) op.selected = true; sc.appendChild(op); });
+    box.appendChild(field('What the key may do', sc, 'Pick Supervisor for a Grok bot that checks the Claude bots\' scheduled work.'));
     var row = el('div', 'row'), mk = ibtn(live ? 'btn' : 'btn primary', 'key', live ? 'Replace key' : 'Make a bridge key');
     mk.addEventListener('click', async function () {
       msg.textContent = ''; mk.disabled = true;
       var key = newBridgeKey(), h = await sha256Hex(key);
       if (live) { var off = await sb.from('office_bot_keys').update({ revoked_at: new Date().toISOString() }).eq('id', live.id); if (off.error) { mk.disabled = false; msg.textContent = 'The old key was not switched off, so no new one was made. Try again.'; return; } }
-      var r = await sb.from('office_bot_keys').insert({ bot: w, key_hash: h, key_hint: key.slice(-4) });
+      var scope = sc.value === 'review' ? 'review' : 'own';
+      var r = await sb.from('office_bot_keys').insert({ bot: w, key_hash: h, key_hint: key.slice(-4), scope: scope });
       mk.disabled = false;
       if (r.error) { msg.textContent = 'The key was not saved. Check your connection and try again.'; await loadKeys(); render(); return; }
-      FRESH_KEY = { bot: w, key: key }; await loadKeys(); render();
+      FRESH_KEY = { bot: w, key: key, scope: scope }; await loadKeys(); render();
     });
     row.appendChild(mk);
     if (live) {
@@ -2225,7 +2239,7 @@
     });
   }
   /* ---------- the team hub: live events and directives ---------- */
-  var KIND = { start: ['Started', 'activity', ''], step: ['Working', 'pulse', ''], draft: ['Waiting for you', 'pencil', 'wait'], done: ['Done', 'check', 'go'], fail: ['Failed', 'x', 'bad'], flag: ['Needs a person', 'info', 'wait'], ack: ['Read a directive', 'megaphone', ''] };
+  var KIND = { start: ['Started', 'activity', ''], step: ['Working', 'pulse', ''], draft: ['Waiting for you', 'pencil', 'wait'], done: ['Done', 'check', 'go'], fail: ['Failed', 'x', 'bad'], flag: ['Needs a person', 'info', 'wait'], ack: ['Read a directive', 'megaphone', ''], review: ['Reviewed', 'target', ''] };
   /** Load the last week of events and the open directives, and listen for new events. Quietly stays off until the tables exist. */
   async function loadHub() {
     var since = new Date(Date.now() - 7 * 864e5).toISOString();
@@ -2249,7 +2263,7 @@
   }
   /** The live bridge keys (fingerprints and hints only; a key itself is never stored). Off until office_bot_loop exists. */
   async function loadKeys() {
-    var k = await sb.from('office_bot_keys').select('id,bot,key_hint,created_at,last_used_at').is('revoked_at', null).order('created_at', { ascending: false });
+    var k = await sb.from('office_bot_keys').select('id,bot,key_hint,scope,created_at,last_used_at').is('revoked_at', null).order('created_at', { ascending: false });
     HUB.bridge = !k.error; HUB.keys = k.error ? [] : (k.data || []);
   }
   /**

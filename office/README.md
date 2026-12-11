@@ -12,6 +12,7 @@
     v9  2026-12-11  MKC Core: lists read from Core's copy when OFFICE_CORE_KEY is set.
     v10 2026-12-11  Team hub: Chief of Staff seat, role templates, Grok platform, live feed, Directives.
     v11 2026-12-11  Bot loop: bot-to-bot directives, coach and bot creator seats, the Grok bridge.
+    v12 2026-12-11  The browser desk for Grok (api/desk.js), supervisor keys, review events.
 -->
 # MKC office
 
@@ -79,7 +80,9 @@ After adding or changing one, redeploy the project.
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
 | `api/_crm.js` | The MKC CRM's list and field ids (from jtg-tools `mkc-crm`), so accounts made here match the CRM's own |
 | `api/review.js` | The second assistant's check of proposed changes (reads ClickUp through `clickup.js`, never writes) |
-| `api/bridge.js` | The door for Grok bots and outside tools: with its own bridge key, a bot reads its open directives and writes its events, nothing else |
+| `api/bridge.js` | The JSON door for outside tools: with its own bridge key in a header or POST body, a bot reads its desk and writes its events (and, with a supervisor key, asks a teammate) |
+| `api/desk.js` | The browser door for Grok bots: `/api/desk?k=<key>` is a script-free page with the bot's profile, playbook, open directives and, for a supervisor, the team's last two days; links and forms on it log events and ask teammates |
+| `api/_bridge.js` | Shared by the two doors: the database call, the key shape, event kinds and field limits |
 | `vendor/supabase-2.119.2.js` | Supabase client, same copy Mission Control uses |
 
 ## Database
@@ -98,9 +101,9 @@ review before it is applied.
 | `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back; `detail` for structured changes (a CRM account's fields, then its id and link) |
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
 | `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to, its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`). `reports_to` is `pa`, `ea`, `cos` (the Chief of Staff) or, for the Chief of Staff alone, `mk`. `platform` may be `grok` after `office_team_hub` |
-| `office_events` | The hub's live feed (after `office_team_hub`): one short line per thing a bot does (`kind` start, step, draft, done, fail, flag or ack), with its job, an entity code and an office task id. Realtime is on, so the office shows each one as it arrives |
+| `office_events` | The hub's live feed (after `office_team_hub`): one short line per thing a bot does (`kind` start, step, draft, done, fail, flag, ack, or after `office_bot_loop` review), with its job, an entity code and an office task id. Realtime is on, so the office shows each one as it arrives |
 | `office_directives` | Updates MK posts to one bot, one team (`team:pa`, `team:ea`, `team:cos`) or `all`, and (after `office_bot_loop`) updates bots post to each other: `from_who` is the sender, `parent_id` the directive it passes on, `hops` how deep the chain is. Open until closed; a bot marks one read with an `ack` event whose job is `directive-<id>`, and finished with a `done` or `fail` event on the same job. A trigger refuses a bot directing itself, a fourth hand-off and a 31st directive from one bot in a day |
-| `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives` and `office_bridge_event`, the two functions `anon` may call |
+| `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
 
@@ -154,15 +157,23 @@ holds the working parts:
 - **Seats.** Besides Rowan, the hiring desk offers Sage (code `coach`,
   performance coach) and Ezra (code `maker`, bot creator), both under the Chief
   of Staff. Both draft and propose; neither changes a bot or hires one.
-- **The Grok bridge** (after `office_bot_loop`). A Grok bot's page has a Grok
-  job description (its profile, playbook and the bridge rules) and a bridge
-  key: made in the browser, shown once, stored as a fingerprint, switched off
-  with a tap. Pausing the bot stops its key too. `GET /api/bridge` with
-  `Authorization: Bearer <key>` returns its open directives; `POST /api/bridge`
-  with `{"event": {"kind", "job", "what", "entity", "link"}}` writes an event
-  (at most 200 a day); tools without headers send `"key"` in a POST body.
-  Never in the address. A Grok bot that cannot reach ClickUp reports through
-  events only, so the Checks board does not count its runs yet.
+- **The Grok desk** (after `office_bot_loop`). A Grok bot's page has a Grok
+  job description and a bridge key: made in the browser, shown once with its
+  desk link, stored as a fingerprint, switched off with a tap. Pausing the bot
+  stops its key too. Grok opens `/api/desk?k=<key>` in its browser: no Claude
+  sign-in, no office sign-in, no API key. The page shows the bot's profile,
+  duties, rules, checklist, playbook and open directives; its links and form
+  write events (at most 200 a day). A supervisor key (`scope` review) also
+  shows the team and its last two days of events, takes `review` events, and
+  lets the bot ask a teammate to redo something (the directive caps apply).
+  The key sits in that address because a browsing bot cannot set a header, so
+  it shows in the Vercel request log; MK chose that over an API key. Outside
+  tools can use `/api/bridge` instead, with the key in a header or POST body
+  and never in the address. A Grok bot that cannot reach ClickUp reports
+  through events only, so the Checks board does not count its runs yet.
+- **Growing the office.** Rowan suggests growing the office when a room looks
+  crowded: a bigger room, then sections, floors, a building. Suggesting only;
+  MK decides.
 
 All of it stays hidden until its migration is applied: `loadHub()` checks
 for the tables and turns the hub on when they answer, and `loadKeys()` does the
