@@ -41,6 +41,13 @@ Two layouts, switched at the top and remembered on each device:
   On a wide screen the room and the open sheet sit side by side.
 - **Team**: cards for Pia and Sloane, the team strip and the list tiles.
 
+The **Org chart** hangs on the wall above the team frames and is also a
+tile in the Team layout. It draws everyone under MK from `office_staff`
+(who reports to whom, where each one runs, and who is still being built),
+so a new hire shows up on its own. Tap anyone to open their desk. Its last
+line counts the seats and names the next office stage (room 8, bigger
+room 12, sections 20, floors 40), which Rowan raises in his morning brief.
+
 A team member's sheet leads with the Plus (or the open conversation).
 Model, timer and spoken replies sit behind ⋯; a dot on ⋯ means a temporary
 model switch is running. Requests, projects, runs, history and the job

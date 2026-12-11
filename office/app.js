@@ -84,6 +84,9 @@
  *                   also shows the team's work and lets the bot ask a teammate to redo something.
  *                   A review event kind for a supervisor's verdict. Rowan suggests growing the
  *                   office (bigger room, sections, floors, building) when the team gets crowded.
+ *   v15 2026-12-11  Org chart: a frame on the office wall and an "Org chart" tile open a chart of
+ *                   everyone on the team, who they report to, where each runs and how full the
+ *                   room is. Built from office_staff, so a new hire appears on its own.
  * =========================================================================
  */
 (function () {
@@ -168,7 +171,8 @@
     userplus: '<circle cx="9" cy="8" r="3.8"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
-    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>'
   };
   var SVGNS = 'http://www.w3.org/2000/svg';
   /** One icon as an inline SVG element. */
@@ -1605,7 +1609,7 @@
     });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
-    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && !WHO[view]) view = 'pa';
+    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && !WHO[view]) view = 'pa';
   }
   /** A short team code from a name: letters and digits only, never one already taken. */
   function codeFrom(name) {
@@ -2199,7 +2203,14 @@
       '<circle class="bd" id="sc-logb" cx="318" cy="32" r="12" fill="var(--bad)"/><text class="bdt" id="sc-logt" x="318" y="36" text-anchor="middle"></text>' +
       '<circle class="hl" cx="290" cy="60" r="40"/><rect class="tagbg" x="252" y="102" width="76" height="18" rx="9"/><text class="tagtxt" x="290" y="115" text-anchor="middle">Team log</text></g>' +
     // The team wall: one frame per recruited bot
-    '<text class="walllab" x="14" y="166">TEAM</text><g id="sc-team"></g>' +
+    '<text class="walllab" x="14" y="135">ORG CHART · TEAM</text><g id="sc-team"></g>' +
+    // The org chart: always on the wall, opens everyone and who they report to
+    '<g class="obj" data-open="org" role="button" tabindex="0" aria-label="Org chart: everyone on the team and who they report to">' +
+      '<rect x="12" y="142" width="38" height="44" rx="4" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>' +
+      '<rect x="26" y="149" width="10" height="7" rx="1.5" fill="var(--amber)"/><path d="M31 156v5M19.5 166v-5h23v5M31 161v5" stroke="var(--ink)" stroke-width="1.6" fill="none"/>' +
+      '<rect x="15" y="166" width="9" height="7" rx="1.5" fill="var(--pa)"/><rect x="26.5" y="166" width="9" height="7" rx="1.5" fill="var(--c5)"/><rect x="38" y="166" width="9" height="7" rx="1.5" fill="var(--ea)"/>' +
+      '<path d="M17 178h28M17 182h18" stroke="var(--muted)" stroke-width="1.6"/>' +
+      '<rect class="hl" x="9" y="139" width="44" height="50" rx="6"/></g>' +
     // Pia
     '<g class="obj who-pa" data-open="pa" role="button" tabindex="0" id="sc-pa-obj" aria-label="Pia, personal assistant">' +
       '<svg class="av idle" id="sc-pa" x="0" y="204" width="152" height="109" viewBox="48 4 260 186">' + AV_PA + '</svg>' +
@@ -2225,6 +2236,60 @@
       '<circle class="bd" id="sc-trayb" cx="298" cy="370" r="12" fill="var(--warn)"/><text class="bdt" id="sc-trayt" x="298" y="374" text-anchor="middle"></text>' +
       '<rect class="hl" x="194" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="198" y="346" width="100" height="16" rx="8"/><text class="tagtxt" x="248" y="358" text-anchor="middle">Waiting on you</text></g>' +
     '</svg>';
+  /* ---------- the org chart ---------- */
+  var ORG_PLACE = { claude_scheduled: 'Claude, scheduled', claude_chat: 'Claude chat', office_app: 'Office app', outside_tool: 'Outside tool', grok: 'Grok' };
+  /** Who someone reports to: Pia and Sloane report to MK; a recruited bot to its line in office_staff. */
+  function orgParent(k) { var m = WHO[k]; if (!m) return ''; return m.builtin ? 'mk' : (m.reportsTo || 'ea'); }
+  /** How full the office is, by the growth stages Rowan works from: room 8, bigger room 12, sections 20, floors 40, then a building. */
+  function officeStage(n) {
+    var st = [[8, 'one room'], [12, 'a bigger room'], [20, 'sections'], [40, 'floors']];
+    for (var i = 0; i < st.length; i++) if (n <= st[i][0]) return { now: st[i][1], cap: st[i][0], next: i + 1 < st.length ? st[i + 1][1] : 'a building' };
+    return { now: 'a building', cap: 0, next: '' };
+  }
+  /** Everyone on the team and who they report to, as a tree under MK. Tapping someone opens their desk. */
+  function viewOrg(body) {
+    var all = Object.keys(WHO), seats = all.length, active = all.filter(function (k) { return WHO[k].builtin || WHO[k].status === 'active'; }).length;
+    $('sheetTitle').textContent = 'Org chart'; $('sheetStamp').textContent = seats + ' on the team';
+    body.appendChild(el('p', 'olead', 'Everyone on the team and who they report to. Tap anyone to open their desk.'));
+    var kids = {}; all.forEach(function (k) { var b = orgParent(k); if (b !== 'mk' && !WHO[b]) b = 'ea'; (kids[b] = kids[b] || []).push(k); });
+    var order = { pa: 0, cos: 1, ea: 2 };
+    Object.keys(kids).forEach(function (b) { kids[b].sort(function (x, y) { return (x in order ? order[x] : 9) - (y in order ? order[y] : 9); }); });
+    var seen = {};
+    function card(k) {
+      var m = WHO[k], b = el('button', 'orgnode' + (m.builtin ? ' who-' + k : '') + (view === k ? ' on' : '')); b.type = 'button'; if (!m.builtin) tint(b, k);
+      b.appendChild(faceOf(k));
+      var meta = el('div', 'ometa'); meta.appendChild(el('strong', null, m.name)); meta.appendChild(el('small', null, m.title));
+      var tags = el('div', 'otags');
+      var place = m.builtin ? 'Office assistant' : (ORG_PLACE[m.row && m.row.platform] || 'Bot');
+      tags.appendChild(el('span', 'otag' + (place === 'Grok' ? ' grok' : ''), place));
+      if (!m.builtin && m.status !== 'active') tags.appendChild(el('span', 'otag ' + (m.status === 'paused' ? 'off' : 'wait'), m.status === 'paused' ? 'Paused' : 'Being built'));
+      var n = (kids[k] || []).length; if (n) tags.appendChild(el('span', 'otag', n + (n === 1 ? ' reports' : ' report') + ' here'));
+      meta.appendChild(tags); b.appendChild(meta);
+      b.addEventListener('click', function () { openView(k); });
+      return b;
+    }
+    function branch(k) {
+      var li = el('li'); seen[k] = true; li.appendChild(card(k));
+      var c = (kids[k] || []).filter(function (x) { return !seen[x]; });
+      if (c.length) { var ul = el('ul'); c.forEach(function (x) { ul.appendChild(branch(x)); }); li.appendChild(ul); }
+      return li;
+    }
+    var tree = el('ul', 'org'), top = el('li'), mk = el('div', 'orgnode mk');
+    var mf = el('div', 'face'); mf.appendChild(el('span', 'initials', 'MK')); mk.appendChild(mf);
+    var mm = el('div', 'ometa'); mm.appendChild(el('strong', null, 'MK')); mm.appendChild(el('small', null, 'Owner, sets the direction'));
+    var mt = el('div', 'otags'); mt.appendChild(el('span', 'otag', (kids.mk || []).length + ' report here')); mm.appendChild(mt); mk.appendChild(mm);
+    top.appendChild(mk);
+    if (kids.mk && kids.mk.length) { var ul0 = el('ul'); kids.mk.forEach(function (x) { ul0.appendChild(branch(x)); }); top.appendChild(ul0); }
+    tree.appendChild(top); body.appendChild(tree);
+    var stray = all.filter(function (k) { return !seen[k]; });
+    if (stray.length) { var su = el('ul', 'org'); stray.forEach(function (k) { su.appendChild(branch(k)); }); body.appendChild(el('h3', null, 'Not placed yet')); body.appendChild(su); }
+    var g = officeStage(seats);
+    body.appendChild(el('h3', null, 'The office'));
+    body.appendChild(el('p', null, seats + ' seats: ' + active + ' working, ' + (seats - active) + ' being built or paused. ' +
+      (seats < 8 ? 'The team fits in one room, which holds 8.' :
+       seats === 8 ? 'The room is full; the next hire calls for a bigger room.' :
+       'A team this size needs ' + g.now + (g.cap ? ' (up to ' + g.cap + ')' : '') + ', so Rowan suggests growing the office in his morning brief, for your yes.')));
+  }
   /** Draw the room once and wire its objects; each one opens its part of the office. */
   function buildScene(room) {
     room.innerHTML = SCENE; // fixed markup above
@@ -2415,7 +2480,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log']].forEach(function (t) {
+    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -2433,7 +2498,7 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else viewLog(body);
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {

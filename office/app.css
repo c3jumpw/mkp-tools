@@ -14,6 +14,7 @@
     v7  2026-12-10  Requests waiting cards; Open in Claude.
     v8  2026-12-10  Latest update card; Talk in Claude.
     v9  2026-12-11  Team hub: the pulse on a bot's frame when it reports live.
+    v10 2026-12-11  Org chart: a tree of everyone under MK, with connecting lines.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -349,3 +350,26 @@ a.more{color:var(--ink);text-decoration:none}
 .obj.ping .hl{animation:hubping 2.4s ease-out 1}
 @keyframes hubping{0%{opacity:1;stroke:var(--good)}60%{opacity:.8;stroke:var(--good)}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.obj.ping .hl{animation:none}}
+
+/* v10 · Org chart: everyone under MK as an indented tree with connecting lines, so it reads on a phone. */
+.olead{color:var(--muted)}
+.org,.org ul{list-style:none;margin:0;padding:0}
+.org{margin:10px 0 4px}
+.org ul{margin-left:22px;padding-left:16px;border-left:2px solid var(--line)}
+.org li{position:relative;padding-top:8px}
+.org ul>li::before{content:"";position:absolute;left:-16px;top:32px;width:14px;border-top:2px solid var(--line)}
+.org ul>li:last-child::after{content:"";position:absolute;left:-18px;top:33px;bottom:0;border-left:2px solid var(--card)}
+.orgnode{display:flex;align-items:center;gap:10px;width:100%;max-width:440px;padding:8px 10px;border:1px solid var(--line);border-left:5px solid var(--me,var(--muted));border-radius:12px;background:var(--card);color:inherit;text-align:left;cursor:pointer}
+.orgnode.mk{--me:var(--amber);--me-soft:var(--paper);cursor:default}
+.orgnode.on{box-shadow:0 0 0 3px var(--me,var(--ink))}
+.orgnode:active{transform:scale(.99)}.orgnode.mk:active{transform:none}
+.orgnode .face{width:42px;height:42px;flex:none;border-radius:50%;background:var(--me-soft,var(--paper));overflow:hidden;display:grid;place-items:center;color:var(--me,var(--muted))}
+.orgnode .face svg{width:72%;display:block}.orgnode .face.drawn{place-items:end center}.orgnode .face.drawn svg{width:96%}
+.orgnode .initials{font-size:16px}
+.ometa{display:flex;flex-direction:column;min-width:0}
+.ometa strong{font-family:var(--display);font-size:16px;line-height:1.15;color:var(--me,var(--ink))}
+.ometa small{color:var(--muted);font-size:12.5px}
+.otags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.otag{font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:0 7px;color:var(--muted)}
+.otag.grok{border-color:var(--ink);color:var(--ink)}
+.otag.wait{border-color:var(--warn);color:var(--warn)}.otag.off{color:var(--muted);border-style:dashed}
