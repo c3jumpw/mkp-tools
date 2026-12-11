@@ -13,10 +13,12 @@
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  Private conversations (Mission Control) are recapped by Claude only and
  *                   may come back with a coach note for the person to save.
+ *   v3  2026-12-10  Sloane can propose a new CRM account (change new_account, with detail).
  */
 const { send, member, body, pickModel, claudeFor, ask, parseJson, WHO, personaOf } = require('./_lib');
+const { validAccount, STATUSES } = require('./_crm');
 
-const CHANGES = ['status', 'due_date', 'priority', 'comment', 'new_task'];
+const CHANGES = ['status', 'due_date', 'priority', 'comment', 'new_task', 'new_account'];
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
 const arr = (v) => (Array.isArray(v) ? v.slice(0, 8) : []);
 
@@ -44,6 +46,7 @@ module.exports = async (req, res) => {
     'updates: array of {change, item_id, item, value, summary}. change is one of status, due_date, priority, comment, new_task. item_id is an id from ITEMS (empty for new_task). ' +
     "value is the new status name, a date as YYYY-MM-DD, a priority (urgent, high, normal, low, none), the comment text, or the new task's title. summary is one sentence. " +
     'Include only changes MK asked for or clearly agreed to, and notes he wanted recorded on an item.\n' +
+    (w === 'ea' ? 'Sloane can also propose change new_account: a new account in the MKC CRM. value is the company name; add detail: {branch: JTG, UNY, MCO or MKC SA; sub_branch: for MCO one of BCM (Consulting), MCO INV (Investing), Anvil (The Anvil); for JTG its sub-branch code; status: one of ' + STATUSES.join(', ') + '; notes: one or two sentences on who they are and the relationship}. Only when MK asked for the account.\n' : '') +
     'context_needed: array of questions MK must answer before the work can continue.\n' +
     'next_steps: array of short strings saying who does what next.\n' +
     (isPrivate ? 'coach_note: null, or {kind, title, body} when the conversation was a check-in, a review or a planning session about his plan, habits, quests or money. ' +
@@ -65,6 +68,13 @@ module.exports = async (req, res) => {
     const value = str(u && u.value, 1500);
     const summary = str(u && u.summary, 220) || value;
     if (!CHANGES.includes(change) || !value) return;
+    if (change === 'new_account') {
+      // CRM accounts are Sloane's; anyone else's proposal becomes a next step for her.
+      if (w !== 'ea') { next.push(`Ask Sloane to create the CRM account "${value}".`); return; }
+      const v = validAccount(value, u.detail);
+      updates.push({ change, item_id: '', item: '', value: v.account.name, summary, detail: v.account });
+      return;
+    }
     if (change !== 'new_task' && !ids[id]) { next.push(`${summary} (item not matched, so this one is by hand)`); return; }
     if (change === 'due_date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) { next.push(`${summary} (no clear date was given)`); return; }
     if (change === 'priority' && !['urgent', 'high', 'normal', 'low', 'none'].includes(value)) { next.push(`${summary} (no clear priority was given)`); return; }

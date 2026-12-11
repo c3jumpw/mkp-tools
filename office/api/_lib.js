@@ -27,6 +27,9 @@
  *   v4  2026-12-10  Gemini: when a model is overloaded (503), retry once, then try the other
  *                   Gemini models. Seen live: Flash returned 503 while Flash-Lite answered.
  *   v5  2026-12-10  personaOf() carries a bot's playbook (how it works), up to 6000 characters.
+ *   v6  2026-12-10  Speed: streamReply() streams a reply as it is written (Gemini and Claude),
+ *                   and a system prompt given as { stable, volatile } lets Claude cache the
+ *                   stable part between turns (faster first words, cheaper input).
  * =========================================================================
  */
 
@@ -111,6 +114,21 @@ function claudeFor(id) {
   return all.find((m) => m.id === id && m.provider === 'claude' && m.available) || all.find((m) => m.id === 'sonnet' && m.available) || null;
 }
 
+/** A system prompt as one string, whether it came as text or as { stable, volatile }. */
+function flatSystem(sys) { return sys && typeof sys === 'object' ? [sys.stable, sys.volatile].filter(Boolean).join('\n\n') : (sys || ''); }
+/**
+ * Claude's system prompt. Given { stable, volatile }, the stable part is marked for prompt caching:
+ * the next turn within a few minutes starts from the cache, so the first words come sooner and
+ * that part costs a tenth as much. The volatile part (the time, the item in focus) stays outside.
+ */
+function claudeSystem(sys) {
+  if (!sys) return undefined;
+  if (typeof sys !== 'object') return sys;
+  const blocks = [{ type: 'text', text: sys.stable || '', cache_control: { type: 'ephemeral' } }];
+  if (sys.volatile) blocks.push({ type: 'text', text: sys.volatile });
+  return blocks;
+}
+
 /** fetch with a time limit. */
 async function timed(url, init, ms) {
   const ctrl = new AbortController();
@@ -142,7 +160,7 @@ async function gemini(model, o) {
     contents: o.contents,
     generationConfig: { temperature: 0.4, maxOutputTokens: o.maxTokens || 4096 }
   };
-  if (o.system) payload.systemInstruction = { parts: [{ text: o.system }] };
+  if (o.system) payload.systemInstruction = { parts: [{ text: flatSystem(o.system) }] };
   if (o.json) payload.generationConfig.responseMimeType = 'application/json';
   /** One attempt on one model. `busy` marks an overload, which is worth another try. */
   async function once(name, ms) {
@@ -190,7 +208,7 @@ async function claude(model, o) {
     res = await timed('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model, max_tokens: o.maxTokens || 2048, system: o.system || undefined, messages: o.messages })
+      body: JSON.stringify({ model, max_tokens: o.maxTokens || 2048, system: claudeSystem(o.system), messages: o.messages })
     }, o.timeoutMs || 50000);
   } catch (e) {
     return { ok: false, message: e && e.name === 'AbortError' ? 'The model took too long to answer. Try again.' : 'Could not reach Claude. Try again.' };
@@ -222,7 +240,7 @@ async function ask(m, o) {
   while (turns.length && turns[0].role !== 'user') turns.shift();
   if (!turns.length) return { ok: false, message: 'Nothing to answer.' };
   if (m.provider === 'claude') {
-    const sys = o.json ? o.system + '\n\nReply with ONLY one JSON object, no prose and no code fence.' : o.system;
+    const sys = o.json ? flatSystem(o.system) + '\n\nReply with ONLY one JSON object, no prose and no code fence.' : o.system;
     return claude(m.model, { system: sys, messages: turns, maxTokens: o.maxTokens });
   }
   return gemini(m.model, {
@@ -253,6 +271,83 @@ async function checkKeys() {
   return { gemini: g, claude: c, clickup: u };
 }
 
+/** Read a server-sent-event stream, calling onEvent(eventName, dataText) for each event. */
+async function readSse(body, onEvent) {
+  const dec = new TextDecoder();
+  let buf = '';
+  for await (const chunk of body) {
+    buf += typeof chunk === 'string' ? chunk : dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = 'message', data = '';
+      raw.split('\n').forEach((line) => { if (line.startsWith('event:')) ev = line.slice(6).trim(); else if (line.startsWith('data:')) data += line.slice(5).trim(); });
+      if (data) onEvent(ev, data);
+    }
+  }
+}
+
+/**
+ * Stream one reply. onDelta(text) is called with each new piece as the model writes it.
+ * Gemini steps past an overloaded model as gemini() does, but only before the first words.
+ * Returns { ok, text, model } or { ok:false, message }.
+ */
+async function streamReply(m, o, onDelta) {
+  const turns = [];
+  (o.history || []).forEach((t) => {
+    const role = t.role === 'assistant' ? 'assistant' : 'user';
+    const content = String(t.content || '').slice(0, 6000);
+    if (!content) return;
+    if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].content += '\n' + content;
+    else turns.push({ role, content });
+  });
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  if (!turns.length) return { ok: false, message: 'Nothing to answer.' };
+  let text = '';
+  if (m.provider === 'claude') {
+    const key = secret('ANTHROPIC_API_KEY');
+    if (!key) return { ok: false, message: 'ANTHROPIC_API_KEY is not set in the Vercel project.' };
+    let res;
+    try {
+      res = await timed('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: m.model, max_tokens: o.maxTokens || 1200, stream: true, system: claudeSystem(o.system), messages: turns }) }, o.timeoutMs || 55000);
+    } catch (e) { return { ok: false, message: 'Could not reach Claude. Try again.' }; }
+    if (!res.ok) { const t = await res.text(); console.error('claude stream failed', res.status, m.model, t.slice(0, 300)); return { ok: false, message: why(res.status, t, 'ANTHROPIC_API_KEY') }; }
+    let failed = '';
+    await readSse(res.body, (ev, data) => {
+      let j = null; try { j = JSON.parse(data); } catch (e) { return; }
+      if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && j.delta.text) { text += j.delta.text; onDelta(j.delta.text); }
+      else if (j.type === 'error') failed = (j.error && j.error.type) || 'error';
+    });
+    if (failed && !text) return { ok: false, message: 'Claude stopped with an error (' + failed + '). Try again.' };
+    return text ? { ok: true, text: text.trim(), model: m.model } : { ok: false, message: 'The model did not write anything. Try again.' };
+  }
+  const key = secret('GEMINI_API_KEY');
+  if (!key) return { ok: false, message: 'GEMINI_API_KEY is not set in the Vercel project.' };
+  const payload = { contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })), generationConfig: { temperature: 0.4, maxOutputTokens: o.maxTokens || 1200 } };
+  if (o.system) payload.systemInstruction = { parts: [{ text: flatSystem(o.system) }] };
+  const order = [m.model].concat(models().filter((x) => x.provider === 'gemini' && x.model !== m.model).sort((x, y) => (x.id === 'gemini' ? -1 : y.id === 'gemini' ? 1 : 0)).map((x) => x.model));
+  for (let i = 0; i < order.length; i++) {
+    let res;
+    try {
+      res = await timed(`${GEMINI_ENDPOINT}/${encodeURIComponent(order[i])}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(payload) }, o.timeoutMs || 55000);
+    } catch (e) { return { ok: false, message: 'Could not reach Gemini. Try again.' }; }
+    if (!res.ok) {
+      const t = await res.text(); console.error('gemini stream failed', res.status, order[i], t.slice(0, 300));
+      if (res.status === 503 || res.status === 500) continue; // overloaded: next model
+      return { ok: false, message: why(res.status, t, 'GEMINI_API_KEY') };
+    }
+    await readSse(res.body, (ev, data) => {
+      let j = null; try { j = JSON.parse(data); } catch (e) { return; }
+      const parts = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+      const piece = Array.isArray(parts) ? parts.map((p) => p.text || '').join('') : '';
+      if (piece) { text += piece; onDelta(piece); }
+    });
+    return text ? { ok: true, text: text.trim(), model: order[i] } : { ok: false, message: 'The model did not write anything. Try again.' };
+  }
+  return { ok: false, message: 'Gemini is overloaded right now on every model that was tried. Wait a minute and send it again.' };
+}
+
 /** The first JSON object in a model's answer, or null. */
 function parseJson(text) {
   try { const m = /\{[\s\S]*\}/.exec(String(text || '')); return m ? JSON.parse(m[0]) : null; } catch (e) { return null; }
@@ -270,4 +365,4 @@ function personaOf(p) {
   return { name: s('name', 40, 'The assistant'), title: s('title', 60, 'assistant'), scope: s('scope', 600, 'the work described in its profile'), playbook };
 }
 
-module.exports = { secret, send, member, body, models, pickModel, claudeFor, checkKeys, gemini, claude, ask, parseJson, WHO, personaOf };
+module.exports = { secret, send, member, body, models, pickModel, claudeFor, checkKeys, streamReply, readSse, flatSystem, gemini, claude, ask, parseJson, WHO, personaOf };

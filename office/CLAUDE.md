@@ -48,10 +48,25 @@ touch it.
 
 ## 2c. Staff
 
+CRM accounts are the one write outside the digital team's own lists: only
+Sloane proposes them, Pia's check reads the CRM for duplicates, and the ids
+in `api/_crm.js` must match `mkc-crm/index.html` in jtg-tools. If the CRM's
+fields change, update `_crm.js` first.
+
 Every bot reports to Pia or Sloane (never to MK directly), keeps one home
 list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
 reports every run to the Run Log. The contract text is `contract()` in
 `app.js`; change it there and both prompts follow.
+
+A conversation held in a Claude chat enters the office only through the
+office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
+`source = 'claude_chat'`, and its pending changes go through the same check
+and approval as any other. Keep that prompt in step with the
+`office_conversations`, `office_messages` and `office_actions` columns.
+The same holds for `projectPrompt()` and `pickupSql()` (a member's Claude
+project instructions). The browser tests use a stand-in database that does
+not enforce check constraints: a new kind of change or state needs a named
+migration that widens the check (see `office_actions_new_account`).
 
 ## 3. Commenting and versioning (the owner's standard)
 

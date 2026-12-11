@@ -8,6 +8,8 @@
     v5  2026-12-10  App icon; Office / Team layouts; person sheet with ⋯ menu and tabs.
     v6  2026-12-10  Checks and balances: second-assistant review, read-back, Checks board.
     v7  2026-12-10  Staff sync: bring in existing assistants, home lists, playbooks; transitions.
+    v8  2026-12-10  Operations: CRM accounts by Sloane, Reports, Team checklists, Activity, access.
+    v9  2026-12-11  MKC Core: lists read from Core's copy when OFFICE_CORE_KEY is set.
 -->
 # MKC office
 
@@ -53,6 +55,8 @@ reduced motion.
 |---|---|---|
 | `GEMINI_API_KEY` | Yes | Voice (hearing what was said) and the Gemini models |
 | `CLICKUP_TOKEN` | Optional | Task lists in the office, and approved updates applied straight away |
+| `OFFICE_CORE_KEY` | Optional | Reads the lists from MKC Core's copy instead of ClickUp, and sends approved changes through Core. The same value (32 characters or more) goes on Frontrow Manager (`jtg-tools-frontrow-manager`). CRM accounts and the second assistant's checks still use `CLICKUP_TOKEN` |
+| `MKC_CORE_URL` | Optional | MKC Core's address, if it ever moves from https://frontrow-manager.mkcworkspace.com |
 | `ANTHROPIC_API_KEY` | Optional | Claude Sonnet and Opus in each team member's model menu, and Mission Control for Pia and Sloane |
 | `GEMINI_MODEL`, `GEMINI_MODEL_FAST`, `GEMINI_MODEL_PRO` | Optional | Override the Gemini model behind each level |
 
@@ -71,6 +75,7 @@ After adding or changing one, redeploy the project.
 | `api/turn.js` | One conversation turn, typed or spoken |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
+| `api/_crm.js` | The MKC CRM's list and field ids (from jtg-tools `mkc-crm`), so accounts made here match the CRM's own |
 | `api/review.js` | The second assistant's check of proposed changes (reads ClickUp through `clickup.js`, never writes) |
 | `vendor/supabase-2.119.2.js` | Supabase client, same copy Mission Control uses |
 
@@ -78,16 +83,16 @@ After adding or changing one, redeploy the project.
 
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
-`office_actions_review`, `office_staff_sync`.
+`office_actions_review`, `office_staff_sync`, `office_ops_v2`.
 
 | Table | Holds |
 |---|---|
 | `office_members` | Who may use the app. The server functions refuse anyone else. |
 | `office_conversations` | One row per conversation; `recap` is filled when it is finished |
 | `office_messages` | The transcript, turn by turn |
-| `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back |
+| `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back; `detail` for structured changes (a CRM account's fields, then its id and link) |
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
-| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to (Pia or Sloane), its `playbook`, its ClickUp `home_list_id`, and whether it was hired here or onboarded (`source`) |
+| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to (Pia or Sloane), its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`) |
 
 ## Checks and balances
 
@@ -111,6 +116,44 @@ No change reaches ClickUp on one assistant's word.
    approvals made over a warning. Each line has a button to act on it. The
    count shows on the Team log tile and on the office clock.
 
+## A team member's sheet
+
+Tabs: Requests, Projects, Reports, Team (Pia and Sloane only), Activity,
+About; a bot also has Setup.
+
+- **Requests**: two parts. "Waiting on you" holds what the member needs
+  from MK: questions left open in its recaps (answer them in place; the
+  answer is saved on the recap), changes waiting for approval (Open the
+  recap), and the Daily Sync items its scheduled runs posted. "Asked of
+  <name>" is the Requests list in ClickUp. The tab's count is both.
+- **Reports**: what the member filed for MK to review, from the "Reports"
+  list in the SA - Digital Team folder (tasks named "CODE · Report ·
+  title", the report in the description). Read opens a reader in place;
+  markup is shown as text, never run. Discuss pins it to a conversation.
+- **Team**: everyone who reports to Pia or Sloane, with each one's
+  checklist. A checklist is drafted from the bot's duties ("Weekly: …")
+  until the manager confirms it; each item has a key, and a Run Log entry
+  whose job is that key ticks it off. A missed item reaches the Checks
+  board under the manager's name.
+- **Activity**: conversations, runs, changes made through the office (with
+  their read-back), and for a bot that works for a client, the activity
+  recorded on that client's CRM account.
+- **About**: duties, and what the member can affect: what it reads, what it
+  changes on its own, what waits for MK's approval, and what it never does.
+
+## CRM accounts
+
+Sloane can propose a new account in the MKC CRM (repo c3jumpw/jtg-tools,
+folder mkc-crm). Its records are ClickUp tasks; accounts live in the
+"Companies & Accounts" list. A proposal carries the branch (JTG, UNY, MCO,
+MKC SA), sub-branch and status. Pia's check reads every account already in
+the CRM: an exact name is stopped, a similar one flagged. On approval the
+office creates the account the CRM's way (same fields and values, and the
+CRM's "[LOG] Entry created" comment), then reads it back. Only Sloane may
+propose accounts. Note: the CRM also mirrors entries to its Google Sheet
+when it saves them, which an office-made account skips until it is next
+saved in the CRM; and Frontrow's sync picks up accounts by branch.
+
 ## Mission Control
 
 The office reads Mission Control's `mission_*` tables under the same
@@ -131,6 +174,61 @@ plan still happens in Mission Control (https://mission.mkcworkspace.com).
   recording and nothing else. Claude then answers with the plan.
 - **The one write.** A recap of a check-in or review can carry a coach
   note. It is added to `mission_coach_log` only when the person taps Save.
+
+## Speed
+
+Replies stream: `/api/turn` with `stream: true` answers as server-sent
+events (`transcript`, `delta`, `done`, `error`), the reply builds up on
+screen as it is written, and each finished sentence is spoken while the
+next is written. The line under the reply shows how long it took. On
+Claude, the persona and team context are sent as a cached block, so a
+second turn in a conversation reads them from the cache; the time and the
+item in focus sit outside that block. A voice note is first written down by
+Gemini Flash-Lite (the audio only, no context), then answered by the chosen
+model. Flash-Lite answers fastest; Sonnet and Opus think longer. If a
+network holds back the stream, the server's single JSON answer still works.
+
+## Claude chats and the office
+
+Conversations happen in Claude; the office is the hub that shows what each
+member did. A member with a Claude link (Pia's and Sloane's in their ⋯ menu,
+a bot's in Edit profile) opens on its latest update (the newest logged
+conversation: its change log, newest first, and its next steps) and a
+"Talk with <name> in Claude" button. Talking in the office itself is still
+there, behind "Talk here instead".
+
+Best set-up: one Claude project per member. The member's ⋯ menu has "Copy
+project instructions"; paste them into the project's instructions. Every
+chat in the project then:
+
+- runs one Supabase query at the start (`pickupSql()` in `app.js`): the
+  member's last five conversations with their open questions, its changes
+  waiting for MK, its own profile and checklist (bots), and its team;
+- writes itself into the office as it goes: after the first exchange that
+  decides or does something it creates the conversation, then keeps that
+  same row current, adding a line to the recap's change log (`recap.log`)
+  for each thing done, decided or found out; "log it" makes sure it is
+  complete;
+- sends changes to MK's ClickUp tasks as pending changes, so the office
+  checks them, MK approves them, and the office makes them with its own
+  ClickUp access;
+- keeps to the ClickUp budget below.
+
+The instructions are built from the same code as the office's prompts, so
+copy them again after the office changes.
+
+Each member can have a Claude chat or project: Pia's and Sloane's
+addresses are set in their ⋯ menu, a bot's is its link in the registry. The
+chat icon in the sheet's header opens it. Chats in Claude run on the Claude
+plan, not on the API key.
+
+The office cannot read claude.ai chats. Instead, the ⋯ menu has "Copy the
+office-log prompt": pasted at the end of a chat, it has the chat write its
+recap, up to 20 key turns and its changes into the office tables with the
+Supabase connector, marked `source = 'claude_chat'` with a link back.
+Changes it already made are recorded as done; changes still to make arrive
+as pending and go through the same check and approval as any other. A
+logged chat shows in History and Activity as "From a Claude chat".
 
 ## How voice works
 
@@ -176,6 +274,10 @@ its proposals and checks that it keeps reporting.
   paste when MK opens its chat: pick up requests, work, report.
 - **Playbook**: the bot's standing instructions, kept in the registry. When
   MK talks to the bot in the office, it answers by its playbook.
+- **Voice**: female or male, set at hiring or in Edit profile (or the
+  `voice` key of an imported profile). It picks the voice that reads the
+  bot's replies aloud and its drawn face on the cards; a bot without one
+  shows its initials. Pia and Sloane keep their own voices.
 - The wording of the contract lives in `contract()` in `app.js`, shared by
   the build prompt and the onboarding prompt.
 
@@ -196,3 +298,9 @@ hiring desk writes this contract into the build prompt it produces.
   are counted over the last 45 days.
 - Turn-based voice: tap Talk, speak, tap Send. Hands-free conversation is a
   later step.
+- ClickUp's connector allows about 300 calls per rolling 24 hours for every
+  Claude chat, project and scheduled run on the account together. The
+  office's own ClickUp access (`CLICKUP_TOKEN`) is separate, with no daily
+  cap, so reads and approved changes made through the office do not count.
+- A Claude chat reaches the office only when its office-log prompt is run;
+  the office does not watch chats on its own.

@@ -24,10 +24,13 @@
  *   - Without CLICKUP_TOKEN only the conversation check runs.
  * VERSION HISTORY
  *   v1  2026-12-10  Initial version.
+ *   v2  2026-12-10  New CRM accounts: checked against every account already in the CRM, and
+ *                   against the CRM's branches, sub-branches and statuses.
  */
 const { send, member, body, secret, pickModel, claudeFor, ask, parseJson, WHO, personaOf } = require('./_lib');
 // ClickUp is reached only through api/clickup.js; this route uses its read-only helper.
 const { read: get } = require('./clickup');
+const { ACCOUNTS_LIST, validAccount } = require('./_crm');
 
 const REQUESTS = '1600400000011903';
 const okId = (v) => /^[A-Za-z0-9_-]{5,20}$/.test(String(v || ''));
@@ -66,8 +69,16 @@ function looksSecret(text) {
 function rules(u, task, statuses, requests, today) {
   const block = [], warn = [];
   if (looksSecret(u.value)) block.push('It looks like a password or an account number. Those never go into ClickUp.');
+  if (u.change === 'new_account') {
+    const a = validAccount(u.value, u.detail);
+    a.problems.forEach((p) => block.push(p));
+    const same = requests.accounts.find((r) => low(r.name) === low(u.value));
+    if (same) block.push('The CRM already has an account named "' + str(same.name, 80) + '".');
+    else { const near = requests.accounts.find((r) => overlap(r.name, u.value) >= 0.75); if (near) warn.push('The CRM has a similar account: "' + str(near.name, 80) + '". Check it is not the same company.'); }
+    return { block, warn };
+  }
   if (u.change === 'new_task') {
-    const twin = requests.find((r) => overlap(r.name, u.value) >= 0.75);
+    const twin = requests.open.find((r) => overlap(r.name, u.value) >= 0.75);
     if (twin) warn.push('Looks like an open request already: "' + str(twin.name, 80) + '".');
     return { block, warn };
   }
@@ -94,7 +105,7 @@ module.exports = async (req, res) => {
   const me = await member(req);
   if (!me) return send(res, 401, { message: 'Sign in to use the office.' });
   const b = body(req);
-  const updates = Array.isArray(b.updates) ? b.updates.slice(0, 8).map((u) => ({ change: str(u && u.change, 20), item_id: str(u && u.item_id, 40), item: str(u && u.item, 120), value: str(u && u.value, 1500), summary: str(u && u.summary, 220) })) : [];
+  const updates = Array.isArray(b.updates) ? b.updates.slice(0, 8).map((u) => ({ change: str(u && u.change, 20), item_id: str(u && u.item_id, 40), item: str(u && u.item, 120), value: str(u && u.value, 1500), summary: str(u && u.summary, 220), detail: u && typeof u.detail === 'object' ? u.detail : null })) : [];
   if (!updates.length) return send(res, 400, { message: 'Nothing to check.' });
   const reviewer = WHO[String(b.reviewer || '')] || WHO.ea;
   const author = WHO[String(b.author || '')] || personaOf(b.persona);
@@ -104,29 +115,42 @@ module.exports = async (req, res) => {
   const token = secret('CLICKUP_TOKEN');
   const found = updates.map(() => ({ block: [], warn: [] }));
   if (token) {
-    const ids = Array.from(new Set(updates.filter((u) => u.change !== 'new_task' && okId(u.item_id)).map((u) => u.item_id)));
+    const ids = Array.from(new Set(updates.filter((u) => u.change !== 'new_task' && u.change !== 'new_account' && okId(u.item_id)).map((u) => u.item_id)));
     const tasks = {};
     (await Promise.all(ids.map((id) => get(token, `/task/${id}`)))).forEach((r, i) => { tasks[ids[i]] = r; });
     const listIds = Array.from(new Set(Object.values(tasks).filter((r) => r.ok && r.data && r.data.list).map((r) => String(r.data.list.id))));
     const statuses = {};
     (await Promise.all(listIds.map((id) => get(token, `/list/${id}`)))).forEach((r, i) => { statuses[listIds[i]] = r.ok && r.data && Array.isArray(r.data.statuses) ? r.data.statuses.map((s) => String(s.status || '')).filter(Boolean) : []; });
-    let requests = [];
+    const requests = { open: [], accounts: [] };
     if (updates.some((u) => u.change === 'new_task')) {
       const r = await get(token, `/list/${REQUESTS}/task?include_closed=false`);
-      requests = r.ok && r.data && Array.isArray(r.data.tasks) ? r.data.tasks.map((t) => ({ name: String(t.name || '') })) : [];
+      requests.open = r.ok && r.data && Array.isArray(r.data.tasks) ? r.data.tasks.map((t) => ({ name: String(t.name || '') })) : [];
+    }
+    if (updates.some((u) => u.change === 'new_account')) {
+      // Every account in the CRM, closed ones too, a page at a time.
+      for (let page = 0; page < 10; page++) {
+        const r = await get(token, `/list/${ACCOUNTS_LIST}/task?include_closed=true&archived=false&page=${page}`);
+        const list = r.ok && r.data && Array.isArray(r.data.tasks) ? r.data.tasks : [];
+        list.forEach((t) => requests.accounts.push({ name: String(t.name || '') }));
+        if (!r.ok) found.forEach((f, i) => { if (updates[i].change === 'new_account' && !f.warn.length) f.warn.push('The CRM could not be read, so duplicates were not checked.'); });
+        if (!r.ok || list.length < 100 || (r.data && r.data.last_page)) break;
+      }
     }
     updates.forEach((u, i) => {
-      if (u.change !== 'new_task') {
+      if (u.change !== 'new_task' && u.change !== 'new_account') {
         const r = tasks[u.item_id];
         if (r && r.status === 404) { found[i].block.push('That item no longer exists in ClickUp.'); return; }
         if (!r || !r.ok) { found[i].warn.push('ClickUp did not return the item, so it could not be checked.'); return; }
       }
-      const t = u.change === 'new_task' ? null : tasks[u.item_id].data;
+      const t = u.change === 'new_task' || u.change === 'new_account' ? null : tasks[u.item_id].data;
       const out = rules(u, t, t && t.list ? statuses[String(t.list.id)] || [] : [], requests, today);
       found[i].block.push(...out.block); found[i].warn.push(...out.warn);
     });
   } else {
-    updates.forEach((u, i) => { if (looksSecret(u.value)) found[i].block.push('It looks like a password or an account number. Those never go into ClickUp.'); });
+    updates.forEach((u, i) => {
+      if (looksSecret(u.value)) found[i].block.push('It looks like a password or an account number. Those never go into ClickUp.');
+      if (u.change === 'new_account') { validAccount(u.value, u.detail).problems.forEach((p) => found[i].block.push(p)); found[i].warn.push('ClickUp is not linked, so the CRM was not checked for duplicates.'); }
+    });
   }
 
   // 2. The reviewer reads the conversation: did MK ask for each change, and is the value his?
@@ -140,7 +164,7 @@ module.exports = async (req, res) => {
     const system = `You are ${reviewer.name}, MK's ${reviewer.title}. ${author.name} has proposed changes after a conversation with MK. ` +
       'Your job is quality control. For each numbered change, decide two things from the transcript only: asked (did MK ask for it or clearly agree to it?) and matches (is the item and the value what he said?). ' +
       'Return ONLY one JSON object: {"checks":[{"n":1,"asked":true,"matches":true,"note":""}]}. note is one short plain sentence, written to MK, only when asked or matches is false. Be strict: a change MK never mentioned is not asked.';
-    const user = 'CHANGES:\n' + updates.map((u, i) => `${i + 1}. ${u.change} on "${u.item || '(new request)'}" -> ${u.value} (${u.summary})`).join('\n') +
+    const user = 'CHANGES:\n' + updates.map((u, i) => `${i + 1}. ${u.change} on "${u.item || (u.change === 'new_account' ? '(new CRM account)' : '(new request)')}" -> ${u.value}${u.detail ? ' ' + JSON.stringify(u.detail).slice(0, 300) : ''} (${u.summary})`).join('\n') +
       '\n\nTRANSCRIPT:\n' + transcript.map((t) => `${t && t.role === 'assistant' ? author.name : 'MK'}: ${str(t && t.content, 1200)}`).join('\n').slice(-14000);
     const r = await ask(m, { system, history: [{ role: 'user', content: user }], json: true, maxTokens: 1500 });
     const p = r.ok ? parseJson(r.text) : null;
