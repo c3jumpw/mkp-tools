@@ -3,6 +3,7 @@
   VERSION HISTORY
     v1  2026-12-10  Created with app v1.
     v2  2026-12-10  Rule 2a: Mission Control data goes to Claude only.
+    v3  2026-12-11  Rule 2c: the Chief of Staff; rule 6: the hub's live pulse.
 -->
 
 # Working on MKC office
@@ -53,10 +54,15 @@ Sloane proposes them, Pia's check reads the CRM for duplicates, and the ids
 in `api/_crm.js` must match `mkc-crm/index.html` in jtg-tools. If the CRM's
 fields change, update `_crm.js` first.
 
-Every bot reports to Pia or Sloane (never to MK directly), keeps one home
+Every bot reports to Pia, Sloane or the Chief of Staff. The Chief of Staff
+(code `cos`, one at a time) is the only bot that reports to MK directly; it
+and its team are checked by Sloane (`reviewerFor()` in `app.js`, `review.js`
+knows only Pia and Sloane). Every bot keeps one home
 list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
 reports every run to the Run Log. The contract text is `contract()` in
-`app.js`; change it there and both prompts follow.
+`app.js`; change it there and both prompts follow. Once the hub tables exist,
+`hubLines()` adds the directives query and the event format to every prompt;
+keep it in step with the `office_events` and `office_directives` columns.
 
 A conversation held in a Claude chat enters the office only through the
 office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
@@ -108,6 +114,9 @@ environment variable, redeploy.
   bring in an existing assistant by pasting a profile block; edit a profile.
 - Animations only on the user's action (a new view, a tab, opening a menu, a
   new message), never on a background redraw, and none under reduced motion.
+  One exception: the hub's single pulse on a bot's frame when a live event
+  arrives (`ping()` in `app.js`), because that pulse is the news. It too is
+  off under reduced motion.
 - Mission Control: the tile matches Mission Control's Today screen; a
   check-in with Pia is stamped as answered on Claude; with Pia switched to
   Gemini a new conversation says the plan is withheld.

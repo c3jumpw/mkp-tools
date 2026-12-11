@@ -10,6 +10,7 @@
     v7  2026-12-10  Staff sync: bring in existing assistants, home lists, playbooks; transitions.
     v8  2026-12-10  Operations: CRM accounts by Sloane, Reports, Team checklists, Activity, access.
     v9  2026-12-11  MKC Core: lists read from Core's copy when OFFICE_CORE_KEY is set.
+    v10 2026-12-11  Team hub: Chief of Staff seat, role templates, Grok platform, live feed, Directives.
 -->
 # MKC office
 
@@ -83,7 +84,9 @@ After adding or changing one, redeploy the project.
 
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
-`office_actions_review`, `office_staff_sync`, `office_ops_v2`.
+`office_actions_review`, `office_staff_sync`, `office_ops_v2`, and (once
+approved) `office_team_hub`, whose SQL is kept in `migrations/office_team_hub.sql`
+for review before it is applied.
 
 | Table | Holds |
 |---|---|
@@ -92,7 +95,9 @@ and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 | `office_messages` | The transcript, turn by turn |
 | `office_actions` | Updates proposed from a conversation: pending, queued, done, failed or skipped; the second assistant's `review`; `verified_at` or `verify_note` from the read-back; `detail` for structured changes (a CRM account's fields, then its id and link) |
 | `office_settings` | Which model each team member is on and until when; voice replies on or off |
-| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to (Pia or Sloane), its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`) |
+| `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to, its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`). `reports_to` is `pa`, `ea`, `cos` (the Chief of Staff) or, for the Chief of Staff alone, `mk`. `platform` may be `grok` after `office_team_hub` |
+| `office_events` | The hub's live feed (after `office_team_hub`): one short line per thing a bot does (`kind` start, step, draft, done, fail, flag or ack), with its job, an entity code and an office task id. Realtime is on, so the office shows each one as it arrives |
+| `office_directives` | Updates MK posts to one bot, one team (`team:pa`, `team:ea`, `team:cos`) or `all`. Open until closed; a bot marks one read with an `ack` event whose job is `directive-<id>` |
 
 ## Checks and balances
 
@@ -116,9 +121,34 @@ No change reaches ClickUp on one assistant's word.
    approvals made over a warning. Each line has a button to act on it. The
    count shows on the Team log tile and on the office clock.
 
+## The team hub
+
+The digital team's blueprint (roster, reporting lines, what each seat may do
+alone, the logging standard and the build phases) is kept with MK. The office
+holds the working parts:
+
+- **Chief of Staff.** One bot with code `cos` reports to MK and manages a team
+  of its own (Team tab, checklists, Checks board lines). Everyone else reports
+  to Pia, Sloane or the Chief of Staff. Proposals from the Chief of Staff and
+  that team are checked by Sloane, because `api/review.js` knows Pia and Sloane.
+- **Role templates.** The hiring desk's "Start from" list fills the form with a
+  seat from the blueprint (Chief of Staff, Auditor, Front desk, and the Grok
+  lead scout once the hub is on). Nothing is saved until MK presses the button.
+- **Grok.** A bot can run on Grok. Until an xAI key and an office route exist,
+  MK runs it by hand; it reports like every other bot.
+- **Live feed.** Bots write `office_events` as they work (the prompts carry the
+  SQL). The Team log's Live tab and each member's Activity tab show them, and
+  the bot's frame on the team wall pulses once when one arrives.
+- **Directives.** The Team log's Directives tab posts an update to a bot, a
+  team or everyone and shows who has read it. A directive never widens a bot's
+  rules.
+
+All of it stays hidden until `office_team_hub` is applied: `loadHub()` checks
+for the tables and turns the hub on when they answer.
+
 ## A team member's sheet
 
-Tabs: Requests, Projects, Reports, Team (Pia and Sloane only), Activity,
+Tabs: Requests, Projects, Reports, Team (Pia, Sloane and the Chief of Staff), Activity,
 About; a bot also has Setup.
 
 - **Requests**: two parts. "Waiting on you" holds what the member needs
