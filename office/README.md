@@ -20,6 +20,7 @@
     v17 2026-12-12  Waiting on you from everywhere, once each; request intake and office_routes.
     v18 2026-12-12  A Talk button on every popup, beside Open desk.
     v19 2026-12-12  Each bot's Claude Duet channel in its own field, office_staff.chat_link.
+    v20 2026-12-12  Front row of peers under MK; desks that grow with the team; office_staff.waits_on.
 -->
 # Office MKP
 
@@ -41,17 +42,27 @@ kept in Supabase so the team remembers it.
 
 Two layouts, switched at the top and remembered on each device:
 
-- **Office**: an illustrated room. Pia and Sloane at their desks, the
-  Mission Control whiteboard, the Team log clock, the team wall (one frame
-  per recruited bot), the empty chair (hiring) and MK's desk with the
-  to-do pad and the in-tray. Every object opens its part of the office.
+- **Office**: an illustrated room. The front row holds the three leads side
+  by side: Pia, Rowan (chief of staff) and Sloane. They are peers: each
+  reports to MK, and everyone else reports to one of them. Under each lead
+  is their team's pod, one desk per member in rows of three, with the empty
+  chair (hiring) in the next free slot of the smallest pod. The pods are drawn
+  from `office_staff` by `reports_to`, so a new hire gets a desk under its
+  manager by itself; the room grows taller as rows are added and MK's desk,
+  with the to-do pad and the in-tray, moves down under the longest pod. The
+  wall holds the Mission Control whiteboard, the hub light, the Team log clock,
+  the org chart and the head count. Every object opens its part of the office.
   On a wide screen the room and the open sheet sit side by side.
-- **Team**: cards for Pia and Sloane, the team strip and the list tiles.
+- **Team**: cards for the three leads, the team strip (grouped by lead) and
+  the list tiles.
 
-The **Org chart** hangs on the wall above the team frames and is also a
-tile in the Team layout. It draws everyone under MK from `office_staff`
-(who reports to whom, where each one runs, and who is still being built),
-so a new hire shows up on its own. Tap anyone to open their desk. Its last
+The **Org chart** hangs on the wall and is also a tile in the Team layout.
+It draws MK on top, the three leads side by side on one row under him, then
+each lead's team as its own tree, all from `office_staff` (who reports to
+whom, where each one runs, and who is still being built), so a new hire
+shows up on its own. A member that waits on MK says so in plain words on
+its card (`office_staff.waits_on`, also on its popup and its Setup tab, and
+editable in Edit profile). Tap anyone to open their desk. Its last
 line counts the seats and names the next office stage (room 8, bigger
 room 12, sections 20, floors 40), which Rowan raises in his morning brief.
 

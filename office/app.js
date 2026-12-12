@@ -114,6 +114,9 @@
  *                   recaps reach the hub and Waiting on you live, like runs.
  *   v22 2026-12-12  Each bot's Claude chat (its Claude Duet channel) is its own field, office_staff.chat_link,
  *                   set in Edit profile; the Talk buttons open it. A ClickUp link is never taken for a chat.
+ *   v23 2026-12-12  Pia, Rowan and Sloane are peers under MK: one front row in the room, one row on the org
+ *                   chart, each with their team below. The room lays out a desk per member under its lead and
+ *                   grows with each hire. office_staff.waits_on says in plain words what a member needs from MK.
  * =========================================================================
  */
 (function () {
@@ -1330,7 +1333,7 @@
   function personTabs(w, body) {
     var m = WHO[w], p = S.per[w];
     function open(list) { return list.filter(function (t) { return !isDone(t); }); }
-    var live = CU.state === 'live', tabs = [], team = isManager(w) ? Object.keys(WHO).filter(function (k) { return k !== w && !WHO[k].builtin && WHO[k].boss === w; }) : [];
+    var live = CU.state === 'live', tabs = [], team = isManager(w) ? Object.keys(WHO).filter(function (k) { return k !== w && !WHO[k].builtin && WHO[k].boss === w && WHO[k].reportsTo !== 'mk'; }) : [];
     if (!m.builtin) tabs.push(['setup', 'Setup', 'sliders', m.status === 'building' ? 1 : 0]);
     tabs.push(['requests', 'Requests', 'inbox', waitingOn(w).count + (live ? open(p.requests).length : 0)]);
     tabs.push(['projects', 'Projects', 'folder', live ? open(p.projects).length : 0]);
@@ -1533,7 +1536,7 @@
       var m = WHO[k];
       m.checklist.forEach(function (c) {
         var d = dutyState(k, c); if (d.level !== 'bad') return;
-        add('bad', 'todos', WHO[m.boss].name + ': ' + m.name + '\'s "' + c.task + '" is ' + d.say, 'Checklist item ' + c.key + ', every ' + c.every + '.', { kind: 'view', v: k });
+        add('bad', 'todos', (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ': ' + m.name + '\'s "' + c.task + '" is ' + d.say, 'Checklist item ' + c.key + ', every ' + c.every + '.', { kind: 'view', v: k });
       });
     });
     var failed = AUDIT.filter(function (a) { return a.state === 'failed'; }), queued = AUDIT.filter(function (a) { return a.state === 'queued'; }),
@@ -1675,7 +1678,7 @@
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
         platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status,
         playbook: x.playbook || '', homeId: x.home_list_id || '', source: x.source || 'hired', boss: x.reports_to === 'pa' ? 'pa' : 'ea', reportsTo: 'ea',
-        checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '', voice: x.voice === 'male' || x.voice === 'female' ? x.voice : '' };
+        checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '', waitsOn: x.waits_on || '', voice: x.voice === 'male' || x.voice === 'female' ? x.voice : '' };
     });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
@@ -2110,14 +2113,14 @@
   function editForm(w) {
     var m = WHO[w], x = m.row, f = el('form', 'hire editbot'), msg = el('p', 'err', '');
     function inp(id, v, max, type) { var i = el('input'); i.type = type || 'text'; i.id = id; i.value = v || ''; i.maxLength = max; return i; }
-    var nm = inp('e-name-' + w, x.name, 40), tt = inp('e-title-' + w, x.title, 60), lk = inp('e-link-' + w, x.link, 300, 'url'), ch = inp('e-chat-' + w, x.chat_link, 300, 'url'), hl = inp('e-home-' + w, x.home_list_id, 20);
+    var nm = inp('e-name-' + w, x.name, 40), tt = inp('e-title-' + w, x.title, 60), lk = inp('e-link-' + w, x.link, 300, 'url'), ch = inp('e-chat-' + w, x.chat_link, 300, 'url'), hl = inp('e-home-' + w, x.home_list_id, 20), wo = inp('e-wait-' + w, x.waits_on, 240);
     var vo = el('select'); vo.id = 'e-voice-' + w; [['female', 'Female'], ['male', 'Male']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; if ((x.voice === 'male' ? 'male' : 'female') === o[0]) op.selected = true; vo.appendChild(op); });
     var bs = el('select'); bs.id = 'e-boss-' + w; bossOptions(w).filter(function (o) { return o[0] !== 'mk' || w === 'cos'; }).forEach(function (o) { if (w === 'cos' && o[0] !== 'mk') return; var op = el('option', null, o[1].split(' (')[0]); op.value = o[0]; if (m.reportsTo === o[0]) op.selected = true; bs.appendChild(op); });
     var pb = el('textarea'); pb.id = 'e-play-' + w; pb.rows = 6; pb.maxLength = 8000; pb.value = x.playbook || ''; pb.placeholder = 'How this bot works. Used as its voice when you talk to it here.';
     var ck = el('textarea'); ck.id = 'e-check-' + w; ck.rows = 4; ck.maxLength = 3000; ck.value = checklistText(m.checklist); ck.placeholder = 'week · expenses · Log last week\'s expenses';
     var ci = inp('e-client-' + w, x.client_account_id, 20), cn = inp('e-cname-' + w, x.client_name, 60), sd = inp('e-sched-' + w, x.schedule, 300);
     var sv = setLabel(el('button', 'btn primary'), 'check', 'Save profile'); sv.type = 'submit';
-    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Schedule', sd, 'When it runs and what each run does, e.g. "Weekdays at 7:39 am for the morning brief; Fridays at 1:10 pm for the report; builds when asked". The run sheet on the org chart reads this line.')); f.appendChild(field('Claude chat (address)', ch, 'Its Claude Duet channel or Claude project. The Talk buttons on its popup and desk open it.')); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
+    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Schedule', sd, 'When it runs and what each run does, e.g. "Weekdays at 7:39 am for the morning brief; Fridays at 1:10 pm for the report; builds when asked". The run sheet on the org chart reads this line.')); f.appendChild(field('Claude chat (address)', ch, 'Its Claude Duet channel or Claude project. The Talk buttons on its popup and desk open it.')); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Waits on you', wo, 'What it needs from you before it can run in full, in plain words. Empty when nothing waits on you.')); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
     if (made.length) { var pick = el('select'); pick.id = 'e-pick-' + w; var o0 = el('option', null, 'Pick an account Sloane created…'); o0.value = ''; pick.appendChild(o0); made.forEach(function (q) { var o = el('option', null, q.value + (q.detail.branch ? ' (' + q.detail.branch + ')' : '')); o.value = q.detail.id; pick.appendChild(o); }); pick.addEventListener('change', function () { var q = made.filter(function (z) { return z.detail.id === pick.value; })[0]; if (q) { ci.value = q.detail.id; cn.value = q.value; } }); f.appendChild(field('CRM account', pick, 'Fills in the client and its account id below.')); }
     f.appendChild(field('Client', cn, 'If it works for a client: the client\'s name.')); f.appendChild(field('Client\'s CRM account (ClickUp task id)', ci, 'Its activity for the client is recorded on this account and shown in its Activity tab.')); f.appendChild(msg); f.appendChild(sv);
     f.addEventListener('submit', async function (ev) {
@@ -2128,7 +2131,7 @@
       if (ci.value.trim() && !/^[A-Za-z0-9_-]{5,20}$/.test(ci.value.trim())) { msg.textContent = 'That does not look like a ClickUp task id.'; return; }
       var cks = parseChecklist(ck.value); if (ck.value.trim() && !cks.length) { msg.textContent = 'Write each checklist line as: week · key · task.'; return; }
       sv.disabled = true;
-      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, schedule: sd.value.trim(), link: lk.value.trim() || null, chat_link: ch.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
+      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, schedule: sd.value.trim(), link: lk.value.trim() || null, chat_link: ch.value.trim() || null, waits_on: wo.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
       sv.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
       var moved = (x.schedule || '') !== sd.value.trim();
@@ -2236,6 +2239,10 @@
     }
     box.appendChild(row); box.appendChild(msg);
   }
+  /** What a member waits on from MK, in plain words: "Waits on you to finish setting up" while it is being built, "Runs better once" when it already works. */
+  function waitsLine(m) {
+    var p = el('p', 'waits'); p.appendChild(el('strong', null, m.status === 'building' ? 'Waits on you to finish setting up: ' : 'Runs in full once you add: ')); p.appendChild(document.createTextNode(m.waitsOn)); return p;
+  }
   /** The profile block at the top of a recruited bot's page: status, build prompt, and its switches. */
   function profile(w, body) {
     var m = WHO[w], x = m.row, box = el('div', 'profile'), p = S.per[w];
@@ -2244,10 +2251,11 @@
     meta.appendChild(el('span', 'st ' + (x.status === 'active' ? 'go' : x.status === 'paused' ? '' : 'wait'), x.status === 'active' ? 'Active' : x.status === 'paused' ? 'Paused' : 'Being built'));
     meta.appendChild(el('span', 'st', m.platformLabel)); if (x.schedule) meta.appendChild(el('span', 'st', x.schedule));
     meta.appendChild(el('span', 'st', 'Reports as ' + m.code)); meta.appendChild(el('span', 'st', p.last ? 'Last reported ' + fmt(p.last.at) : 'No runs reported yet'));
-    meta.appendChild(el('span', 'st', m.reportsTo === 'mk' ? 'Reports to MK; Sloane checks its proposals' : m.reportsTo === 'cos' ? 'Reports to ' + WHO.cos.name + '; Sloane checks its proposals' : 'Reports to ' + WHO[m.boss].name + ', who checks its work'));
+    meta.appendChild(el('span', 'st', m.reportsTo === 'mk' ? 'Reports to MK, on one level with Pia and Sloane' : m.reportsTo === 'cos' ? 'Reports to ' + WHO.cos.name + '; Sloane checks its proposals' : 'Reports to ' + WHO[m.boss].name + ', who checks its work'));
     meta.appendChild(el('span', 'st ' + (p.home ? 'go' : 'wait'), p.home ? 'Home list: ' + (p.home.name || p.home.id) : 'No home list found in ClickUp yet'));
     if (m.source === 'onboarded') meta.appendChild(el('span', 'st', 'Brought in from where it already worked'));
     box.appendChild(meta);
+    if (m.waitsOn) box.appendChild(waitsLine(m));
     if (x.status === 'active' && (x.platform === 'claude_chat' || m.source === 'onboarded')) {
       box.appendChild(el('h3', null, 'Run an office session'));
       box.appendChild(el('p', 'stamp', 'Paste this into ' + m.name + '\'s chat when you open it. It picks up your requests, works, and reports back here.'));
@@ -2305,8 +2313,8 @@
     '<g class="bubble"><rect x="250" y="10" width="46" height="36" rx="10" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><text class="bubt" id="sc-ea-bub" x="273" y="35" text-anchor="middle">!</text></g>' +
     '<text class="zz" x="256" y="38">· · ·</text>';
   /** The room, drawn once. Fixed markup only: every word or number from data is set later with textContent. */
-  var SCENE = '<svg class="scene" viewBox="0 0 360 448" role="group" aria-label="The office. Tap anything in the room to open it.">' +
-    '<rect width="360" height="198" fill="var(--wall)"/><rect y="198" width="360" height="250" fill="var(--floor)"/><rect y="195" width="360" height="5" fill="var(--metal)"/>' +
+  var SCENE = '<svg class="scene" id="sc-svg" viewBox="0 0 360 448" role="group" aria-label="The office. Tap anything in the room to open it.">' +
+    '<rect width="360" height="198" fill="var(--wall)"/><rect id="sc-floor" y="198" width="360" height="250" fill="var(--floor)"/><rect y="195" width="360" height="5" fill="var(--metal)"/>' +
     // Mission Control whiteboard
     '<g class="obj" data-open="plan" role="button" tabindex="0" aria-label="Mission Control whiteboard">' +
       '<rect x="14" y="16" width="204" height="106" rx="5" fill="var(--metal)"/><rect x="19" y="21" width="194" height="96" rx="2" fill="#f7f8fb"/>' +
@@ -2325,8 +2333,8 @@
       '<line id="sc-hh" x1="290" y1="60" x2="290" y2="42" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><line id="sc-mh" x1="290" y1="60" x2="290" y2="35" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/><circle cx="290" cy="60" r="3.5" fill="var(--ink)"/>' +
       '<circle class="bd" id="sc-logb" cx="318" cy="32" r="12" fill="var(--bad)"/><text class="bdt" id="sc-logt" x="318" y="36" text-anchor="middle"></text>' +
       '<circle class="hl" cx="290" cy="60" r="40"/><rect class="tagbg" x="252" y="102" width="76" height="18" rx="9"/><text class="tagtxt" x="290" y="115" text-anchor="middle">Team log</text></g>' +
-    // The team wall: one frame per recruited bot
-    '<text class="walllab" id="sc-teamlab" x="14" y="135">ORG CHART · TEAM</text><g id="sc-team"></g>' +
+    // The team wall: the next run, and how many are on the team (their desks are on the floor below)
+    '<text class="walllab" id="sc-teamlab" x="14" y="135">ORG CHART · TEAM</text><text class="walllab soft" id="sc-teamsub" x="60" y="160"></text><text class="walllab soft" id="sc-teamsub2" x="60" y="176"></text>' +
     // The org chart: always on the wall, opens everyone and who they report to
     '<g class="obj" data-open="org" role="button" tabindex="0" aria-label="Org chart and run sheet: everyone on the team, who they report to and when each one runs">' +
       '<rect x="12" y="142" width="38" height="44" rx="4" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>' +
@@ -2336,20 +2344,20 @@
       '<rect class="hl" x="9" y="139" width="44" height="50" rx="6"/></g>' +
     // Pia
     '<g class="obj who-pa" data-open="pa" role="button" tabindex="0" id="sc-pa-obj" aria-label="Pia, personal assistant">' +
-      '<svg class="av idle" id="sc-pa" x="0" y="204" width="152" height="109" viewBox="48 4 260 186">' + AV_PA + '</svg>' +
-      '<rect class="hl" x="2" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="8" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-pa-tag" x="76" y="332" text-anchor="middle" style="fill:var(--pa)">Pia</text>' +
-      '<circle class="bd" id="sc-pab" cx="40" cy="210" r="11" fill="var(--bad)"/><text class="bdt" id="sc-pat" x="40" y="214" text-anchor="middle"></text></g>' +
-    // The empty chair: hiring
-    '<g class="obj" data-open="hire" role="button" tabindex="0" aria-label="Empty chair: hire a new bot">' +
-      '<rect x="160" y="226" width="40" height="44" rx="8" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="6 4"/><path d="M180 238v20M170 248h20" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/>' +
-      '<rect x="154" y="272" width="52" height="9" rx="4" fill="var(--metal)"/><path d="M180 281v18M164 304l16-5 16 5" stroke="var(--metal)" stroke-width="4" stroke-linecap="round" fill="none"/>' +
-      '<rect class="hl" x="152" y="220" width="56" height="90" rx="8"/><rect class="tagbg" x="154" y="318" width="52" height="20" rx="10"/><text class="tagtxt" x="180" y="332" text-anchor="middle">Hire</text></g>' +
+      '<svg class="av idle" id="sc-pa" x="0" y="210" width="120" height="86" viewBox="48 4 260 186">' + AV_PA + '</svg>' +
+      '<rect class="hl" x="2" y="204" width="116" height="124" rx="8"/><rect class="tagbg" x="6" y="302" width="108" height="20" rx="10"/><text class="tagtxt" id="sc-pa-tag" x="60" y="316" text-anchor="middle" style="fill:var(--pa)">Pia</text>' +
+      '<circle class="bd" id="sc-pab" cx="22" cy="212" r="11" fill="var(--bad)"/><text class="bdt" id="sc-pat" x="22" y="216" text-anchor="middle"></text></g>' +
+    // The middle seat of the front row: the chief of staff, drawn from the team (or an open seat until one is hired)
+    '<g id="sc-lead"></g>' +
     // Sloane
     '<g class="obj who-ea" data-open="ea" role="button" tabindex="0" id="sc-ea-obj" aria-label="Sloane, executive assistant">' +
-      '<svg class="av idle" id="sc-ea" x="208" y="204" width="152" height="109" viewBox="36 4 260 186">' + AV_EA + '</svg>' +
-      '<rect class="hl" x="210" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="216" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-ea-tag" x="284" y="332" text-anchor="middle" style="fill:var(--ea)">Sloane</text>' +
-      '<circle class="bd" id="sc-eab" cx="316" cy="210" r="11" fill="var(--bad)"/><text class="bdt" id="sc-eat" x="316" y="214" text-anchor="middle"></text></g>' +
-    // MK's desk
+      '<svg class="av idle" id="sc-ea" x="240" y="210" width="120" height="86" viewBox="36 4 260 186">' + AV_EA + '</svg>' +
+      '<rect class="hl" x="242" y="204" width="116" height="124" rx="8"/><rect class="tagbg" x="246" y="302" width="108" height="20" rx="10"/><text class="tagtxt" id="sc-ea-tag" x="300" y="316" text-anchor="middle" style="fill:var(--ea)">Sloane</text>' +
+      '<circle class="bd" id="sc-eab" cx="338" cy="212" r="11" fill="var(--bad)"/><text class="bdt" id="sc-eat" x="338" y="216" text-anchor="middle"></text></g>' +
+    // Each lead's team: one desk per member, in rows under their lead. Drawn from the team, so a new hire gets a desk by itself.
+    '<g id="sc-desks"></g>' +
+    // MK's desk: moves down as the team's rows grow
+    '<g id="sc-mk">' +
     '<rect x="30" y="402" width="300" height="12" rx="3" fill="var(--wood)"/><rect x="44" y="414" width="10" height="34" fill="var(--wood)"/><rect x="306" y="414" width="10" height="34" fill="var(--wood)"/>' +
     '<text class="tagtxt" x="180" y="434" text-anchor="middle" style="fill:var(--muted)">MK’S DESK</text>' +
     '<g class="obj" data-open="todos" role="button" tabindex="0" aria-label="To-do pad">' +
@@ -2360,7 +2368,7 @@
       '<path d="M200 402l6-20h84l6 20z" fill="var(--metal)"/><rect x="212" y="376" width="72" height="8" fill="var(--card)" stroke="var(--ink)"/><rect x="216" y="370" width="64" height="8" fill="var(--card)" stroke="var(--ink)"/>' +
       '<circle class="bd" id="sc-trayb" cx="298" cy="370" r="12" fill="var(--warn)"/><text class="bdt" id="sc-trayt" x="298" y="374" text-anchor="middle"></text>' +
       '<rect class="hl" x="194" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="198" y="346" width="100" height="16" rx="8"/><text class="tagtxt" x="248" y="358" text-anchor="middle">Waiting on you</text></g>' +
-    '</svg>';
+    '</g></svg>';
   /* ---------- the org chart ---------- */
   var ORG_PLACE = { claude_scheduled: 'Claude, scheduled', claude_chat: 'Claude chat', office_app: 'Office app', outside_tool: 'Outside tool', grok: 'Grok' };
   /** Who someone reports to: Pia and Sloane report to MK; a recruited bot to its line in office_staff. */
@@ -2393,7 +2401,9 @@
       var n = (kids[k] || []).length; if (n) tags.appendChild(el('span', 'otag', n + (n === 1 ? ' reports' : ' report') + ' here'));
       var nx = nextRun(k), rq = runsOf(k).some(function (r) { return r.on.indexOf('request') >= 0; });
       tags.appendChild(el('span', 'otag run', nx ? 'Next: ' + whenShort(nx.t, nx.r.about) + (nx.r.what ? ', ' + nx.r.what.toLowerCase() : '') : rq ? 'Runs when asked' : 'No set run time'));
-      meta.appendChild(tags); b.appendChild(meta);
+      meta.appendChild(tags);
+      if (m.waitsOn && m.status === 'building') meta.appendChild(el('small', 'owait', 'Waits on you: ' + m.waitsOn));
+      b.appendChild(meta);
       b.addEventListener('click', function () { openView(k); });
       return b;
     }
@@ -2403,13 +2413,24 @@
       if (c.length) { var ul = el('ul'); c.forEach(function (x) { ul.appendChild(branch(x)); }); li.appendChild(ul); }
       return li;
     }
-    var tree = el('ul', 'org'), top = el('li'), mk = el('div', 'orgnode mk');
+    // MK on top; Pia, Rowan and Sloane side by side under him (peers, above everyone else); then each one's team.
+    var mk = el('div', 'orgnode mk');
     var mf = el('div', 'face'); mf.appendChild(el('span', 'initials', 'MK')); mk.appendChild(mf);
     var mm = el('div', 'ometa'); mm.appendChild(el('strong', null, 'MK')); mm.appendChild(el('small', null, 'Owner, sets the direction'));
     var mt = el('div', 'otags'); mt.appendChild(el('span', 'otag', (kids.mk || []).length + ' report here')); mm.appendChild(mt); mk.appendChild(mm);
-    top.appendChild(mk);
-    if (kids.mk && kids.mk.length) { var ul0 = el('ul'); kids.mk.forEach(function (x) { ul0.appendChild(branch(x)); }); top.appendChild(ul0); }
-    tree.appendChild(top); body.appendChild(tree);
+    body.appendChild(mk);
+    var leads = (kids.mk || []).slice();
+    if (leads.length) {
+      var row = el('div', 'orgpeers'); row.style.setProperty('--n', String(leads.length));
+      leads.forEach(function (k) { seen[k] = true; var c = card(k); c.classList.add('peer'); row.appendChild(c); });
+      body.appendChild(row);
+      body.appendChild(el('p', 'stamp', leads.map(function (k) { return WHO[k].name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' are on one level: each reports to you, and everyone else reports to one of them.'));
+      leads.forEach(function (k) {
+        var c = (kids[k] || []).filter(function (x) { return !seen[x]; });
+        var h = el('h4', 'orgteam', WHO[k].name + '’s team'); h.appendChild(el('span', 'stamp', ' · ' + (c.length ? c.length + (c.length === 1 ? ' member' : ' members') : 'no one yet'))); body.appendChild(h);
+        if (c.length) { var ul = el('ul', 'org'); c.forEach(function (x) { ul.appendChild(branch(x)); }); body.appendChild(ul); }
+      });
+    }
     var stray = all.filter(function (k) { return !seen[k]; });
     if (stray.length) { var su = el('ul', 'org'); stray.forEach(function (k) { su.appendChild(branch(k)); }); body.appendChild(el('h3', null, 'Not placed yet')); body.appendChild(su); }
     var g = officeStage(seats);
@@ -2695,6 +2716,7 @@
       ul.appendChild(li); return li;
     }
     bubble('hello', total ? (total === 1 ? 'One thing is waiting on you from me.' : total + ' things are waiting on you from me.') : 'Nothing from me is waiting on you right now.', '');
+    if (m.waitsOn) bubble('waits', (m.status === 'building' ? 'To finish setting me up, I need: ' : 'I run in full once you add: ') + m.waitsOn, m.status === 'building' ? 'Being built' : '');
     items.forEach(function (it) {
       var li = bubble('it', it.text, it.meta), acts = el('div', 'bact');
       if (it.kind === 'approve') {
@@ -3264,34 +3286,95 @@
     var hb = botHealth(), hbad = hb.filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length, hwait = hb.some(function (h) { return h.waiting > 0 || BOTST[h.state][1] === 'wait'; });
     badge('sc-hub', hbad);
     [['sc-hubr', hbad > 0], ['sc-huba', !hbad && hwait], ['sc-hubg', !hbad && !hwait]].forEach(function (l) { var n = $(l[0]); if (n) n.setAttribute('class', 'lamp' + (l[1] ? ' lit' : '')); });
-    // The team wall: up to six frames; past that, the sixth frame offers the full list.
+    // The team wall: the next run and the head count. The desks themselves are on the floor.
     var soon = null; Object.keys(WHO).forEach(function (k) { var r = nextRun(k); if (r && (!soon || r.t < soon.t)) soon = { t: r.t, r: r.r, who: [k] }; else if (r && soon && r.t === soon.t && r.r.what === soon.r.what) soon.who.push(k); });
     setT('sc-teamlab', soon ? ('ORG CHART · NEXT RUN ' + whenShort(soon.t, soon.r.about).replace(/^Today /, '') + ' · ' + soon.who.map(function (k) { return WHO[k].name; }).join(' & ')).toUpperCase().slice(0, 54) : 'ORG CHART · TEAM');
-    var wall = $('sc-team'); wall.textContent = '';
-    var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; });
-    if (!bots.length) wall.appendChild(svgEl('text', { class: 'walllab soft', x: 58, y: 166 }, 'Bots you hire hang here'));
-    var shown = bots.length > 6 ? bots.slice(0, 5) : bots;
-    shown.forEach(function (k, i) {
-      var m = WHO[k], x = 58 + i * 46, pn = pendingCount(k), g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + (m.status === 'building' ? ', being built' : m.status === 'paused' ? ', paused' : '') + (pn ? ', ' + pn + ' waiting on you' : '') });
-      var c = m.color ? 'var(--c' + m.color + ')' : 'var(--muted)', cs = m.color ? 'var(--c' + m.color + 's)' : 'var(--paper)';
-      g.appendChild(svgEl('rect', { x: x, y: 142, width: 38, height: 44, rx: 4, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2 }));
-      g.appendChild(svgEl('circle', { cx: x + 19, cy: 164, r: 13, fill: cs }));
-      g.appendChild(svgEl('text', { class: 'ini', x: x + 19, y: 168.5, 'text-anchor': 'middle', fill: c }, m.name.split(/\s+/).map(function (q) { return q.charAt(0); }).join('').slice(0, 2).toUpperCase()));
-      if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 34, cy: 182, r: 5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
-      g.appendChild(svgEl('rect', { class: 'hl', x: x - 3, y: 139, width: 44, height: 50, rx: 6 }));
-      if (pn) { g.appendChild(svgEl('circle', { class: 'bd', cx: x + 35, cy: 143, r: 9, fill: 'var(--bad)' })); g.appendChild(svgEl('text', { class: 'bdt sm', x: x + 35, y: 146.5, 'text-anchor': 'middle' }, pn > 99 ? '99+' : String(pn))); }
-      wall.appendChild(g);
-    });
-    if (bots.length > 6) {
-      var x6 = 58 + 5 * 46, more = svgEl('g', { class: 'obj', 'data-open': '__cards', role: 'button', tabindex: '0', 'aria-label': 'All ' + bots.length + ' bots, in the Team layout' });
-      more.appendChild(svgEl('rect', { x: x6, y: 142, width: 38, height: 44, rx: 4, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
-      more.appendChild(svgEl('text', { class: 'ini', x: x6 + 19, y: 168.5, 'text-anchor': 'middle', fill: 'var(--ink)' }, '+' + (bots.length - 5)));
-      more.appendChild(svgEl('rect', { class: 'hl', x: x6 - 3, y: 139, width: 44, height: 50, rx: 6 }));
-      var hn = bots.slice(5).reduce(function (s2, k) { return s2 + pendingCount(k); }, 0);
-      if (hn) { more.appendChild(svgEl('circle', { class: 'bd', cx: x6 + 35, cy: 143, r: 9, fill: 'var(--bad)' })); more.appendChild(svgEl('text', { class: 'bdt sm', x: x6 + 35, y: 146.5, 'text-anchor': 'middle' }, hn > 99 ? '99+' : String(hn))); }
-      wall.appendChild(more);
-    }
+    var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }), working = bots.filter(function (k) { return WHO[k].status === 'active'; }).length;
+    var waitMk = bots.filter(function (k) { return WHO[k].status === 'building' && WHO[k].waitsOn; }).length;
+    setT('sc-teamsub', (bots.length + 2) + ' on the team · ' + (working + 2) + ' working');
+    setT('sc-teamsub2', waitMk ? waitMk + (waitMk === 1 ? ' waits on you to finish setting up' : ' wait on you to finish setting up') : 'Tap a desk to open it');
+    roomLayout();
     Array.prototype.forEach.call(room.querySelectorAll('.obj'), function (g) { g.classList.toggle('on', g.getAttribute('data-open') === view); });
+  }
+  /** Which front-row lead a member sits under: Pia, Rowan (while the seat is filled) or Sloane. */
+  function leadOf(k) { var r = (WHO[k] || {}).reportsTo; return r === 'pa' || r === 'ea' || (r === 'cos' && WHO.cos) ? r : 'ea'; }
+  /** Two-letter initials for a desk or frame. */
+  function initialsOf(name) { return String(name || '?').split(/\s+/).map(function (q) { return q.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
+  /**
+   * Lay out the floor from the team itself. Front row: Pia, Rowan and Sloane side by side (peers, each reporting to MK).
+   * Under each lead, one desk per member in rows of three; the empty Hire chair takes the next slot in the shortest pod.
+   * The room grows downward as rows are added, and MK's desk moves down with it, so a new hire needs no code change.
+   */
+  var DESK = { top: 336, row: 60, slot: 38, per: 3, cols: { pa: 0, cos: 120, ea: 240 } };
+  function roomLayout() {
+    var lead = $('sc-lead'), desks = $('sc-desks'); if (!lead || !desks) return;
+    lead.textContent = ''; desks.textContent = '';
+    // The middle seat
+    var c = WHO.cos;
+    if (c) {
+      var pn = pendingCount('cos'), st = stateOf('cos'), col = c.color ? 'var(--c' + c.color + ')' : 'var(--c5)';
+      var say = st === 'working' ? 'working' : pn > 0 ? pn + ' for you' : '';
+      var g = svgEl('g', { class: 'obj', 'data-open': 'cos', role: 'button', tabindex: '0', id: 'sc-cos-obj', 'aria-label': c.name + ', ' + softTitle(c.title) + ', reports to MK alongside Pia and Sloane' + (say ? ', ' + say : '') });
+      var av = svgEl('svg', { class: 'av ' + (st === 'working' ? 'working' : pn > 0 ? 'waiting' : 'idle'), x: 120, y: 210, width: 120, height: 86, viewBox: '0 0 120 86' });
+      av.appendChild(svgEl('rect', { x: 14, y: 66, width: 92, height: 8, rx: 3, fill: 'var(--wood)' }));
+      av.appendChild(svgEl('path', { d: 'M34 66q0-30 26-30t26 30z', fill: col }));
+      av.appendChild(svgEl('path', { d: 'M55 37l5 9 5-9', fill: 'var(--card)' }));
+      var hd = svgEl('g', { class: 'head' });
+      hd.appendChild(svgEl('circle', { cx: 60, cy: 22, r: 15, fill: 'var(--skin)' }));
+      hd.appendChild(svgEl('path', { d: 'M45 20q2-15 15-15t15 15q-6-6-15-6t-15 6z', fill: 'var(--hair)' }));
+      hd.appendChild(svgEl('circle', { cx: 55, cy: 23, r: 1.6, fill: 'var(--hair)' })); hd.appendChild(svgEl('circle', { cx: 65, cy: 23, r: 1.6, fill: 'var(--hair)' }));
+      hd.appendChild(svgEl('path', { d: 'M56 29q4 3 8 0', fill: 'none', stroke: 'var(--hair)', 'stroke-width': 1.6, 'stroke-linecap': 'round' }));
+      av.appendChild(hd); g.appendChild(av);
+      g.appendChild(svgEl('rect', { class: 'hl', x: 122, y: 204, width: 116, height: 124, rx: 8 }));
+      g.appendChild(svgEl('rect', { class: 'tagbg', x: 126, y: 302, width: 108, height: 20, rx: 10 }));
+      var tg = svgEl('text', { class: 'tagtxt', x: 180, y: 316, 'text-anchor': 'middle' }, c.name + (say ? ' · ' + say : '')); tg.style.fill = col; g.appendChild(tg);
+      if (pn) { g.appendChild(svgEl('circle', { class: 'bd', cx: 142, cy: 212, r: 11, fill: 'var(--bad)' })); g.appendChild(svgEl('text', { class: 'bdt', x: 142, y: 216, 'text-anchor': 'middle' }, pn > 99 ? '99+' : String(pn))); }
+      lead.appendChild(g);
+    } else {
+      var eg = svgEl('g', { class: 'obj', 'data-open': 'hire', role: 'button', tabindex: '0', 'aria-label': 'Empty seat: hire a chief of staff' });
+      eg.appendChild(svgEl('rect', { x: 160, y: 226, width: 40, height: 44, rx: 8, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 3, 'stroke-dasharray': '6 4' }));
+      eg.appendChild(svgEl('rect', { class: 'hl', x: 122, y: 204, width: 116, height: 124, rx: 8 }));
+      eg.appendChild(svgEl('text', { class: 'tagtxt', x: 180, y: 316, 'text-anchor': 'middle' }, 'Open seat'));
+      lead.appendChild(eg);
+    }
+    // The pods
+    var pods = { pa: [], cos: [], ea: [] };
+    Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin && k !== 'cos') pods[leadOf(k)].push(k); });
+    var keys = WHO.cos ? ['pa', 'cos', 'ea'] : ['pa', 'ea'];
+    var hireAt = keys.slice().sort(function (a, b) { return pods[a].length - pods[b].length || (a === 'cos' ? -1 : b === 'cos' ? 1 : 0); })[0];
+    var rows = 0;
+    keys.forEach(function (p) {
+      var list = pods[p].concat(p === hireAt ? ['__hire'] : []), x0 = DESK.cols[p], n = Math.ceil(list.length / DESK.per);
+      rows = Math.max(rows, n);
+      if (!list.length) return;
+      desks.appendChild(svgEl('rect', { x: x0 + 4, y: DESK.top - 6, width: 112, height: n * DESK.row + 2, rx: 10, fill: 'var(--wall)', opacity: 0.35 }));
+      list.forEach(function (k, i) {
+        var x = x0 + (i % DESK.per) * DESK.slot + 2, y = DESK.top + Math.floor(i / DESK.per) * DESK.row;
+        if (k === '__hire') {
+          var h = svgEl('g', { class: 'obj', 'data-open': 'hire', role: 'button', tabindex: '0', 'aria-label': 'Empty chair: hire a new bot' });
+          h.appendChild(svgEl('rect', { x: x + 4, y: y, width: 34, height: 38, rx: 5, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+          h.appendChild(svgEl('path', { d: 'M' + (x + 21) + ' ' + (y + 11) + 'v16M' + (x + 13) + ' ' + (y + 19) + 'h16', stroke: 'var(--amber)', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
+          h.appendChild(svgEl('text', { class: 'deskn', x: x + 21, y: y + 50, 'text-anchor': 'middle' }, 'Hire'));
+          h.appendChild(svgEl('rect', { class: 'hl', x: x + 1, y: y - 3, width: 40, height: 58, rx: 6 }));
+          desks.appendChild(h); return;
+        }
+        var m = WHO[k], pn = pendingCount(k), cc = m.color ? 'var(--c' + m.color + ')' : 'var(--muted)', cs = m.color ? 'var(--c' + m.color + 's)' : 'var(--paper)';
+        var g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + ', reports to ' + WHO[p].name + (m.status === 'building' ? ', being built' + (m.waitsOn ? ', waits on you' : '') : m.status === 'paused' ? ', paused' : '') + (pn ? ', ' + pn + ' waiting on you' : '') });
+        g.appendChild(svgEl('rect', { x: x + 4, y: y, width: 34, height: 38, rx: 5, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2 }));
+        g.appendChild(svgEl('circle', { cx: x + 21, cy: y + 19, r: 12, fill: cs }));
+        g.appendChild(svgEl('text', { class: 'ini', x: x + 21, y: y + 23.5, 'text-anchor': 'middle', fill: cc }, initialsOf(m.name)));
+        if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 35, cy: y + 34, r: 4.5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
+        g.appendChild(svgEl('text', { class: 'deskn', x: x + 21, y: y + 50, 'text-anchor': 'middle' }, String(m.name).split(/\s+/)[0].slice(0, 8)));
+        g.appendChild(svgEl('rect', { class: 'hl', x: x + 1, y: y - 3, width: 40, height: 58, rx: 6 }));
+        if (pn) { g.appendChild(svgEl('circle', { class: 'bd', cx: x + 36, cy: y + 2, r: 8, fill: 'var(--bad)' })); g.appendChild(svgEl('text', { class: 'bdt sm', x: x + 36, y: y + 5.5, 'text-anchor': 'middle' }, pn > 99 ? '99+' : String(pn))); }
+        desks.appendChild(g);
+      });
+    });
+    // Grow the room: MK's desk sits under the longest pod.
+    var bottom = DESK.top + rows * DESK.row + 4, dy = Math.max(0, bottom - 346), H = 448 + dy;
+    $('sc-mk').setAttribute('transform', 'translate(0 ' + dy + ')');
+    $('sc-floor').setAttribute('height', String(H - 198));
+    $('sc-svg').setAttribute('viewBox', '0 0 360 ' + H);
   }
 
   /* ---------- drawing: the page ---------- */
@@ -3299,7 +3382,15 @@
     if (REC && REC.w !== view && !REC.paused) recPause(); // looking elsewhere pauses; the recording waits with its person
     function go(v) { return function () { openView(v); }; }
     var pp = $('people'); pp.textContent = '';
-    ['pa', 'ea'].forEach(function (w) {
+    // The front row: Pia, the chief of staff and Sloane, side by side (each reports to MK).
+    ['pa', 'cos', 'ea'].filter(function (w) { return WHO[w]; }).forEach(function (w) {
+      if (!WHO[w].builtin) {
+        var cm = WHO[w], cst = stateOf(w), cb = el('button', 'person' + (view === w ? ' on' : '')); cb.type = 'button'; tint(cb, w);
+        cb.appendChild(faceOf(w));
+        var cmeta = el('div', 'pmeta'); cmeta.appendChild(el('strong', null, cm.name)); cmeta.appendChild(el('small', null, cm.title));
+        cmeta.appendChild(el('span', 'pst ' + (CONV[w] || cst === 'working' ? 'working' : ''), CONV[w] ? 'In conversation' : cst === 'working' ? 'Working now' : 'At desk'));
+        cb.appendChild(cmeta); cb.addEventListener('click', go(w)); pp.appendChild(cb); return;
+      }
       var st = stateOf(w), p = S.per[w], n = p.waiting || p.requests.filter(function (t) { return !isDone(t); }).length;
       var b = el('button', 'person who-' + w + (view === w ? ' on' : '')); b.type = 'button';
       b.appendChild(faceOf(w));
@@ -3308,11 +3399,11 @@
       b.appendChild(meta); b.addEventListener('click', go(w)); pp.appendChild(b);
     });
     var tm = $('team'); tm.textContent = '';
-    Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }).forEach(function (w) {
+    Object.keys(WHO).filter(function (k) { return !WHO[k].builtin && k !== 'cos'; }).sort(function (a, b) { var o = { pa: 0, cos: 1, ea: 2 }; return o[leadOf(a)] - o[leadOf(b)]; }).forEach(function (w) {
       var m = WHO[w], st = stateOf(w), b = el('button', 'person small' + (view === w ? ' on' : '')); b.type = 'button'; tint(b, w);
       b.appendChild(faceOf(w));
       var meta = el('div', 'pmeta'); meta.appendChild(el('strong', null, m.name)); meta.appendChild(el('small', null, m.title));
-      meta.appendChild(el('span', 'pst ' + (m.status === 'building' ? 'waiting' : st === 'working' ? 'working' : ''), m.status === 'building' ? 'Being built' : m.status === 'paused' ? 'Paused' : st === 'working' ? 'Working now' : 'On the team'));
+      meta.appendChild(el('span', 'pst ' + (m.status === 'building' ? 'waiting' : st === 'working' ? 'working' : ''), m.status === 'building' ? (m.waitsOn ? 'Waits on you' : 'Being built') : m.status === 'paused' ? 'Paused' : st === 'working' ? 'Working now' : WHO[leadOf(w)].name + '\u2019s team'));
       b.appendChild(meta); b.addEventListener('click', go(w)); tm.appendChild(b);
     });
     // The empty chair: the way a new bot joins the team.
