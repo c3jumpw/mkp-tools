@@ -87,6 +87,12 @@
  *   v15 2026-12-11  Org chart: a frame on the office wall and an "Org chart" tile open a chart of
  *                   everyone on the team, who they report to, where each runs and how full the
  *                   room is. Built from office_staff, so a new hire appears on its own.
+ *   v16 2026-12-12  Run sheet, popups and badges: the org chart shows each member's runs for the day
+ *                   (time, what the run does, whether it reported) and each one's next run, read from
+ *                   the Schedule line (now editable on the profile); the wall shows the next run. In the
+ *                   Office view, tapping Pia, Sloane or a bot opens a popup with its face and a message
+ *                   bubble per item waiting on MK (answer, open, or skip on this device), and a red
+ *                   badge above each one counts those items.
  * =========================================================================
  */
 (function () {
@@ -96,8 +102,10 @@
   var SUPABASE_KEY = 'sb_publishable_4152AaKgN3Q_jrKcD-I4Tg_0_sUKNvr';
   var LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
   var WHO = {
-    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders'] },
-    ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'The 90-day plan, quests and the weekly review', 'ClickUp tasks and the clean-up projects', 'Calls, texts, meeting notes, clients and reports'] }
+    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders'],
+      schedule: 'Weekdays at 12:22 pm for the midday sweep; 2:51 pm for the afternoon check-in; 5:19 pm for the evening wrap' },
+    ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'The 90-day plan, quests and the weekly review', 'ClickUp tasks and the clean-up projects', 'Calls, texts, meeting notes, clients and reports'],
+      schedule: 'Weekdays at 12:22 pm for the midday sweep; 2:51 pm for the afternoon check-in; 5:19 pm for the evening wrap' }
   };
   var FACE = {
     pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--hair)"/><circle cx="92" cy="40" r="10" fill="var(--hair)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--hair)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -1999,9 +2007,9 @@
     var bs = el('select'); bs.id = 'e-boss-' + w; bossOptions(w).filter(function (o) { return o[0] !== 'mk' || w === 'cos'; }).forEach(function (o) { if (w === 'cos' && o[0] !== 'mk') return; var op = el('option', null, o[1].split(' (')[0]); op.value = o[0]; if (m.reportsTo === o[0]) op.selected = true; bs.appendChild(op); });
     var pb = el('textarea'); pb.id = 'e-play-' + w; pb.rows = 6; pb.maxLength = 6000; pb.value = x.playbook || ''; pb.placeholder = 'How this bot works. Used as its voice when you talk to it here.';
     var ck = el('textarea'); ck.id = 'e-check-' + w; ck.rows = 4; ck.maxLength = 3000; ck.value = checklistText(m.checklist); ck.placeholder = 'week · expenses · Log last week\'s expenses';
-    var ci = inp('e-client-' + w, x.client_account_id, 20), cn = inp('e-cname-' + w, x.client_name, 60);
+    var ci = inp('e-client-' + w, x.client_account_id, 20), cn = inp('e-cname-' + w, x.client_name, 60), sd = inp('e-sched-' + w, x.schedule, 300);
     var sv = setLabel(el('button', 'btn primary'), 'check', 'Save profile'); sv.type = 'submit';
-    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
+    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Schedule', sd, 'When it runs and what each run does, e.g. "Weekdays at 7:39 am for the morning brief; Fridays at 1:10 pm for the report; builds when asked". The run sheet on the org chart reads this line.')); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
     if (made.length) { var pick = el('select'); pick.id = 'e-pick-' + w; var o0 = el('option', null, 'Pick an account Sloane created…'); o0.value = ''; pick.appendChild(o0); made.forEach(function (q) { var o = el('option', null, q.value + (q.detail.branch ? ' (' + q.detail.branch + ')' : '')); o.value = q.detail.id; pick.appendChild(o); }); pick.addEventListener('change', function () { var q = made.filter(function (z) { return z.detail.id === pick.value; })[0]; if (q) { ci.value = q.detail.id; cn.value = q.value; } }); f.appendChild(field('CRM account', pick, 'Fills in the client and its account id below.')); }
     f.appendChild(field('Client', cn, 'If it works for a client: the client\'s name.')); f.appendChild(field('Client\'s CRM account (ClickUp task id)', ci, 'Its activity for the client is recorded on this account and shown in its Activity tab.')); f.appendChild(msg); f.appendChild(sv);
     f.addEventListener('submit', async function (ev) {
@@ -2012,7 +2020,7 @@
       if (ci.value.trim() && !/^[A-Za-z0-9_-]{5,20}$/.test(ci.value.trim())) { msg.textContent = 'That does not look like a ClickUp task id.'; return; }
       var cks = parseChecklist(ck.value); if (ck.value.trim() && !cks.length) { msg.textContent = 'Write each checklist line as: week · key · task.'; return; }
       sv.disabled = true;
-      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, link: lk.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
+      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, schedule: sd.value.trim(), link: lk.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
       sv.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
       await loadStaff(); await loadClickUp(); render();
@@ -2203,9 +2211,9 @@
       '<circle class="bd" id="sc-logb" cx="318" cy="32" r="12" fill="var(--bad)"/><text class="bdt" id="sc-logt" x="318" y="36" text-anchor="middle"></text>' +
       '<circle class="hl" cx="290" cy="60" r="40"/><rect class="tagbg" x="252" y="102" width="76" height="18" rx="9"/><text class="tagtxt" x="290" y="115" text-anchor="middle">Team log</text></g>' +
     // The team wall: one frame per recruited bot
-    '<text class="walllab" x="14" y="135">ORG CHART · TEAM</text><g id="sc-team"></g>' +
+    '<text class="walllab" id="sc-teamlab" x="14" y="135">ORG CHART · TEAM</text><g id="sc-team"></g>' +
     // The org chart: always on the wall, opens everyone and who they report to
-    '<g class="obj" data-open="org" role="button" tabindex="0" aria-label="Org chart: everyone on the team and who they report to">' +
+    '<g class="obj" data-open="org" role="button" tabindex="0" aria-label="Org chart and run sheet: everyone on the team, who they report to and when each one runs">' +
       '<rect x="12" y="142" width="38" height="44" rx="4" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>' +
       '<rect x="26" y="149" width="10" height="7" rx="1.5" fill="var(--amber)"/><path d="M31 156v5M19.5 166v-5h23v5M31 161v5" stroke="var(--ink)" stroke-width="1.6" fill="none"/>' +
       '<rect x="15" y="166" width="9" height="7" rx="1.5" fill="var(--pa)"/><rect x="26.5" y="166" width="9" height="7" rx="1.5" fill="var(--c5)"/><rect x="38" y="166" width="9" height="7" rx="1.5" fill="var(--ea)"/>' +
@@ -2214,7 +2222,8 @@
     // Pia
     '<g class="obj who-pa" data-open="pa" role="button" tabindex="0" id="sc-pa-obj" aria-label="Pia, personal assistant">' +
       '<svg class="av idle" id="sc-pa" x="0" y="204" width="152" height="109" viewBox="48 4 260 186">' + AV_PA + '</svg>' +
-      '<rect class="hl" x="2" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="8" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-pa-tag" x="76" y="332" text-anchor="middle" style="fill:var(--pa)">Pia</text></g>' +
+      '<rect class="hl" x="2" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="8" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-pa-tag" x="76" y="332" text-anchor="middle" style="fill:var(--pa)">Pia</text>' +
+      '<circle class="bd" id="sc-pab" cx="40" cy="210" r="11" fill="var(--bad)"/><text class="bdt" id="sc-pat" x="40" y="214" text-anchor="middle"></text></g>' +
     // The empty chair: hiring
     '<g class="obj" data-open="hire" role="button" tabindex="0" aria-label="Empty chair: hire a new bot">' +
       '<rect x="160" y="226" width="40" height="44" rx="8" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="6 4"/><path d="M180 238v20M170 248h20" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/>' +
@@ -2223,7 +2232,8 @@
     // Sloane
     '<g class="obj who-ea" data-open="ea" role="button" tabindex="0" id="sc-ea-obj" aria-label="Sloane, executive assistant">' +
       '<svg class="av idle" id="sc-ea" x="208" y="204" width="152" height="109" viewBox="36 4 260 186">' + AV_EA + '</svg>' +
-      '<rect class="hl" x="210" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="216" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-ea-tag" x="284" y="332" text-anchor="middle" style="fill:var(--ea)">Sloane</text></g>' +
+      '<rect class="hl" x="210" y="204" width="148" height="110" rx="8"/><rect class="tagbg" x="216" y="318" width="136" height="20" rx="10"/><text class="tagtxt" id="sc-ea-tag" x="284" y="332" text-anchor="middle" style="fill:var(--ea)">Sloane</text>' +
+      '<circle class="bd" id="sc-eab" cx="316" cy="210" r="11" fill="var(--bad)"/><text class="bdt" id="sc-eat" x="316" y="214" text-anchor="middle"></text></g>' +
     // MK's desk
     '<rect x="30" y="402" width="300" height="12" rx="3" fill="var(--wood)"/><rect x="44" y="414" width="10" height="34" fill="var(--wood)"/><rect x="306" y="414" width="10" height="34" fill="var(--wood)"/>' +
     '<text class="tagtxt" x="180" y="434" text-anchor="middle" style="fill:var(--muted)">MK’S DESK</text>' +
@@ -2250,7 +2260,9 @@
   function viewOrg(body) {
     var all = Object.keys(WHO), seats = all.length, active = all.filter(function (k) { return WHO[k].builtin || WHO[k].status === 'active'; }).length;
     $('sheetTitle').textContent = 'Org chart'; $('sheetStamp').textContent = seats + ' on the team';
-    body.appendChild(el('p', 'olead', 'Everyone on the team and who they report to. Tap anyone to open their desk.'));
+    body.appendChild(el('p', 'olead', 'Everyone on the team, when each one runs and what the run does, and who they report to. Tap anyone to open their desk.'));
+    runSheetInto(body);
+    body.appendChild(el('h3', null, 'Who reports to whom'));
     var kids = {}; all.forEach(function (k) { var b = orgParent(k); if (b !== 'mk' && !WHO[b]) b = 'ea'; (kids[b] = kids[b] || []).push(k); });
     var order = { pa: 0, cos: 1, ea: 2 };
     Object.keys(kids).forEach(function (b) { kids[b].sort(function (x, y) { return (x in order ? order[x] : 9) - (y in order ? order[y] : 9); }); });
@@ -2264,6 +2276,8 @@
       tags.appendChild(el('span', 'otag' + (place === 'Grok' ? ' grok' : ''), place));
       if (!m.builtin && m.status !== 'active') tags.appendChild(el('span', 'otag ' + (m.status === 'paused' ? 'off' : 'wait'), m.status === 'paused' ? 'Paused' : 'Being built'));
       var n = (kids[k] || []).length; if (n) tags.appendChild(el('span', 'otag', n + (n === 1 ? ' reports' : ' report') + ' here'));
+      var nx = nextRun(k), rq = runsOf(k).some(function (r) { return r.on.indexOf('request') >= 0; });
+      tags.appendChild(el('span', 'otag run', nx ? 'Next: ' + whenShort(nx.t, nx.r.about) + (nx.r.what ? ', ' + nx.r.what.toLowerCase() : '') : rq ? 'Runs when asked' : 'No set run time'));
       meta.appendChild(tags); b.appendChild(meta);
       b.addEventListener('click', function () { openView(k); });
       return b;
@@ -2290,12 +2304,300 @@
        seats === 8 ? 'The room is full; the next hire calls for a bigger room.' :
        'A team this size needs ' + g.now + (g.cap ? ' (up to ' + g.cap + ')' : '') + ', so Rowan suggests growing the office in his morning brief, for your yes.')));
   }
+  /* ---------- run times: each member's schedule, read from its Schedule line ---------- */
+  var DAYNAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+  var DAYSHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var SCHED_CACHE = {};
+  /**
+   * Read a Schedule line ("Weekdays at 7:39 am for the morning brief; 5:40 pm for the evening wrap") into runs:
+   * [{ on: ['weekdays' | 'daily' | 'request' | 'd0'..'d6' | 'm1'..'m31'], at: 'HH:MM' or '', about, what }].
+   * A piece with a time but no day takes the days of the piece before it. The line stays the record: what this
+   * cannot place still shows as written.
+   */
+  function parseSchedule(text) {
+    var src = String(text || '');
+    if (SCHED_CACHE[src]) return SCHED_CACHE[src];
+    var out = [], prev = null;
+    src.split(/;|,(?=\s*(?:and\s+)?(?:a\s+|the\s+)?(?:weekly|monthly|daily|weekdays|every|when|\d{1,2}(?:st|nd|rd|th)|(?:sun|mon|tues|wednes|thurs|fri|satur)days?\b))/i).forEach(function (raw) {
+      var s = raw.trim(), on = [], m, cut = s.search(/\bfor\b/i);
+      if (!s) return;
+      var low = (cut > 0 ? s.slice(0, cut) : s).toLowerCase(); // days are read before "for": "for the daily checks" is not a day
+      if (/\b(when\b[^.]*\bask(s|ed)?\b|when needed|on request|on demand|as needed)/.test(low)) on.push('request');
+      if (/\bweekdays?\b|monday to friday|mon(day)?\s*-\s*fri(day)?/.test(low)) on.push('weekdays');
+      if (/\b(daily|every day|each day)\b(?!\s+syncs?)/.test(low)) on.push('daily');
+      var dre = /\b(sun|mon|tues|wednes|thurs|fri|satur)days?\b/g;
+      while ((m = dre.exec(low))) { var n = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m[1]); if (on.indexOf('d' + n) < 0) on.push('d' + n); }
+      if (/month/.test(low)) { var md = /\b(\d{1,2})(?:st|nd|rd|th)\b/.exec(low); if (md && Number(md[1]) >= 1 && Number(md[1]) <= 31) on.push('m' + Number(md[1])); }
+      // Times: "7:39 am", "3 pm", "12:41"; a time with no am or pm takes the next one written ("12:41 and 3:41 pm").
+      var times = [], tre = /\b(\d{1,2})(?::(\d{2}))?(\s*[ap]\.?\s?m\.?)?(?![\d:]|st|nd|rd|th)/gi;
+      while ((m = tre.exec(s))) {
+        if (!m[2] && !m[3]) continue;
+        var h = Number(m[1]), mi = Number(m[2] || 0); if (h > 23 || mi > 59) continue;
+        times.push({ h: h, mi: mi, mer: m[3] ? (/p/i.test(m[3]) ? 'pm' : 'am') : '', about: /\b(about|around|roughly|~)\s*$/i.test(s.slice(0, m.index)) });
+      }
+      times.forEach(function (t, i) {
+        if (!t.mer) { for (var j = i + 1; j < times.length; j++) if (times[j].mer) { t.mer = times[j].mer; break; } }
+        if (t.mer === 'pm' && t.h < 12) t.h += 12; else if (t.mer === 'am' && t.h === 12) t.h = 0;
+      });
+      if (!on.length && times.length && prev) on = prev.slice();
+      if (!on.length && !times.length) return;
+      // What the run does: the words after "for", or what is left once the days and times are taken out.
+      var f = /\bfor\s+(.+)$/i.exec(s);
+      var what = f ? f[1] : s.replace(tre, ' ')
+        .replace(/\b(weekdays?|daily(?!\s+syncs?)|every day|each day|weekly|monthly|on request|on demand|as needed|when needed|when\b.*\bask(s|ed)?)\b/gi, ' ')
+        .replace(/\b(on\s+)?(sun|mon|tues|wednes|thurs|fri|satur)days?\b/gi, ' ')
+        .replace(/\b(the\s+)?\d{1,2}(st|nd|rd|th)(\s+of\s+(each|every|the)\s+month)?\b/gi, ' ')
+        .replace(/\b(at|about|around|on|by|in the (morning|afternoon|evening)|morning|afternoon|evening)\b/gi, ' ');
+      what = what.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.\-–:]*((the|a|an|and|to)\s+)*/i, '').replace(/[\s,.\-–:]+$/, '').replace(/\s*\b(and|by|on|to)$/i, '').replace(/^(and)\s+/i, '').replace(/[\s,]+$/, '').trim();
+      what = what.charAt(0).toUpperCase() + what.slice(1);
+      if (times.length) times.forEach(function (t) { out.push({ on: on, at: pad2(t.h) + ':' + pad2(t.mi), about: t.about, what: what.slice(0, 80) }); });
+      else out.push({ on: on, at: '', about: false, what: what.slice(0, 80) });
+      prev = on;
+    });
+    SCHED_CACHE[src] = out;
+    return out;
+  }
+  /** A member's runs: its own Schedule line, or for Pia and Sloane the office's shared routine. */
+  function runsOf(k) { return WHO[k] ? parseSchedule(WHO[k].schedule) : []; }
+  /** True when a run is set for that date. */
+  function runOnDay(r, d) {
+    if (!r.at) return false;
+    var dow = d.getDay();
+    return r.on.some(function (o) { return o === 'daily' || (o === 'weekdays' && dow >= 1 && dow <= 5) || o === 'd' + dow || o === 'm' + d.getDate(); });
+  }
+  /** "7:39 am" from "07:39". */
+  function clockOf(at) { var p = String(at).split(':'), h = Number(p[0]); return (h % 12 || 12) + ':' + p[1] + ' ' + (h < 12 ? 'am' : 'pm'); }
+  /** When a run happens, in words: "Weekdays at 7:39 am", "Fridays at about 6:30 pm", "When asked". */
+  function runWhen(r) {
+    if (r.on.indexOf('request') >= 0) return 'When asked';
+    var days = r.on.map(function (o) {
+      if (o === 'weekdays') return 'Weekdays'; if (o === 'daily') return 'Every day';
+      if (o.charAt(0) === 'd') return DAYNAMES[Number(o.slice(1))];
+      var n = Number(o.slice(1)); return 'The ' + n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th') + ' of the month';
+    }).join(' and ');
+    return days + (r.at ? ' at ' + (r.about ? 'about ' : '') + clockOf(r.at) : '');
+  }
+  /** The moment a run starts on a date. */
+  function runTime(r, d) { var p = r.at.split(':'); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(p[0]), Number(p[1])).getTime(); }
+  /** Every member's timed runs on one date, in time order; the same run shared by two members is one row. */
+  function runsOnDay(d) {
+    var rows = [];
+    Object.keys(WHO).forEach(function (k) {
+      runsOf(k).forEach(function (r) {
+        if (!runOnDay(r, d)) return;
+        var same = rows.filter(function (x) { return x.at === r.at && x.what.toLowerCase() === r.what.toLowerCase(); })[0];
+        if (same) { if (same.who.indexOf(k) < 0) same.who.push(k); return; }
+        rows.push({ at: r.at, about: r.about, what: r.what, who: [k], t: runTime(r, d) });
+      });
+    });
+    return rows.sort(function (a, b) { return a.t - b.t; });
+  }
+  /** A member's next timed run after now, within five weeks, or null. */
+  function nextRun(k) {
+    var now = Date.now(), base = new Date(), rs = runsOf(k).filter(function (r) { return r.at; });
+    for (var i = 0; i < 36 && rs.length; i++) {
+      var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i), best = null;
+      rs.forEach(function (r) { if (!runOnDay(r, d)) return; var t = runTime(r, d); if (t > now && (!best || t < best.t)) best = { t: t, r: r }; });
+      if (best) return best;
+    }
+    return null;
+  }
+  /** "Today 5:40 pm", "Tomorrow 7:39 am", "Mon 7:39 am". */
+  function whenShort(t, about) {
+    var d = new Date(t), today = new Date(), day = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 864e5);
+    return (day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : DAYSHORT[d.getDay()] + ' ' + d.getDate()) + ' ' + (about ? 'about ' : '') + clockOf(pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
+  }
+  /** Whether a member reported (Run Log or the live feed) within three hours after a run's start. */
+  function runSeen(k, t) {
+    var lo = t - 10 * 60000, hi = t + 3 * 3600000;
+    return S.runs.some(function (r) { return r.who === k && r.at >= lo && r.at <= hi; }) ||
+      HUB.events.some(function (e) { var a = Date.parse(e.at); return e.bot === k && a >= lo && a <= hi; });
+  }
+  var RUNDAY = 0; // the run sheet's day: 0 today, up to 6 days ahead
+  /** The run sheet on the org chart: every member's set runs on one day, what each does, and whether it reported. */
+  function runSheetInto(body) {
+    var base = new Date(), d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + RUNDAY), now = Date.now();
+    body.appendChild(el('h3', null, 'Run sheet'));
+    var chips = el('div', 'daychips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Day');
+    for (var i = 0; i < 7; i++) (function (i) {
+      var dd = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      var b = el('button', 'daychip', i === 0 ? 'Today' : DAYSHORT[dd.getDay()] + ' ' + dd.getDate()); b.type = 'button';
+      b.setAttribute('aria-pressed', i === RUNDAY ? 'true' : 'false');
+      b.addEventListener('click', function () { RUNDAY = i; render(); });
+      chips.appendChild(b);
+    })(i);
+    body.appendChild(chips);
+    var rows = runsOnDay(d), ul = el('ul', 'rows runsheet'), nextShown = false;
+    if (!rows.length) ul.appendChild(el('li', 'empty', 'No set runs on this day.'));
+    rows.forEach(function (r) {
+      var li = el('li', 'item runrow'), tm = el('div', 'rtime', (r.about ? '~' : '') + clockOf(r.at));
+      var faces = el('div', 'rfaces'); r.who.forEach(function (k) { var f = faceOf(k); if (!WHO[k].builtin) tint(f, k); else f.classList.add('who-' + k); faces.appendChild(f); });
+      var txt = el('div', 'rtext'); txt.appendChild(el('strong', null, r.who.map(function (k) { return WHO[k].name; }).join(' & ')));
+      txt.appendChild(el('span', null, r.what || 'Scheduled run'));
+      var st;
+      if (r.t > now) { st = nextShown ? el('span', 'st', 'Later') : el('span', 'st wait', 'Next'); nextShown = true; }
+      else { var seen = r.who.some(function (k) { return runSeen(k, r.t); }); st = el('span', 'st' + (seen ? ' go' : ''), seen ? 'Reported' : 'No report seen'); }
+      li.appendChild(tm); li.appendChild(faces); li.appendChild(txt); li.appendChild(st);
+      li.addEventListener('click', function () { openView(r.who[0]); }); li.setAttribute('role', 'button'); li.tabIndex = 0;
+      li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openView(r.who[0]); } });
+      ul.appendChild(li);
+    });
+    body.appendChild(ul);
+    // Work with no set time: on request, or a schedule line the sheet could not place.
+    var asked = [], loose = [];
+    Object.keys(WHO).forEach(function (k) {
+      var rs = runsOf(k), req = rs.filter(function (r) { return r.on.indexOf('request') >= 0; });
+      if (req.length) asked.push(WHO[k].name + ' (' + req.map(function (r) { return (r.what || 'when asked').toLowerCase(); }).join(', ') + ')');
+      if (WHO[k].schedule && !rs.some(function (r) { return r.at; }) && !req.length) loose.push(WHO[k].name + ': ' + WHO[k].schedule);
+    });
+    if (asked.length) body.appendChild(el('p', 'stamp', 'When asked: ' + asked.join('; ') + '.'));
+    loose.forEach(function (t) { body.appendChild(el('p', 'stamp', 'No set time yet, ' + t)); });
+    body.appendChild(el('p', 'stamp', 'Read from each member\'s Schedule line (Edit profile). Reported means a Run Log entry or a live event within three hours of the start.'));
+  }
+  /* ---------- a member's popup in the Office view: what waits on MK, as message bubbles ---------- */
+  // Skipped bubbles are remembered on this device only (like the layout), for three weeks; the item itself stays on the desk.
+  var SKIP = {};
+  try { SKIP = JSON.parse(localStorage.getItem('mkc-office-skips') || '{}') || {}; Object.keys(SKIP).forEach(function (k) { if (!(SKIP[k] > Date.now() - 21 * 864e5)) delete SKIP[k]; }); } catch (e) { SKIP = {}; }
+  function saveSkips() { try { localStorage.setItem('mkc-office-skips', JSON.stringify(SKIP)); } catch (e) { /* this device only */ } }
+  /**
+   * Everything from one member that waits on MK: changes to approve, unanswered recap questions, Daily Sync items,
+   * and, once the hub is on, its drafts, flags and failures from the last week that no later "done" on the same job closed.
+   * n is how many the item counts for (a recap with three changes counts three, as on the Requests tab).
+   */
+  function pendingFor(w, withSkipped) {
+    var out = [], wo = waitingOn(w);
+    wo.approvals.forEach(function (x) { out.push({ key: 'ap:' + x.id + ':' + x.list.length, kind: 'approve', icon: 'check', n: x.list.length, x: x,
+      text: x.list.length + (x.list.length === 1 ? ' change' : ' changes') + ' to approve: ' + x.list.map(function (a) { return a.summary; }).slice(0, 2).join(' · '),
+      meta: x.conv ? 'From "' + (x.conv.title || 'a conversation') + '"' : 'From a conversation' }); });
+    wo.qs.forEach(function (q) { out.push({ key: 'q:' + q.conv.id + ':' + q.i, kind: 'question', icon: 'info', n: 1, q: q, text: q.cx.q,
+      meta: 'A question from "' + (q.conv.title || 'a conversation') + '", ' + fmt(Date.parse(q.conv.ended_at || q.conv.started_at)) }); });
+    wo.sync.forEach(function (t) { out.push({ key: 'sync:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'On the Daily Sync' }); });
+    HUB.events.forEach(function (e) {
+      if (e.bot !== w || ['draft', 'flag', 'fail'].indexOf(e.kind) < 0) return;
+      var at = Date.parse(e.at);
+      if (e.job && HUB.events.some(function (o) { return o.bot === w && o.job === e.job && o.kind === 'done' && Date.parse(o.at) > at; })) return;
+      out.push({ key: 'ev:' + e.id, kind: 'event', icon: KIND[e.kind][1], n: 1, e: e, text: String(e.what || '').slice(0, 200), meta: KIND[e.kind][0] + ', ' + ago(at) });
+    });
+    return withSkipped ? out : out.filter(function (it) { return !SKIP[it.key]; });
+  }
+  /** The number on a member's badge: what waits on MK from it, less what was skipped. */
+  function pendingCount(w) { return pendingFor(w).reduce(function (n, it) { return n + it.n; }, 0); }
+  var POP = null; // { w, node, back, from }: the popup on screen
+  function closePop(then) {
+    if (!POP) { if (then) then(); return; }
+    var p = POP; POP = null;
+    document.removeEventListener('keydown', popKeys, true);
+    var quick = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    p.back.classList.add('out');
+    setTimeout(function () { if (p.back.parentNode) p.back.parentNode.removeChild(p.back); }, quick ? 0 : 170);
+    if (then) then(); else if (p.from && p.from.focus) p.from.focus();
+  }
+  function popKeys(ev) {
+    if (!POP) return;
+    if (ev.key === 'Escape') { ev.preventDefault(); closePop(); return; }
+    if (ev.key === 'Tab') { // keep the focus inside the popup
+      var f = POP.node.querySelectorAll('button, input, a[href]'); if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    }
+  }
+  /** Go to a member's desk from the popup. */
+  function popToDesk(w, tab) { closePop(function () { if (tab) TAB[w] = tab; openView(w); }); }
+  /**
+   * Open a member's popup: its face, a greeting bubble and one bubble per item waiting on MK, each with a way to
+   * act on it and a Skip. Opened by a tap, so it animates in (none under reduced motion).
+   */
+  function openPop(w, from) {
+    if (POP) closePop();
+    var m = WHO[w]; if (!m) return;
+    var back = el('div', 'popback'), box = el('div', 'pop' + (m.builtin ? ' who-' + w : ''));
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'pop-name');
+    if (!m.builtin) tint(box, w);
+    POP = { w: w, node: box, back: back, from: from || null };
+    back.addEventListener('click', function (ev) { if (ev.target === back) closePop(); });
+    document.addEventListener('keydown', popKeys, true);
+    fillPop(w, box, true);
+    back.appendChild(box); document.body.appendChild(back);
+    var x = box.querySelector('.popx'); if (x) x.focus();
+  }
+  /** Draw (or redraw after a skip or an answer) the popup's contents. Only the first drawing animates. */
+  function fillPop(w, box, first) {
+    var m = WHO[w], items = pendingFor(w), all = pendingFor(w, true), total = items.reduce(function (n, it) { return n + it.n; }, 0);
+    box.textContent = ''; box.classList.toggle('still', !first);
+    var head = el('div', 'pop-h'), face = faceOf(w); face.classList.add('popface'); head.appendChild(face);
+    var hm = el('div', 'pop-m'), nm = el('strong', null, m.name); nm.id = 'pop-name'; hm.appendChild(nm); hm.appendChild(el('small', null, m.title));
+    var nx = nextRun(w); hm.appendChild(el('span', 'stamp', nx ? 'Next run: ' + whenShort(nx.t, nx.r.about) + (nx.r.what ? ', ' + nx.r.what.toLowerCase() : '') : (m.schedule ? m.schedule : 'Works when asked')));
+    head.appendChild(hm);
+    var x = ibtn('more popx', 'x', ''); x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { closePop(); }); head.appendChild(x);
+    box.appendChild(head);
+    var ul = el('ul', 'bubs'), i = 0;
+    function bubble(cls, text, meta) {
+      var li = el('li', 'bub' + (cls ? ' ' + cls : '')); li.style.setProperty('--i', String(i++));
+      li.appendChild(el('div', 'bt', text)); if (meta) li.appendChild(el('div', 'bm', meta));
+      ul.appendChild(li); return li;
+    }
+    bubble('hello', total ? (total === 1 ? 'One thing is waiting on you from me.' : total + ' things are waiting on you from me.') : 'Nothing from me is waiting on you right now.', '');
+    items.forEach(function (it) {
+      var li = bubble('it', it.text, it.meta), acts = el('div', 'bact');
+      if (it.kind === 'approve') {
+        var ob = ibtn('askbtn', 'slides', it.x.conv ? 'Open the recap' : 'Open the desk');
+        ob.addEventListener('click', function () { closePop(function () { openView(w); if (it.x.conv) openPast(w, it.x.conv); }); }); acts.appendChild(ob);
+      } else if (it.kind === 'question') {
+        var ab = ibtn('askbtn', 'pencil', 'Answer'); acts.appendChild(ab);
+        ab.addEventListener('click', function () {
+          ab.remove();
+          var f = el('form', 'ask popask'), inp = el('input'), sv = setLabel(el('button', 'btn primary'), 'check', 'Save');
+          inp.type = 'text'; inp.maxLength = 400; inp.id = 'pq-' + w + '-' + it.q.conv.id.slice(0, 8) + '-' + it.q.i; inp.placeholder = 'Your answer'; inp.setAttribute('aria-label', 'Answer: ' + it.q.cx.q); sv.type = 'submit';
+          f.appendChild(inp); f.appendChild(sv); li.insertBefore(f, acts); inp.focus();
+          f.addEventListener('submit', async function (ev) {
+            ev.preventDefault(); var a = inp.value.trim(); if (!a) return;
+            it.q.cx.a = a; it.q.cx.saved = true; sv.disabled = true;
+            var r = await sb.from('office_conversations').update({ recap: it.q.conv.recap, updated_at: new Date().toISOString() }).eq('id', it.q.conv.id);
+            if (r.error) { it.q.cx.saved = false; sv.disabled = false; notice('Your answer was not saved. Check your connection.'); return; }
+            dropBubble(li, w);
+          });
+        });
+      } else if (it.kind === 'sync' && /^https:\/\//.test(String(it.t.url || ''))) {
+        var oc = setLabel(el('a', 'askbtn'), 'external', 'Open in ClickUp'); oc.href = it.t.url; oc.target = '_blank'; oc.rel = 'noopener'; acts.appendChild(oc);
+      } else {
+        var od = ibtn('askbtn', 'chevR', it.kind === 'event' ? 'See it on the desk' : 'Open the desk');
+        od.addEventListener('click', function () { popToDesk(w, it.kind === 'event' ? 'activity' : 'requests'); }); acts.appendChild(od);
+      }
+      var sk = ibtn('linkbtn', 'skip', 'Skip'); sk.setAttribute('aria-label', 'Skip: ' + it.text.slice(0, 60));
+      sk.addEventListener('click', function () { SKIP[it.key] = Date.now(); saveSkips(); dropBubble(li, w); });
+      acts.appendChild(sk); li.appendChild(acts);
+    });
+    box.appendChild(ul);
+    var runs = runsOf(w);
+    if (runs.length) {
+      var sc = el('details', 'popsched'); sc.appendChild(el('summary', null, 'Schedule'));
+      var rl = el('ul', 'plain'); runs.forEach(function (r) { rl.appendChild(el('li', null, runWhen(r) + (r.what ? ': ' + r.what : ''))); }); sc.appendChild(rl);
+      box.appendChild(sc);
+    }
+    var foot = el('div', 'row popfoot'), desk = ibtn('btn primary', 'chevR', 'Open ' + m.name + '\'s desk');
+    desk.addEventListener('click', function () { popToDesk(w); }); foot.appendChild(desk);
+    var skipped = all.filter(function (it) { return SKIP[it.key]; });
+    if (skipped.length) {
+      var bk = ibtn('linkbtn', 'refresh', 'Bring back ' + skipped.length + ' skipped');
+      bk.addEventListener('click', function () { skipped.forEach(function (it) { delete SKIP[it.key]; }); saveSkips(); fillPop(w, box, false); render(); });
+      foot.appendChild(bk);
+    }
+    box.appendChild(foot);
+    box.appendChild(el('p', 'stamp', 'Skip hides a bubble here and on the badge, on this device. It stays on ' + m.name + '\'s Requests tab.'));
+  }
+  /** Take a handled or skipped bubble away (it slides out, unless reduced motion), then redraw the popup and the badges. */
+  function dropBubble(li, w) {
+    var quick = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    li.classList.add('gone');
+    setTimeout(function () { if (POP && POP.w === w) fillPop(w, POP.node, false); render(); }, quick ? 0 : 220);
+  }
   /** Draw the room once and wire its objects; each one opens its part of the office. */
   function buildScene(room) {
     room.innerHTML = SCENE; // fixed markup above
     function act(g) {
       var v = g.getAttribute('data-open');
-      if (v === '__cards') setLayout('cards'); else if (v) openView(v);
+      if (v === '__cards') setLayout('cards'); else if (WHO[v]) openPop(v, g); else if (v) openView(v);
     }
     room.addEventListener('click', function (ev) { var g = ev.target.closest && ev.target.closest('.obj'); if (g) act(g); });
     room.addEventListener('keydown', function (ev) {
@@ -2416,10 +2718,11 @@
     $('sc-hh').setAttribute('transform', 'rotate(' + (hr * 30).toFixed(1) + ' 290 60)');
     $('sc-mh').setAttribute('transform', 'rotate(' + (now.getMinutes() * 6) + ' 290 60)');
     ['pa', 'ea'].forEach(function (w) {
-      var p = S.per[w], st = CONV[w] ? 'working' : stateOf(w), n = p.waiting || p.requests.filter(function (t) { return !isDone(t); }).length;
+      var st = CONV[w] ? 'working' : stateOf(w), n = pendingCount(w);
       $('sc-' + w).setAttribute('class', 'av ' + st);
       setT('sc-' + w + '-bub', n > 0 ? (n > 9 ? '9+' : String(n)) : '!');
-      var say = CONV[w] ? 'talking' : st === 'working' ? 'working' : st === 'waiting' ? n + ' for you' : '';
+      badge('sc-' + w, n);
+      var say = CONV[w] ? 'talking' : st === 'working' ? 'working' : n > 0 ? n + ' for you' : st === 'waiting' ? 'waiting' : '';
       setT('sc-' + w + '-tag', WHO[w].name + (say ? ' · ' + say : ''));
       $('sc-' + w + '-obj').setAttribute('aria-label', WHO[w].name + ', ' + softTitle(WHO[w].title) + (say ? ', ' + say : ''));
     });
@@ -2427,18 +2730,21 @@
     badge('sc-tray', S.openSync.length);
     badge('sc-log', issueCount());
     // The team wall: up to six frames; past that, the sixth frame offers the full list.
+    var soon = null; Object.keys(WHO).forEach(function (k) { var r = nextRun(k); if (r && (!soon || r.t < soon.t)) soon = { t: r.t, r: r.r, who: [k] }; else if (r && soon && r.t === soon.t && r.r.what === soon.r.what) soon.who.push(k); });
+    setT('sc-teamlab', soon ? ('ORG CHART · NEXT RUN ' + whenShort(soon.t, soon.r.about).replace(/^Today /, '') + ' · ' + soon.who.map(function (k) { return WHO[k].name; }).join(' & ')).toUpperCase().slice(0, 54) : 'ORG CHART · TEAM');
     var wall = $('sc-team'); wall.textContent = '';
     var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; });
     if (!bots.length) wall.appendChild(svgEl('text', { class: 'walllab soft', x: 58, y: 166 }, 'Bots you hire hang here'));
     var shown = bots.length > 6 ? bots.slice(0, 5) : bots;
     shown.forEach(function (k, i) {
-      var m = WHO[k], x = 58 + i * 46, g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + (m.status === 'building' ? ', being built' : m.status === 'paused' ? ', paused' : '') });
+      var m = WHO[k], x = 58 + i * 46, pn = pendingCount(k), g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + (m.status === 'building' ? ', being built' : m.status === 'paused' ? ', paused' : '') + (pn ? ', ' + pn + ' waiting on you' : '') });
       var c = m.color ? 'var(--c' + m.color + ')' : 'var(--muted)', cs = m.color ? 'var(--c' + m.color + 's)' : 'var(--paper)';
       g.appendChild(svgEl('rect', { x: x, y: 142, width: 38, height: 44, rx: 4, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2 }));
       g.appendChild(svgEl('circle', { cx: x + 19, cy: 164, r: 13, fill: cs }));
       g.appendChild(svgEl('text', { class: 'ini', x: x + 19, y: 168.5, 'text-anchor': 'middle', fill: c }, m.name.split(/\s+/).map(function (q) { return q.charAt(0); }).join('').slice(0, 2).toUpperCase()));
-      if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 34, cy: 146, r: 5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
+      if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 34, cy: 182, r: 5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
       g.appendChild(svgEl('rect', { class: 'hl', x: x - 3, y: 139, width: 44, height: 50, rx: 6 }));
+      if (pn) { g.appendChild(svgEl('circle', { class: 'bd', cx: x + 35, cy: 143, r: 9, fill: 'var(--bad)' })); g.appendChild(svgEl('text', { class: 'bdt sm', x: x + 35, y: 146.5, 'text-anchor': 'middle' }, pn > 99 ? '99+' : String(pn))); }
       wall.appendChild(g);
     });
     if (bots.length > 6) {
@@ -2446,6 +2752,8 @@
       more.appendChild(svgEl('rect', { x: x6, y: 142, width: 38, height: 44, rx: 4, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
       more.appendChild(svgEl('text', { class: 'ini', x: x6 + 19, y: 168.5, 'text-anchor': 'middle', fill: 'var(--ink)' }, '+' + (bots.length - 5)));
       more.appendChild(svgEl('rect', { class: 'hl', x: x6 - 3, y: 139, width: 44, height: 50, rx: 6 }));
+      var hn = bots.slice(5).reduce(function (s2, k) { return s2 + pendingCount(k); }, 0);
+      if (hn) { more.appendChild(svgEl('circle', { class: 'bd', cx: x6 + 35, cy: 143, r: 9, fill: 'var(--bad)' })); more.appendChild(svgEl('text', { class: 'bdt sm', x: x6 + 35, y: 146.5, 'text-anchor': 'middle' }, hn > 99 ? '99+' : String(hn))); }
       wall.appendChild(more);
     }
     Array.prototype.forEach.call(room.querySelectorAll('.obj'), function (g) { g.classList.toggle('on', g.getAttribute('data-open') === view); });

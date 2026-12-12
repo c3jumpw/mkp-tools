@@ -15,6 +15,7 @@
     v8  2026-12-10  Latest update card; Talk in Claude.
     v9  2026-12-11  Team hub: the pulse on a bot's frame when it reports live.
     v10 2026-12-11  Org chart: a tree of everyone under MK, with connecting lines.
+    v11 2026-12-12  Run sheet on the org chart; a member's popup with message bubbles; small badges.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -373,3 +374,42 @@ a.more{color:var(--ink);text-decoration:none}
 .otag{font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:0 7px;color:var(--muted)}
 .otag.grok{border-color:var(--ink);color:var(--ink)}
 .otag.wait{border-color:var(--warn);color:var(--warn)}.otag.off{color:var(--muted);border-style:dashed}
+
+/* v11 · Run sheet on the org chart: one row per run, time first. */
+.daychips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.daychip{flex:none;font-size:12.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:var(--card);color:var(--muted);cursor:pointer}
+.daychip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.runsheet .runrow{display:grid;grid-template-columns:62px auto minmax(0,1fr) auto;align-items:center;gap:10px;cursor:pointer}
+.runsheet .runrow:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.rtime{font-family:var(--mono);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.rfaces{display:flex}.rfaces .face{width:30px;height:30px;border-radius:50%;background:var(--me-soft,var(--paper));overflow:hidden;display:grid;place-items:center;color:var(--me,var(--muted));border:2px solid var(--card)}
+.rfaces .face+.face{margin-left:-10px}.rfaces .face svg{width:78%}.rfaces .face.drawn{place-items:end center}.rfaces .face.drawn svg{width:100%}.rfaces .initials{font-size:11px}
+.rtext{display:flex;flex-direction:column;min-width:0}.rtext strong{font-size:14px}.rtext span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.otag.run{border-color:var(--me,var(--line));color:var(--ink)}
+.bdt.sm{font-size:9px}
+
+/* v11 · A member's popup in the Office view: the face, then message bubbles that come in one after another. */
+.popback{position:fixed;inset:0;z-index:60;background:rgba(10,14,24,.5);display:grid;place-items:center;padding:16px;animation:fadeIn .18s ease-out}
+.popback.out{animation:popFade .17s ease-in forwards}
+.pop{width:min(440px,100%);max-height:min(88vh,680px);overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-top:6px solid var(--me,var(--ink));border-radius:18px;padding:16px;box-shadow:0 18px 48px rgba(0,0,0,.28);animation:popIn .28s cubic-bezier(.2,.8,.3,1.15)}
+.pop-h{display:flex;align-items:center;gap:12px}
+.pop-h .popface{width:68px;height:68px;flex:none;border-radius:50%;background:var(--me-soft,var(--paper));overflow:hidden;display:grid;place-items:center;color:var(--me,var(--muted));animation:popFace .45s .05s cubic-bezier(.2,.8,.3,1.4) both}
+.pop-h .popface svg{width:76%}.pop-h .popface.drawn{place-items:end center}.pop-h .popface.drawn svg{width:100%}.pop-h .popface .initials{font-size:22px}
+.pop-m{display:flex;flex-direction:column;min-width:0;flex:1}.pop-m strong{font-family:var(--display);font-size:20px;line-height:1.1;color:var(--me,var(--ink))}.pop-m small{color:var(--muted)}
+.pop-h .popx{flex:none;margin-top:0;align-self:flex-start}
+.bubs{list-style:none;margin:14px 0 8px;padding:0;display:flex;flex-direction:column;gap:9px}
+.bub{position:relative;max-width:92%;background:var(--me-soft,var(--paper));border-radius:16px 16px 16px 5px;padding:9px 12px;animation:bubIn .34s cubic-bezier(.2,.8,.3,1.15) both;animation-delay:calc(var(--i,0) * 90ms + 160ms)}
+.bub.hello{font-weight:600}
+.bub .bt{overflow-wrap:anywhere}.bub .bm{font-size:12px;color:var(--muted);margin-top:2px}
+.bub .bact{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.bub .popask{display:flex;gap:6px;margin-top:8px}.bub .popask input{flex:1;min-width:0}
+.bub.gone{animation:bubOut .2s ease-in forwards}
+.pop.still,.pop.still .bub,.pop.still .popface{animation:none}
+.popsched{margin:6px 0;font-size:13.5px}.popsched summary{cursor:pointer;font-weight:600}.popsched ul{margin:6px 0 0;padding-left:18px}
+.popfoot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:10px 0 4px}
+@keyframes popIn{from{opacity:0;transform:translateY(16px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes popFade{to{opacity:0}}
+@keyframes popFace{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@keyframes bubIn{from{opacity:0;transform:translateY(8px) scale(.92);transform-origin:left bottom}to{opacity:1;transform:none}}
+@keyframes bubOut{to{opacity:0;transform:translateX(24px) scale(.96)}}
+@media (prefers-reduced-motion:reduce){.popback,.pop,.bub,.pop-h .popface{animation:none}}

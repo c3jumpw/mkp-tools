@@ -13,6 +13,7 @@
     v10 2026-12-11  Team hub: Chief of Staff seat, role templates, Grok platform, live feed, Directives.
     v11 2026-12-11  Bot loop: bot-to-bot directives, coach and bot creator seats, the Grok bridge.
     v12 2026-12-11  The browser desk for Grok (api/desk.js), supervisor keys, review events.
+    v13 2026-12-12  Run sheet on the org chart; member popups and pending badges in the Office view.
 -->
 # MKC office
 
@@ -47,6 +48,23 @@ tile in the Team layout. It draws everyone under MK from `office_staff`
 so a new hire shows up on its own. Tap anyone to open their desk. Its last
 line counts the seats and names the next office stage (room 8, bigger
 room 12, sections 20, floors 40), which Rowan raises in his morning brief.
+
+The org chart also carries the **run sheet**: every member's runs for a day
+(today by default, or any of the next six), with the time, what the run does
+and whether it reported (a Run Log entry or a live event within three hours of
+the start). Each member's next run shows on its card, and the wall label names
+the next run in the office. It is read from each member's Schedule line
+(Edit profile), written like "Weekdays at 7:39 am for the morning brief;
+Fridays at 1:10 pm for the report; builds when asked". Pia's and Sloane's
+shared routine is written in `app.js`.
+
+In the Office view, tapping Pia, Sloane or a bot's frame opens a **popup**:
+its face, then one message bubble per item waiting on MK (changes to approve,
+recap questions, Daily Sync items, and its drafts, flags and failures from the
+hub). Each bubble can be acted on (answer in place, open the recap, open in
+ClickUp or on the desk) or skipped. A red **badge** above each one counts
+those items. Skipping is remembered on that device for three weeks and never
+removes the item from the member's Requests tab.
 
 A team member's sheet leads with the Plus (or the open conversation).
 Model, timer and spoken replies sit behind ⋯; a dot on ⋯ means a temporary
