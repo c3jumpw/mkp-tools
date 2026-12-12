@@ -43,3 +43,13 @@ create policy "own rows" on public.office_routes for all to authenticated
   with check ((user_id = (select auth.uid())) and (select public.office_is_member()));
 revoke all on public.office_routes from anon;
 grant select, insert, update, delete on public.office_routes to authenticated;
+
+-- Chat recaps reach the office live (the hub's Latest discussion and Waiting on you), like runs.
+-- Realtime keeps row-level security, so each member still sees only their own rows.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'office_conversations') then
+    alter publication supabase_realtime add table public.office_conversations;
+  end if;
+end $$;

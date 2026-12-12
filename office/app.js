@@ -110,7 +110,8 @@
  *                   and on each bot's badge. Bots route requests by office_routes (request intake rule
  *                   in every contract), so the task system can change in one place.
  *   v21 2026-12-12  A Talk button on every member's popup, beside Open desk: it opens the member's chat
- *                   in Claude when one is set, otherwise opens the desk and starts a talk with the mic on.
+ *                   in Claude when one is set, otherwise opens the desk and starts a talk with the mic on. Chat
+ *                   recaps reach the hub and Waiting on you live, like runs.
  * =========================================================================
  */
 (function () {
@@ -2877,15 +2878,18 @@
     var j = await sb.from('office_jobs').select('id,bot,job,what,days,month_day,at,routine,channel,needs,active');
     ACT.ready = true; ACT.health = h.data || []; ACT.board = b.error ? [] : (b.data || []); ACT.runs = r.error ? [] : (r.data || []); ACT.jobs = j.error ? [] : (j.data || []);
     if (!ACT.chan && sb.channel) {
-      // A finished run changes the board and the health; reload once the burst of writes settles.
-      ACT.chan = sb.channel('office-runs').on('postgres_changes', { event: '*', schema: 'public', table: 'office_runs' }, function () {
+      // A finished run changes the board and the health, and a new chat recap changes Latest discussion and
+      // Waiting on you; reload once the burst of writes settles.
+      var reload = function () {
         clearTimeout(ACT.timer);
         ACT.timer = setTimeout(async function () {
           await loadActivity();
           var a = document.activeElement;
-          if (view === 'hub' && !busy && !REC && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
+          if ((view === 'hub' || view === 'tray') && !busy && !REC && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
         }, 1500);
-      }).subscribe();
+      };
+      ACT.chan = sb.channel('office-runs').on('postgres_changes', { event: '*', schema: 'public', table: 'office_runs' }, reload)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'office_conversations' }, reload).subscribe();
     }
   }
   /** The set runs of one day (0 today, -1 yesterday), one row per bot: { bot, job, what, due, state, summary, waiting, run, needs }. */
