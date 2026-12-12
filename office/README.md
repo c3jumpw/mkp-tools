@@ -19,6 +19,7 @@
     v16 2026-12-12  Latest discussion on each bot's card; the end-of-chat recap rule.
     v17 2026-12-12  Waiting on you from everywhere, once each; request intake and office_routes.
     v18 2026-12-12  A Talk button on every popup, beside Open desk.
+    v19 2026-12-12  Each bot's Claude Duet channel in its own field, office_staff.chat_link.
 -->
 # Office MKP
 
@@ -322,7 +323,7 @@ network holds back the stream, the server's single JSON answer still works.
 
 Conversations happen in Claude; the office is the hub that shows what each
 member did. A member with a Claude link (Pia's and Sloane's in their ⋯ menu,
-a bot's in Edit profile) opens on its latest update (the newest logged
+a bot's Claude chat field, `chat_link`, in Edit profile) opens on its latest update (the newest logged
 conversation: its change log, newest first, and its next steps) and a
 "Talk with <name> in Claude" button. Talking in the office itself is still
 there, behind "Talk here instead".
@@ -348,7 +349,9 @@ The instructions are built from the same code as the office's prompts, so
 copy them again after the office changes.
 
 Each member can have a Claude chat or project: Pia's and Sloane's
-addresses are set in their ⋯ menu, a bot's is its link in the registry. The
+addresses are set in their ⋯ menu, a bot's is its `chat_link` (its Claude Duet
+channel); `link` stays "where it works", such as a ClickUp list, and is never
+taken for a chat unless it is a claude.ai address. The
 chat icon in the sheet's header opens it. Chats in Claude run on the Claude
 plan, not on the API key.
 
