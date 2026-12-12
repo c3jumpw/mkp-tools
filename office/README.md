@@ -17,6 +17,7 @@
     v14 2026-12-12  Renamed Office MKP; faster start; long caching for vendor/ and icons/.
     v15 2026-12-12  Activity hub, office_runs and office_jobs (office_activity_hub).
     v16 2026-12-12  Latest discussion on each bot's card; the end-of-chat recap rule.
+    v17 2026-12-12  Waiting on you from everywhere, once each; request intake and office_routes.
 -->
 # Office MKP
 
@@ -193,6 +194,21 @@ holds the working parts:
   with MK wraps up, write one `office_conversations` row (title and a short
   recap with asked, did, next, waiting and priv), and update that row if the
   chat goes on. It is one insert with no extra model run.
+- **Request intake** (after `office_task_routing`). Every bot's contract
+  carries one rule: a request that outlives the chat, has a due date, needs
+  someone else or waits on MK becomes an item, filed where the routing map
+  (`office_routes`) says. Bots name kinds of request, not list ids. An item
+  that waits on MK gets the marker from the route "waiting" (today the ClickUp
+  tag waiting-on-mk).
+- **Waiting on you, from everywhere.** The Waiting on you tile, the hub and
+  each bot's badge show one list: changes to approve, questions and waiting
+  lines from chat recaps, drafts and flags from runs, the Daily Sync, and any
+  ClickUp item with the waiting marker. An item found in two places shows
+  once. Nothing runs a model for this; the office reads it when it loads.
+- **Swapping the task system.** ClickUp is the task system for now. Where
+  requests go lives only in `office_routes`, and the office's task calls only
+  in `api/clickup.js`, which already prefers MKC Core when it is set up.
+  Moving to Core changes those two places, not each bot's playbook.
 - **Directives.** The Team log's Directives tab posts an update to a bot, a
   team or everyone and shows who has read it. A directive never widens a bot's
   rules.

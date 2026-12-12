@@ -104,6 +104,11 @@
  *                   (what MK asked, what it did, next steps, what waits on him, a link back), private
  *                   ones shown as Private chat only. Every bot's contract carries the end-of-chat recap
  *                   rule (one office_conversations row), and the pick-up query returns its new fields.
+ *   v20 2026-12-12  Everything waiting on MK in one list, each item once: changes to approve, questions
+ *                   and waiting lines from chat recaps, drafts and flags from runs, the Daily Sync, and
+ *                   items anywhere in ClickUp marked waiting on MK. Shown in the hub, in Waiting on you
+ *                   and on each bot's badge. Bots route requests by office_routes (request intake rule
+ *                   in every contract), so the task system can change in one place.
  * =========================================================================
  */
 (function () {
@@ -128,7 +133,8 @@
   var conf = { models: [], defaultModel: null, voice: false, claude: false, clickup: false };
   var settings = { models: {}, voice: false };
   var CU = { state: 'loading', tasks: [], todos: [], more: false, msg: '' };
-  var S = { runs: [], openSync: [], per: { pa: blank(), ea: blank() } };
+  var S = { runs: [], openSync: [], waiting: [], per: { pa: blank(), ea: blank() } };
+  var ROUTES = []; // office_routes: where requests go and the waiting-on-MK marker; [] until the table exists
   var CONV = {};   // open conversation per team member: {id, mode, focus, messages:[{role,content}]}
   var PAST = {};   // finished conversations per team member, newest first
   var DECK = {};   // recap on screen per team member: {conv, actions, idx}
@@ -307,16 +313,24 @@
     runs.forEach(function (r) { var p = per[r.who]; p.runs++; if (!p.last) { p.last = r; p.waiting = r.waiting; } });
     var open = syncs.filter(function (t) { return !isDone(t); });
     per.ea.waiting = open.length;
-    S = { runs: runs, openSync: open, per: per };
+    // Items marked waiting on MK anywhere in the task system; one that is also on the Daily Sync shows once.
+    var onSync = {}; open.forEach(function (t) { onSync[t.id] = 1; });
+    var marked = (CU.waiting || []).filter(function (t, i, all) { return t && t.id && !onSync[t.id] && !isDone(t) && all.findIndex(function (o) { return o.id === t.id; }) === i; });
+    S = { runs: runs, openSync: open, waiting: marked, per: per };
+  }
+  /** The marker for "waiting on MK" in the task system: the office_routes row "waiting", or the default tag. */
+  function waitTag() {
+    var r = ROUTES.filter(function (x) { return x.kind === 'waiting' && x.target_kind === 'tag'; })[0];
+    return r && /^[a-z0-9-]{2,40}$/.test(String(r.target_name)) ? r.target_name : 'waiting-on-mk';
   }
   async function loadClickUp() {
     if (!conf.clickup) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; digest(); return; }
     try {
-      var d = await api('/api/clickup', { op: 'team', homes: STAFFROWS.filter(function (x) { return x.home_list_id; }).map(function (x) { return { code: x.code, id: x.home_list_id }; }) });
+      var d = await api('/api/clickup', { op: 'team', waiting_tag: waitTag(), homes: STAFFROWS.filter(function (x) { return x.home_list_id; }).map(function (x) { return { code: x.code, id: x.home_list_id }; }) });
       if (!d.linked) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; }
-      else CU = { state: 'live', tasks: d.tasks || [], todos: d.todos || [], staff: d.staff || [], reports: d.reports || [], reportsList: d.reportsList || null, more: Boolean(d.more), msg: '' };
+      else CU = { state: 'live', tasks: d.tasks || [], todos: d.todos || [], staff: d.staff || [], reports: d.reports || [], reportsList: d.reportsList || null, waiting: d.waiting || [], more: Boolean(d.more), msg: '' };
     } catch (e) {
-      CU = { state: CU.state === 'live' ? 'live' : 'error', tasks: CU.tasks, todos: CU.todos, more: CU.more, msg: e.message || '' };
+      CU = { state: CU.state === 'live' ? 'live' : 'error', tasks: CU.tasks, todos: CU.todos, staff: CU.staff, reports: CU.reports, reportsList: CU.reportsList, waiting: CU.waiting, more: CU.more, msg: e.message || '' };
     }
     digest();
   }
@@ -1193,12 +1207,35 @@
    * his approval, and the Daily Sync items its runs posted. count is what the Requests tab shows.
    */
   function waitingOn(w) {
-    var qs = [], approvals = [], sync = S.openSync.filter(function (t) { return whoOf(t.name) === w; });
-    past(w).forEach(function (r) { ((r.recap && r.recap.context) || []).forEach(function (cx, i) { if (!cx.saved && cx.q) qs.push({ conv: r, cx: cx, i: i }); }); });
+    var qs = [], approvals = [], lines = [], sync = S.openSync.filter(function (t) { return whoOf(t.name) === w; });
+    var marked = S.waiting.filter(function (t) { return whoOf(t.name) === w; });
+    past(w).forEach(function (r) {
+      var rc = r.recap || {};
+      (rc.context || []).forEach(function (cx, i) { if (!cx.saved && cx.q) qs.push({ conv: r, cx: cx, i: i }); });
+      // "waiting" lines from the end-of-chat recap; a line MK marks done is kept in waiting_done.
+      if (!rc.priv && Array.isArray(rc.waiting)) rc.waiting.forEach(function (x, i) {
+        var t = String(typeof x === 'string' ? x : (x && x.what) || '').trim();
+        if (t && (rc.waiting_done || []).indexOf(i) < 0) lines.push({ conv: r, text: t.slice(0, 200), i: i });
+      });
+    });
     var byConv = {};
     AUDIT.filter(function (a) { return a.assistant === w && a.state === 'pending'; }).forEach(function (a) { (byConv[a.conversation_id] = byConv[a.conversation_id] || []).push(a); });
     Object.keys(byConv).forEach(function (id) { approvals.push({ id: id, list: byConv[id], conv: past(w).filter(function (r) { return r.id === id; })[0] || null }); });
-    return { qs: qs, approvals: approvals, sync: sync, count: qs.length + approvals.reduce(function (n, x) { return n + x.list.length; }, 0) + sync.length };
+    // One item shows once: a waiting line or a question that names a ClickUp item already listed is dropped.
+    var seen = {}; sync.concat(marked).forEach(function (t) { seen[normText(strip(t.name) || t.name)] = 1; });
+    lines = lines.filter(function (l) { var k = normText(l.text); if (seen[k]) return false; seen[k] = 1; return true; });
+    qs = qs.filter(function (q) { var k = normText(q.cx.q); if (seen[k]) return false; seen[k] = 1; return true; });
+    return { qs: qs, approvals: approvals, sync: sync, marked: marked, lines: lines, count: qs.length + approvals.reduce(function (n, x) { return n + x.list.length; }, 0) + sync.length + marked.length + lines.length };
+  }
+  /** Text reduced for matching one item against another: lower case, letters and digits only. */
+  function normText(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 120); }
+  /** Mark one waiting line of a chat recap as done; it stays in the recap and leaves every list. */
+  async function lineDone(l) {
+    var rc = l.conv.recap || (l.conv.recap = {}), was = (rc.waiting_done || []).slice();
+    rc.waiting_done = was.concat([l.i]);
+    var r = await sb.from('office_conversations').update({ recap: rc, updated_at: new Date().toISOString() }).eq('id', l.conv.id);
+    if (r.error) { rc.waiting_done = was; notice('That was not saved. Check your connection.'); return false; }
+    return true;
   }
   /** The Requests tab: what waits on MK from this member (answerable in place), then what MK asked of it. */
   function requestsInto(panel, w) {
@@ -1226,7 +1263,15 @@
       });
       panel.appendChild(box);
     });
+    wo.lines.forEach(function (l) {
+      var box = el('div', 'card waitcard'); box.appendChild(setLabel(el('b'), 'info', l.text));
+      box.appendChild(el('div', 'stamp', 'From the chat "' + (l.conv.title || 'a chat') + '"'));
+      var db = ibtn('askbtn', 'check', 'Mark done');
+      db.addEventListener('click', async function () { db.disabled = true; if (await lineDone(l)) render(); else db.disabled = false; });
+      box.appendChild(db); panel.appendChild(box);
+    });
     if (wo.sync.length) { panel.appendChild(el('div', 'stamp', 'From the Daily Sync')); panel.appendChild(rowsOf(wo.sync, '', w)); }
+    if (wo.marked.length) { panel.appendChild(el('div', 'stamp', 'Marked waiting on you in ClickUp')); panel.appendChild(rowsOf(wo.marked, '', w)); }
     panel.appendChild(el('h3', null, 'Asked of ' + m.name));
     if (needClickUp(panel)) return;
     panel.appendChild(rowsOf(p.requests.filter(function (t) { return !isDone(t); }), 'Nothing asked of ' + m.name + ' right now. Tasks you approve from a recap land here.', w));
@@ -1399,10 +1444,12 @@
     panel.setAttribute('aria-labelledby', 'tab-' + w + '-' + TAB[w]);
   }
 
+  /** Everything waiting on MK, from the whole team and the task system, each item once. */
   function viewTray(body) {
-    $('sheetTitle').textContent = 'Waiting on you'; $('sheetStamp').textContent = CU.state === 'live' ? (S.openSync.length ? S.openSync.length + ' open' : 'all clear') : '';
-    if (needClickUp(body)) return;
-    body.appendChild(rowsOf(S.openSync, 'Nothing is waiting on you.'));
+    var n = waitingTotal();
+    $('sheetTitle').textContent = 'Waiting on you'; $('sheetStamp').textContent = n ? n + ' open' : 'all clear';
+    body.appendChild(waitList(0));
+    if (CU.state !== 'live') { body.appendChild(el('h3', null, 'From ClickUp')); needClickUp(body); }
   }
   function viewTodos(body) {
     $('sheetTitle').textContent = 'To-dos'; $('sheetStamp').textContent = '';
@@ -1687,7 +1734,24 @@
       '- Save ClickUp calls: the ClickUp connector allows about 300 calls a day for all of MK\'s assistants together. Read once per session, batch your writes, and never poll.',
       '- Stay current with the office: read https://github.com/c3jumpw/mkp-tools/blob/main/office/README.md once a week, and whenever MK says the office changed.',
       '- House rules, always: never send a message as MK; never pay, move money, sign, type a password or repeat a verification code; never delete anything; anything addressed to another person is a draft for MK. No passwords, full account numbers or codes in ClickUp.'
-    ].concat(recapLines(String(CODE).toLowerCase()), hubLines(String(CODE).toLowerCase())).join('\n');
+    ].concat(intakeLines(String(CODE).toLowerCase()), recapLines(String(CODE).toLowerCase()), hubLines(String(CODE).toLowerCase())).join('\n');
+  }
+  /**
+   * The request intake rule every bot carries: decide whether a request becomes an item, file it where the
+   * routing map (office_routes) says, and mark what waits on MK so the office shows it. Bots name kinds of
+   * request, never list ids, so moving to MKC Core changes the table and api/clickup.js only. Keep it in
+   * step with the copy channels keep (project files, office/protocols/request-intake.md).
+   */
+  function intakeLines(code) {
+    var id = ME || '<account id>';
+    return [
+      '',
+      'REQUEST INTAKE (every request from MK)',
+      "- Start of a session, read the routing map: select kind, label, make_item, target_kind, target_id, target_name, how from public.office_routes where user_id = '" + id + "' and active order by sort;",
+      '- Not an item: a question you answer now, or a lookup or draft you finish in this chat. Answer it; the chat recap records it.',
+      '- An item: work that outlives this chat, has a due date, needs someone else, or waits on MK. File it where the best-fitting route says (route "other" if none fits), named "' + code.toUpperCase() + ' · <what>", with its due date. Write directly only to your home list and the digital team lists in the map; an item in MK\'s own or someone else\'s lists is a proposal MK approves in the office.',
+      '- When an item waits on MK, put the marker from route "waiting" on it (create the tag in its space if it is missing) and take it off once it no longer waits. The office shows every marked item once. To decide where a request goes, follow the map rather than list ids in older notes, so a move to another task system changes only the map.'
+    ];
   }
   /**
    * The end-of-chat recap rule every bot carries: one office_conversations row per chat with MK, no extra
@@ -2521,11 +2585,17 @@
     wo.qs.forEach(function (q) { out.push({ key: 'q:' + q.conv.id + ':' + q.i, kind: 'question', icon: 'info', n: 1, q: q, text: q.cx.q,
       meta: 'A question from "' + (q.conv.title || 'a conversation') + '", ' + fmt(Date.parse(q.conv.ended_at || q.conv.started_at)) }); });
     wo.sync.forEach(function (t) { out.push({ key: 'sync:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'On the Daily Sync' }); });
-    var closed = jobsDone();
+    wo.marked.forEach(function (t) { out.push({ key: 'cu:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'Waiting on you in ClickUp' + (t.list && t.list.name ? ', ' + t.list.name : '') }); });
+    wo.lines.forEach(function (l) { out.push({ key: 'rw:' + l.conv.id + ':' + l.i, kind: 'line', icon: 'info', n: 1, l: l, text: l.text, meta: 'From the chat "' + (l.conv.title || 'a chat') + '", ' + fmt(Date.parse(l.conv.ended_at || l.conv.started_at)) }); });
+    var closed = jobsDone(), ids = {}, texts = {};
+    wo.sync.concat(wo.marked).forEach(function (t) { ids[t.id] = 1; texts[normText(strip(t.name) || t.name)] = 1; });
+    wo.lines.forEach(function (l) { texts[normText(l.text)] = 1; });
     HUB.events.forEach(function (e) {
       if (e.bot !== w || ['draft', 'flag', 'fail'].indexOf(e.kind) < 0) return;
       var at = Date.parse(e.at);
       if (e.job && closed[w + '\u0000' + e.job] > at) return;
+      // A draft about an item that is already listed (same ClickUp id, or the same words) shows once.
+      if ((e.link && ids[e.link]) || texts[normText(e.what)]) return;
       out.push({ key: 'ev:' + e.id, kind: 'event', icon: KIND[e.kind][1], n: 1, e: e, text: String(e.what || '').slice(0, 200), meta: KIND[e.kind][0] + ', ' + ago(at) });
     });
     return withSkipped ? out : out.filter(function (it) { return !SKIP[it.key]; });
@@ -2608,6 +2678,9 @@
             dropBubble(li, w);
           });
         });
+      } else if (it.kind === 'line') {
+        var lb = ibtn('askbtn', 'check', 'Mark done'); acts.appendChild(lb);
+        lb.addEventListener('click', async function () { lb.disabled = true; if (await lineDone(it.l)) dropBubble(li, w); else lb.disabled = false; });
       } else if (it.kind === 'sync' && /^https:\/\//.test(String(it.t.url || ''))) {
         var oc = setLabel(el('a', 'askbtn'), 'external', 'Open in ClickUp'); oc.href = it.t.url; oc.target = '_blank'; oc.rel = 'noopener'; acts.appendChild(oc);
       } else {
@@ -2766,6 +2839,8 @@
       .order('ended_at', { ascending: false, nullsFirst: false }).limit(200);
     ACT.talk = {};
     (cv.data || []).forEach(function (x) { var l = ACT.talk[x.assistant] || (ACT.talk[x.assistant] = []); if (l.length < 3) l.push(x); });
+    var rt = await sb.from('office_routes').select('kind,label,make_item,system,target_kind,target_id,target_name,how,sort').eq('active', true).order('sort');
+    ROUTES = rt.error ? [] : (rt.data || []);
     var h = await sb.rpc('office_bot_health');
     if (h.error) { ACT.ready = false; return; }
     var b = await sb.rpc('office_run_board', { p_from: dayKey(-6), p_to: dayKey(6) });
@@ -2890,6 +2965,49 @@
   function hubIssues() { return botHealth().filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length; }
   var HUBDAYS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3];
   /** The Activity hub: today at a glance, what waits on MK, each bot's health, the run board and the live feed. */
+  /** Everything waiting on MK across the team, once each, in the order he would act: approvals, questions, the rest. */
+  function allWaiting() {
+    var order = { approve: 0, question: 1, line: 2, sync: 3, event: 4 }, out = [];
+    Object.keys(WHO).forEach(function (w) { pendingFor(w).forEach(function (it) { out.push({ w: w, it: it }); }); });
+    return out.sort(function (a, b) { return (order[a.it.kind] || 9) - (order[b.it.kind] || 9); });
+  }
+  function waitingTotal() { return allWaiting().reduce(function (n, x) { return n + x.it.n; }, 0); }
+  /** One row of the combined list: who it is from, what it is, where it came from, a way to act on it and Skip. */
+  function waitRow(x) {
+    var w = x.w, it = x.it, li = el('li', 'wrow'), m = WHO[w];
+    var who = el('span', 'chip', m.name); tint(who, w); li.appendChild(who);
+    var t = el('div', 'wtext'); t.appendChild(el('strong', null, it.text)); t.appendChild(el('small', null, it.meta)); li.appendChild(t);
+    var acts = el('div', 'wacts');
+    if (it.kind === 'sync' && /^https:\/\//.test(String(it.t.url || ''))) {
+      var oc = setLabel(el('a', 'askbtn'), 'external', 'Open in ClickUp'); oc.href = it.t.url; oc.target = '_blank'; oc.rel = 'noopener'; acts.appendChild(oc);
+    } else if (it.kind === 'line') {
+      var lb = ibtn('askbtn', 'check', 'Mark done');
+      lb.addEventListener('click', async function () { lb.disabled = true; if (await lineDone(it.l)) render(); else lb.disabled = false; });
+      acts.appendChild(lb);
+    } else {
+      var ob = ibtn('askbtn', 'chevR', it.kind === 'approve' ? 'Review' : it.kind === 'question' ? 'Answer' : 'Open');
+      ob.addEventListener('click', function () {
+        TAB[w] = it.kind === 'event' ? 'activity' : 'requests'; openView(w);
+        if (it.kind === 'approve' && it.x.conv) openPast(w, it.x.conv);
+      });
+      acts.appendChild(ob);
+    }
+    var sk = ibtn('linkbtn', 'skip', 'Skip'); sk.setAttribute('aria-label', 'Skip: ' + it.text.slice(0, 60));
+    sk.addEventListener('click', function () { SKIP[it.key] = Date.now(); saveSkips(); render(); });
+    acts.appendChild(sk); li.appendChild(acts);
+    return li;
+  }
+  /** The combined list, cut to max rows with a way to see the rest. */
+  function waitList(max) {
+    var all = allWaiting(), ul = el('ul', 'waitlist');
+    if (!all.length) { ul.appendChild(el('li', 'empty', 'Nothing is waiting on you.')); return ul; }
+    all.slice(0, max || all.length).forEach(function (x) { ul.appendChild(waitRow(x)); });
+    if (max && all.length > max) {
+      var more = el('li', 'wmore'), b = ibtn('linkbtn', 'chevR', 'See all ' + all.length);
+      b.addEventListener('click', function () { openView('tray'); }); more.appendChild(b); ul.appendChild(more);
+    }
+    return ul;
+  }
   /** One recap's lines for the panel: what MK asked, what the bot did, what is next and what waits on him. */
   function talkOf(rc) {
     var cut = function (v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return v.length > 160 ? v.slice(0, 157) + '…' : v; };
@@ -2962,6 +3080,9 @@
       });
       body.appendChild(nw);
     }
+    // Everything waiting on MK, once each
+    body.appendChild(el('h3', null, 'Waiting on you'));
+    body.appendChild(waitList(8));
     // Each bot
     body.appendChild(el('h3', null, 'The team'));
     var grid = el('ul', 'health');
@@ -3097,7 +3218,7 @@
       $('sc-' + w + '-obj').setAttribute('aria-label', WHO[w].name + ', ' + softTitle(WHO[w].title) + (say ? ', ' + say : ''));
     });
     badge('sc-todo', CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length);
-    badge('sc-tray', S.openSync.length);
+    badge('sc-tray', waitingTotal());
     badge('sc-log', issueCount());
     var hb = botHealth(), hbad = hb.filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length, hwait = hb.some(function (h) { return h.waiting > 0 || BOTST[h.state][1] === 'wait'; });
     badge('sc-hub', hbad);
@@ -3161,7 +3282,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Waiting on you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });

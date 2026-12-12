@@ -9,6 +9,7 @@
     v6  2026-12-12  Repaired: v5's rule 2d paragraph had been written between every character.
     v7  2026-12-12  Activity hub: one-call logging, jobsFromSchedule() in step with office_jobs.
     v8  2026-12-12  recapLines(): the end-of-chat recap rule every bot carries.
+    v9  2026-12-12  intakeLines() and office_routes; one adapter for the task system.
 -->
 
 # Working on MKC office
@@ -80,6 +81,13 @@ row per chat with MK) to every bot's contract, and the Activity hub's Latest
 discussion panel reads those rows. Keep its recap keys (asked, did, next,
 waiting, priv) in step with `talkOf()`, and with the copy that channels keep
 outside this repo.
+
+`intakeLines()` adds the request intake rule. Bots read the routing map from
+`office_routes`; keep list ids there and in `api/clickup.js`, never in a
+prompt line that tells a bot where to file a request, so a move to MKC Core
+stays a change to the table and that one adapter. `allWaiting()` is the one
+list of what waits on MK; add a new source there (in `waitingOn()` and
+`pendingFor()`) and keep its dedupe by ClickUp id and by `normText()`.
 
 A conversation held in a Claude chat enters the office only through the
 office-log prompt (`logPrompt()` in `app.js`): it writes rows marked

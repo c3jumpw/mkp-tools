@@ -18,7 +18,12 @@
  *                 way the CRM sets one up (branch, sub-branch, status, a [LOG] comment)
  *                 { name, branch, sub_branch, status, notes }  (Sloane's proposals only)
  *     comments -> the latest comments on one item, read-only { id }  (a client account's activity)
- *   team also returns reports[]: the Reports list in the Digital Team folder, if it exists.
+ *   team also returns reports[]: the Reports list in the Digital Team folder, if it exists,
+ *   and waiting[]: open items anywhere in the workspace marked as waiting on MK (the tag in
+ *   the browser's waiting_tag, from the office_routes row "waiting"; default waiting-on-mk).
+ * THE ONE ADAPTER
+ *   This file is the office's only door to the task system. The routing map bots use lives in
+ *   office_routes; moving from ClickUp to MKC Core means changing those rows and this file.
  *   Every change is read back from ClickUp afterwards: the answer carries
  *   verified (true when ClickUp shows what was asked for) and now (what it shows).
  *   read() is exported for api/review.js, which only reads.
@@ -44,6 +49,8 @@
  *   v3  2026-12-10  Bots' home lists in the team read.
  *   v4  2026-12-10  CRM accounts (create_account), comments (read), the Reports list.
  *   v5  2026-12-11  MKC Core first when OFFICE_CORE_KEY is set; ClickUp stays the fallback.
+ *   v6  2026-12-12  waiting[] in team: items marked as waiting on MK, from Core when it sends
+ *                   them, otherwise read from ClickUp.
  */
 const { send, member, body, secret } = require('./_lib');
 const CRM = require('./_crm');
@@ -55,6 +62,16 @@ const LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '160040
 const TEAM_FOLDER = '1600400000005101'; // SA - Digital Team: where bots keep their home lists
 const PRIORITY = { urgent: 1, high: 2, normal: 3, low: 4, none: null };
 const okId = (v) => /^[A-Za-z0-9_-]{5,20}$/.test(String(v || ''));
+
+/** The marker for "waiting on MK" the browser sends, or the default. */
+function waitingTag(b) { const t = String((b && b.waiting_tag) || '').toLowerCase(); return /^[a-z0-9-]{2,40}$/.test(t) ? t : 'waiting-on-mk'; }
+
+/** Open items anywhere in the workspace that carry the waiting tag. Read-only; [] without a token. */
+async function waitingItems(token, tag) {
+  if (!token) return [];
+  const r = await cu(token, 'GET', `/team/${TEAM}/task?tags[]=${encodeURIComponent(tag)}&include_closed=false&subtasks=true&order_by=updated`);
+  return r.ok && r.data && Array.isArray(r.data.tasks) ? r.data.tasks.slice(0, 100).map(slim) : [];
+}
 
 /** One ClickUp call. Returns { ok, status, data }. */
 async function cu(token, method, path, payload) {
@@ -123,14 +140,17 @@ async function core(payload) {
 async function viaCore(op, b, me) {
   const actor = 'office ' + String(me.id || '').slice(0, 8);
   if (op === 'team') {
-    const r = await core({ op: 'team', homes: Array.isArray(b.homes) ? b.homes.slice(0, 12) : [] });
+    const tag = waitingTag(b);
+    const r = await core({ op: 'team', homes: Array.isArray(b.homes) ? b.homes.slice(0, 12) : [], waiting_tag: tag });
     if (!r.ok || !r.data || !r.data.linked) return null;
+    // Core sends waiting[] once it keeps the marker; until then it is read from ClickUp.
+    const waiting = Array.isArray(r.data.waiting) ? r.data.waiting.slice(0, 100) : await waitingItems(secret('CLICKUP_TOKEN'), tag);
     // Core sends the Reports list with the team lists; the app reads it apart.
     const isReport = (t) => /^reports$/i.test(String((t.list && t.list.name) || '').trim());
     const all = Array.isArray(r.data.tasks) ? r.data.tasks : [];
     const reports = all.filter(isReport).sort((x, y) => Number(x.date_created || 0) - Number(y.date_created || 0)).slice(0, 100);
     const reportsList = reports.length ? String(reports[0].list.id || '') || null : null;
-    return { status: 200, body: { linked: true, source: 'mkc-core', tasks: all.filter((t) => !isReport(t)), todos: r.data.todos || [], todos_scope: r.data.todos_scope || '', staff: r.data.staff || [], reports, reportsList, more: false } };
+    return { status: 200, body: { linked: true, source: 'mkc-core', tasks: all.filter((t) => !isReport(t)), todos: r.data.todos || [], todos_scope: r.data.todos_scope || '', staff: r.data.staff || [], reports, reportsList, waiting, more: false } };
   }
   if (op === 'task' || op === 'comments') {
     if (!okId(b.id)) return { status: 400, body: { message: 'That item has no usable id.' } };
@@ -167,7 +187,7 @@ const handler = async (req, res) => {
     const week = Date.now() + 7 * 864e5;
     const calls = Object.keys(LISTS).map((k) => cu(token, 'GET', `/list/${LISTS[k]}/task?include_closed=true&subtasks=true&order_by=updated`));
     calls.push(cu(token, 'GET', `/team/${TEAM}/task?assignees[]=${MK}&due_date_lt=${week}&include_closed=false&order_by=due_date&subtasks=true`));
-    const out = await Promise.all(calls);
+    const [out, waiting] = await Promise.all([Promise.all(calls), waitingItems(token, waitingTag(b))]);
     if (out.some((r) => r.status === 401)) return send(res, 502, { message: 'ClickUp rejected the token. Check CLICKUP_TOKEN in the Vercel project.' });
     if (out.every((r) => !r.ok)) return send(res, 502, { message: 'ClickUp did not answer. It will be tried again.' });
     const tasks = [];
@@ -201,7 +221,7 @@ const handler = async (req, res) => {
       const r = await cu(token, 'GET', `/list/${reportsList}/task?include_closed=true&order_by=created&reverse=false`);
       reports = r.ok && r.data && Array.isArray(r.data.tasks) ? r.data.tasks.slice(0, 100).map(slim) : [];
     }
-    return send(res, 200, { linked: true, tasks, todos, staff, reports, reportsList, more: todos.length >= 100 });
+    return send(res, 200, { linked: true, tasks, todos, staff, reports, reportsList, waiting, more: todos.length >= 100 });
   }
 
   if (op === 'task') {

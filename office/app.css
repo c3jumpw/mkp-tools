@@ -20,6 +20,7 @@
     v13 2026-12-12  Activity hub: today's counts, team health cards, run board, feed filters,
                     and the status light on the wall.
     v14 2026-12-12  Latest discussion panel on each health card; the card's head opens the bot.
+    v15 2026-12-12  The combined Waiting on you list (hub and tray).
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -447,6 +448,12 @@ a.more{color:var(--ink);text-decoration:none}
 .talk li>small.hwait{color:var(--warn)}
 .talkgo{align-self:flex-start;font:inherit;font-size:12.5px;color:var(--ea);background:none;border:0;padding:2px 0;text-decoration:underline;cursor:pointer}
 .talkgo:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.waitlist{list-style:none;margin:6px 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
+.waitlist .wrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:12px;background:var(--card);padding:8px 12px}
+.waitlist .wrow>.chip{flex:none;font-size:12.5px;font-weight:600;border:1px solid var(--me,var(--line));color:var(--me,var(--ink));background:var(--me-soft,var(--card));border-radius:999px;padding:3px 10px}
+.wtext{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}.wtext strong{font-size:14px;overflow-wrap:anywhere}.wtext small{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.wacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.waitlist .empty,.waitlist .wmore{list-style:none;color:var(--muted);padding:4px 2px}
 small.hwait{color:var(--warn);font-weight:600}
 .hubfilters{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px;margin:4px 0 6px}
 .hubfilters select,.hubfilters input{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:7px 10px;min-width:0}
