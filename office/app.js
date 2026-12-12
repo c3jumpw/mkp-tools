@@ -117,6 +117,8 @@
  *   v23 2026-12-12  Pia, Rowan and Sloane are peers under MK: one front row in the room, one row on the org
  *                   chart, each with their team below. The room lays out a desk per member under its lead and
  *                   grows with each hire. office_staff.waits_on says in plain words what a member needs from MK.
+ *   v24 2026-12-12  taskSystem(): the routing map's task system (the "waiting" row's system), sent with the
+ *                   team read and new requests, so switching office_routes to MKC Core switches the office too.
  * =========================================================================
  */
 (function () {
@@ -331,10 +333,15 @@
     var r = ROUTES.filter(function (x) { return x.kind === 'waiting' && x.target_kind === 'tag'; })[0];
     return r && /^[a-z0-9-]{2,40}$/.test(String(r.target_name)) ? r.target_name : 'waiting-on-mk';
   }
+  /** The task system the routing map names: 'core' once the office_routes rows say MKC Core, else 'clickup'. */
+  function taskSystem() {
+    var r = ROUTES.filter(function (x) { return x.kind === 'waiting'; })[0];
+    return r && r.system === 'core' ? 'core' : 'clickup';
+  }
   async function loadClickUp() {
     if (!conf.clickup) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; digest(); return; }
     try {
-      var d = await api('/api/clickup', { op: 'team', waiting_tag: waitTag(), homes: STAFFROWS.filter(function (x) { return x.home_list_id; }).map(function (x) { return { code: x.code, id: x.home_list_id }; }) });
+      var d = await api('/api/clickup', { op: 'team', waiting_tag: waitTag(), system: taskSystem(), homes: STAFFROWS.filter(function (x) { return x.home_list_id; }).map(function (x) { return { code: x.code, id: x.home_list_id }; }) });
       if (!d.linked) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; }
       else CU = { state: 'live', tasks: d.tasks || [], todos: d.todos || [], staff: d.staff || [], reports: d.reports || [], reportsList: d.reportsList || null, waiting: d.waiting || [], more: Boolean(d.more), msg: '' };
     } catch (e) {
@@ -820,7 +827,7 @@
       try {
         var code = WHO[w] ? WHO[w].code : String(w).toUpperCase(), res;
         if (a.change === 'new_account') { var dt = a.detail || {}; res = await api('/api/clickup', { op: 'create_account', name: a.value, branch: dt.branch, sub_branch: dt.sub_branch, status: dt.status, notes: dt.notes }); }
-        else if (a.change === 'new_task') res = await api('/api/clickup', { op: 'create', name: code + ' · ' + a.value });
+        else if (a.change === 'new_task') res = await api('/api/clickup', { op: 'create', name: code + ' · ' + a.value, system: taskSystem() });
         else if (a.change === 'comment') res = await api('/api/clickup', { op: 'comment', id: a.item_id, text: a.value });
         else res = await api('/api/clickup', { op: 'update', id: a.item_id, change: a.change, value: a.value });
         var at = new Date().toISOString();

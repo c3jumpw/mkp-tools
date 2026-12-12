@@ -51,6 +51,10 @@
  *   v5  2026-12-11  MKC Core first when OFFICE_CORE_KEY is set; ClickUp stays the fallback.
  *   v6  2026-12-12  waiting[] in team: items marked as waiting on MK, from Core when it sends
  *                   them, otherwise read from ClickUp.
+ *   v7  2026-12-12  The task system from the routing map: the browser sends system ('clickup'
+ *                   or 'core', from the office_routes row "waiting"), passed on to MKC Core with
+ *                   team and create. A uuid id is an item in MKC Core's Work space. On MKC Core
+ *                   nothing falls back to ClickUp: if Core can't answer, the office says so.
  */
 const { send, member, body, secret } = require('./_lib');
 const CRM = require('./_crm');
@@ -61,7 +65,11 @@ const MK = '63106208';
 const LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
 const TEAM_FOLDER = '1600400000005101'; // SA - Digital Team: where bots keep their home lists
 const PRIORITY = { urgent: 1, high: 2, normal: 3, low: 4, none: null };
-const okId = (v) => /^[A-Za-z0-9_-]{5,20}$/.test(String(v || ''));
+const okId = (v) => /^[A-Za-z0-9_-]{5,20}$/.test(String(v || '')) || isCoreId(v);
+/** An item made in MKC Core's Work space (a uuid); ClickUp's ids are shorter. */
+function isCoreId(v) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '')); }
+/** The task system the routing map names, as the browser sends it: 'core' or 'clickup'. */
+function taskSystem(b) { return b && b.system === 'core' ? 'core' : 'clickup'; }
 
 /** The marker for "waiting on MK" the browser sends, or the default. */
 function waitingTag(b) { const t = String((b && b.waiting_tag) || '').toLowerCase(); return /^[a-z0-9-]{2,40}$/.test(t) ? t : 'waiting-on-mk'; }
@@ -141,8 +149,9 @@ async function viaCore(op, b, me) {
   const actor = 'office ' + String(me.id || '').slice(0, 8);
   if (op === 'team') {
     const tag = waitingTag(b);
-    const r = await core({ op: 'team', homes: Array.isArray(b.homes) ? b.homes.slice(0, 12) : [], waiting_tag: tag });
-    if (!r.ok || !r.data || !r.data.linked) return null;
+    const onCore = taskSystem(b) === 'core';
+    const r = await core({ op: 'team', homes: Array.isArray(b.homes) ? b.homes.slice(0, 12) : [], waiting_tag: tag, system: taskSystem(b) });
+    if (!r.ok || !r.data || !r.data.linked) return onCore ? { status: 502, body: { message: 'MKC Core did not return the team’s work. It will be tried again.' } } : null;
     // Core sends waiting[] once it keeps the marker; until then it is read from ClickUp.
     const waiting = Array.isArray(r.data.waiting) ? r.data.waiting.slice(0, 100) : await waitingItems(secret('CLICKUP_TOKEN'), tag);
     // Core sends the Reports list with the team lists; the app reads it apart.
@@ -155,7 +164,7 @@ async function viaCore(op, b, me) {
   if (op === 'task' || op === 'comments') {
     if (!okId(b.id)) return { status: 400, body: { message: 'That item has no usable id.' } };
     const r = await core({ op: 'task', id: String(b.id) });
-    if (!r.ok || !r.data || !r.data.item) return null;
+    if (!r.ok || !r.data || !r.data.item) return isCoreId(b.id) ? { status: r.status === 404 ? 404 : 502, body: { message: 'MKC Core did not return that item.' } } : null;
     if (op === 'task') return { status: 200, body: { linked: true, source: 'mkc-core', item: r.data.item } };
     const list = Array.isArray(r.data.item.comments) ? r.data.item.comments.slice().reverse() : [];
     return { status: 200, body: { linked: true, source: 'mkc-core', comments: list.slice(0, 50).map((x) => ({ text: String(x.body || '').slice(0, 2000), date: Date.parse(x.at) || null, by: String(x.author || '') })) } };
@@ -163,10 +172,13 @@ async function viaCore(op, b, me) {
   // update, comment, create
   const payload = op === 'update' ? { op, id: String(b.id || ''), change: String(b.change || ''), value: String(b.value || ''), actor }
     : op === 'comment' ? { op, id: String(b.id || ''), text: String(b.text || ''), actor }
-    : { op, name: String(b.name || ''), description: String(b.description || ''), actor };
+    : { op, name: String(b.name || ''), description: String(b.description || ''), actor, system: taskSystem(b) };
   const r = await core(payload);
   if (r.status === 0) return { status: 502, body: { message: 'MKC Core did not answer, so it is not known whether the change was made. Check the item before trying again.' } };
-  if ([401, 404, 429, 503].includes(r.status) || (r.ok && r.data && r.data.linked === false)) return null;
+  const turnedAway = [401, 404, 429, 503].includes(r.status) || (r.ok && r.data && r.data.linked === false);
+  // On MKC Core, or for an item that lives there, ClickUp is never the fallback.
+  if (turnedAway && (taskSystem(b) === 'core' || isCoreId(b.id))) return { status: r.status === 404 ? 404 : 503, body: { message: (r.data && r.data.message) || 'MKC Core turned the change away. Nothing was changed.' } };
+  if (turnedAway) return null;
   return { status: r.status, body: Object.assign({ source: 'mkc-core' }, r.data || { message: 'MKC Core gave no answer.' }) };
 }
 
@@ -181,6 +193,8 @@ const handler = async (req, res) => {
     const out = await viaCore(op, b, me);
     if (out) return send(res, out.status, out.body);
   }
+  // Past this point only ClickUp is asked, which knows nothing of MKC Core's items.
+  if (isCoreId(b.id) || (taskSystem(b) === 'core' && CORE_OPS.includes(op))) return send(res, 503, { message: 'The office is on MKC Core, and MKC Core’s door isn’t set up here (OFFICE_CORE_KEY).' });
   if (!token) return send(res, 200, { linked: false });
 
   if (op === 'team') {
