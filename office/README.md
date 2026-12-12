@@ -18,6 +18,7 @@
     v15 2026-12-12  Activity hub, office_runs and office_jobs (office_activity_hub).
     v16 2026-12-12  Latest discussion on each bot's card; the end-of-chat recap rule.
     v17 2026-12-12  Waiting on you from everywhere, once each; request intake and office_routes.
+    v18 2026-12-12  A Talk button on every popup, beside Open desk.
 -->
 # Office MKP
 
@@ -68,7 +69,9 @@ recap questions, Daily Sync items, and its drafts, flags and failures from the
 hub). Each bubble can be acted on (answer in place, open the recap, open in
 ClickUp or on the desk) or skipped. A red **badge** above each one counts
 those items. Skipping is remembered on that device for three weeks and never
-removes the item from the member's Requests tab.
+removes the item from the member's Requests tab. Beside **Open desk**, a **Talk** button
+starts a talk in one tap: it opens the member's chat in Claude when one is
+set (as the desk does), otherwise it opens the desk and starts a talk there.
 
 A team member's sheet leads with the Plus (or the open conversation).
 Model, timer and spoken replies sit behind ⋯; a dot on ⋯ means a temporary

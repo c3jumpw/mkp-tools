@@ -109,6 +109,8 @@
  *                   items anywhere in ClickUp marked waiting on MK. Shown in the hub, in Waiting on you
  *                   and on each bot's badge. Bots route requests by office_routes (request intake rule
  *                   in every contract), so the task system can change in one place.
+ *   v21 2026-12-12  A Talk button on every member's popup, beside Open desk: it opens the member's chat
+ *                   in Claude when one is set, otherwise opens the desk and starts a talk with the mic on.
  * =========================================================================
  */
 (function () {
@@ -2625,6 +2627,31 @@
   /** Go to a member's desk from the popup. */
   function popToDesk(w, tab) { closePop(function () { if (tab) TAB[w] = tab; openView(w); }); }
   /**
+   * The popup's Talk button, the same one the desk has: with a Claude link set it opens that chat in Claude,
+   * otherwise it opens the desk and starts a talk there (or turns the mic on in the talk already open).
+   */
+  function popTalkBtn(w) {
+    var m = WHO[w], cl = claudeLink(w);
+    if (cl) {
+      var a = setLabel(el('a', 'btn primary'), 'mic', 'Talk in Claude'); a.href = cl; a.target = '_blank'; a.rel = 'noopener';
+      a.setAttribute('aria-label', 'Talk with ' + m.name + ' in Claude'); return a;
+    }
+    var b = setLabel(el('button', 'btn primary'), 'mic', 'Talk'); b.type = 'button'; b.setAttribute('aria-label', 'Talk with ' + m.name);
+    b.addEventListener('click', function () {
+      unlockSpeech(); if (!settings.voice) { settings.voice = true; saveSettings(); }
+      b.disabled = true;
+      closePop(async function () {
+        openView(w);
+        try {
+          if (busy && !CONV[w]) return;
+          if (!CONV[w]) { await startConv(w, 'talk'); render(); }
+          var h = $('conv'), mb = h && h.querySelector('.mic'); if (mb && !mb.disabled) mb.click();
+        } catch (e) { notice(e.message || 'The conversation could not be started.'); }
+      });
+    });
+    return b;
+  }
+  /**
    * Open a member's popup: its face, a greeting bubble and one bubble per item waiting on MK, each with a way to
    * act on it and a Skip. Opened by a tap, so it animates in (none under reduced motion).
    */
@@ -2700,6 +2727,7 @@
     }
     var foot = el('div', 'row popfoot'), desk = ibtn('btn primary', 'chevR', 'Open ' + m.name + '\'s desk');
     desk.addEventListener('click', function () { popToDesk(w); }); foot.appendChild(desk);
+    foot.appendChild(popTalkBtn(w));
     var skipped = all.filter(function (it) { return SKIP[it.key]; });
     if (skipped.length) {
       var bk = ibtn('linkbtn', 'refresh', 'Bring back ' + skipped.length + ' skipped');
