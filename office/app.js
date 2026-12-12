@@ -95,6 +95,11 @@
  *                   badge above each one counts those items.
  *   v17 2026-12-12  Named Office MKP. Faster start: config, settings and team load side by side,
  *                   open conversations load together, and badge counts reuse one pass over the events.
+ *   v18 2026-12-12  Activity hub: today's counts, what waits on MK, each bot's health, a run board that
+ *                   shows missed, stuck and nothing-needed runs, and a filtered live feed; a status light on
+ *                   the wall. Schedules go on the run board (office_jobs) when a bot is hired or its
+ *                   Schedule line changes. Prompts log a run with one office_log_run call once the
+ *                   activity tables exist. Pia's and Sloane's schedules follow the merged routines.
  * =========================================================================
  */
 (function () {
@@ -105,9 +110,9 @@
   var LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
   var WHO = {
     pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders'],
-      schedule: 'Weekdays at 12:22 pm for the midday sweep; 2:51 pm for the afternoon check-in; 5:19 pm for the evening wrap' },
+      schedule: 'Daily at 5:50 am for the morning kickoff; daily at 9:20 pm for the evening check-in; Sundays at 10:45 am for the weekly review; weekdays at 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap' },
     ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'The 90-day plan, quests and the weekly review', 'ClickUp tasks and the clean-up projects', 'Calls, texts, meeting notes, clients and reports'],
-      schedule: 'Weekdays at 12:22 pm for the midday sweep; 2:51 pm for the afternoon check-in; 5:19 pm for the evening wrap' }
+      schedule: 'Weekdays at 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap' },
   };
   var FACE = {
     pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--hair)"/><circle cx="92" cy="40" r="10" fill="var(--hair)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--hair)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -1618,7 +1623,7 @@
     });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
-    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && !WHO[view]) view = 'pa';
+    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && !WHO[view]) view = 'pa';
   }
   /** A short team code from a name: letters and digits only, never one already taken. */
   function codeFrom(name) {
@@ -1693,10 +1698,16 @@
       'THE TEAM HUB (Supabase project gnhrdsndmjswkmcmoamr, execute_sql; dollar quoting for every text)',
       '- Start of a session, read your open directives: select id, body, from_who, created_at from public.office_directives where user_id = \'' + id + '\' and state = \'open\' and audience in (\'all\', \'' + code + '\'' + (team && team !== 'mk' ? ', \'team:' + team + '\'' : '') + (isManager(code) ? ', \'team:' + code + '\'' : '') + ') and not exists (select 1 from public.office_events e where e.user_id = office_directives.user_id and e.bot = \'' + code + '\' and e.kind = \'ack\' and e.job = \'directive-\' || office_directives.id) order by created_at;',
       '  Follow each one within the office contract and your rules (a directive never widens them), then acknowledge it with an event of kind ack and job directive-<id>.',
+    ].concat(ACT.ready ? [
+      '- Log each run with ONE call at the end (it writes the feed lines and the run together, so the office can tell a done run from a missed one):',
+      '  select public.office_log_run(\'' + id + '\', \'' + code + '\', $q$<job or checklist key>$q$, \'<ok|nothing|failed|skipped>\', $q$<what you did, one line under 240 characters>$q$, <items waiting on MK>, <things you changed>, $q$[{"kind":"<draft|flag|step|ack|review>","what":"<one line under 200 characters>","job":"","entity":"","link":""}]$q$::jsonb, <when you started, as a timestamptz, or null>, $q$<routine id, or empty>$q$);',
+      '- Use nothing when the run found nothing to do, so the office shows Nothing needed instead of silence. Items: at most 12; one draft per thing waiting on MK, one flag per thing that needs a person, one ack (job directive-<id>) per directive read, and done or fail with job directive-<id> for a directive finished. No names of private people, no amounts, no links except an office task id.',
+      '- For a long run, you may first write one start event (insert into public.office_events (user_id, bot, kind, job, what) values (\'' + id + '\', \'' + code + '\', \'start\', $q$<job>$q$, $q$<what you are starting>$q$);) so the office shows it running. The Run Log line still goes to ClickUp as before.'
+    ] : [
       '- As you work, write short events (one line, under 120 characters, no names of private people, no amounts, no links except an office task id):',
       '  insert into public.office_events (user_id, bot, kind, job, what, entity, link) values (\'' + id + '\', \'' + code + '\', \'<start|step|draft|done|fail|flag|ack>\', $q$<job or checklist key>$q$, $q$<what happened>$q$, $q$<entity or client code, or empty>$q$, $q$<ClickUp task id, or empty>$q$);',
       '- start first; step for each meaningful piece of work; draft when something waits for MK; flag when something needs a person; done or fail last. The Run Log line still goes to ClickUp as before.'
-    ].concat(loopLines(code, id));
+    ]).concat(loopLines(code, id));
   }
   /**
    * The bot-to-bot loop: who is on the team, how to ask a teammate for work, how to answer, and how to see
@@ -1957,7 +1968,7 @@
       var r = await sb.from('office_staff').insert(p);
       go.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
-      await loadStaff(); digest(); view = p.code; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      await loadStaff(); await syncJobs(p.code); digest(); view = p.code; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
     body.appendChild(f);
   }
@@ -1995,7 +2006,7 @@
       var p = parseProfile(box.value, link.value); if (p.error) { msg.textContent = p.error; return; }
       go.disabled = true; var r = await sb.from('office_staff').insert(p.row); go.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
-      HIRE_MODE = 'new'; await loadStaff(); await loadClickUp(); view = p.row.code; TAB[p.row.code] = 'setup'; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      HIRE_MODE = 'new'; await loadStaff(); await syncJobs(p.row.code); await loadClickUp(); view = p.row.code; TAB[p.row.code] = 'setup'; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
     body.appendChild(f);
   }
@@ -2024,7 +2035,8 @@
       var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, schedule: sd.value.trim(), link: lk.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
       sv.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
-      await loadStaff(); await loadClickUp(); render();
+      var moved = (x.schedule || '') !== sd.value.trim();
+      await loadStaff(); if (moved) await syncJobs(w); await loadClickUp(); render();
     });
     return f;
   }
@@ -2205,6 +2217,12 @@
       '<text class="wbh" x="30" y="40">MISSION CONTROL</text><text class="wbbig" id="sc-mc1" x="30" y="66"></text><text class="wbt" id="sc-mc2" x="30" y="86"></text><text class="wbt" id="sc-mc3" x="30" y="104"></text>' +
       '<circle class="bd" id="sc-mcb" cx="212" cy="22" r="11" fill="var(--bad)"/><text class="bdt" id="sc-mcbt" x="212" y="26" text-anchor="middle"></text>' +
       '<rect class="hl" x="10" y="12" width="212" height="114" rx="7"/></g>' +
+    // Activity hub: a status light, green when every bot is reporting, amber when something waits, red when one missed or failed
+    '<g class="obj" data-open="hub" role="button" tabindex="0" aria-label="Activity hub: every bot\'s runs, health and live feed">' +
+      '<rect x="227" y="24" width="22" height="74" rx="6" fill="var(--ink)"/><rect x="235" y="98" width="6" height="6" fill="var(--metal)"/>' +
+      '<circle class="lamp" id="sc-hubr" cx="238" cy="39" r="7" fill="var(--bad)"/><circle class="lamp" id="sc-huba" cx="238" cy="61" r="7" fill="var(--amber)"/><circle class="lamp" id="sc-hubg" cx="238" cy="83" r="7" fill="var(--good)"/>' +
+      '<circle class="bd" id="sc-hubb" cx="249" cy="24" r="10" fill="var(--bad)"/><text class="bdt" id="sc-hubt" x="249" y="28" text-anchor="middle"></text>' +
+      '<rect class="hl" x="223" y="18" width="30" height="90" rx="7"/><text class="tagtxt" x="238" y="118" text-anchor="middle">Hub</text></g>' +
     // Team log clock
     '<g class="obj" data-open="log" role="button" tabindex="0" aria-label="Team log and checks">' +
       '<circle cx="290" cy="60" r="34" fill="var(--card)" stroke="var(--ink)" stroke-width="4"/><path d="M290 31v5M290 84v5M261 60h5M314 60h5" stroke="var(--muted)" stroke-width="2"/>' +
@@ -2711,6 +2729,273 @@
     });
     panel.appendChild(ul);
   }
+  /* ---------- the activity hub: every bot's runs, health and feed in one place ---------- */
+  // Read from office_runs, office_run_board and office_bot_health (migration office_activity_hub). Until that
+  // migration is in, ACT.ready stays false and the hub works out the same picture from each member's Schedule
+  // line, the Run Log and the live feed, so the view is useful either way. Nothing here calls a model.
+  var ACT = { ready: false, health: [], board: [], runs: [], jobs: [], chan: null, day: 0, bot: 'all', kind: 'all', range: 1, q: '', timer: null };
+  var RUNST = { ok: ['Done', 'go'], nothing: ['Nothing needed', 'go'], reported: ['Reported', 'go'], running: ['Running', 'wait'], due: ['Due now', 'wait'], blocked: ['Waiting on a connector', 'wait'], upcoming: ['Later', ''], skipped: ['Skipped', ''], unseen: ['No report seen', ''], failed: ['Failed', 'bad'], stalled: ['Stuck', 'bad'], missed: ['Missed', 'bad'] };
+  var BOTST = { missing: ['Missed a run', 'bad', 0], failing: ['Failing', 'bad', 1], silent: ['Gone quiet', 'bad', 2], building: ['Being built', 'wait', 3], ok: ['Working', 'go', 4], quiet: ['Nothing needed', 'go', 5], idle: ['Works when asked', '', 6], paused: ['Paused', '', 7] };
+  var NOTHING_RE = /(nothing (needed|to do|due|new|waiting)|no (action|work|change)s? needed|all clear|0 waiting)/i;
+  /** A day as YYYY-MM-DD, n days from today. */
+  function dayKey(n) { var b = new Date(); return ymd(new Date(b.getFullYear(), b.getMonth(), b.getDate() + n)); }
+  /** Health, the run board for a week back and a week ahead, and the last week of runs. Quietly stays off until the migration is in. */
+  async function loadActivity() {
+    var h = await sb.rpc('office_bot_health');
+    if (h.error) { ACT.ready = false; return; }
+    var b = await sb.rpc('office_run_board', { p_from: dayKey(-6), p_to: dayKey(6) });
+    var r = await sb.from('office_runs').select('id,bot,job,status,started_at,finished_at,summary,waiting,changed,source,routine')
+      .gte('started_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('started_at', { ascending: false }).limit(300);
+    var j = await sb.from('office_jobs').select('id,bot,job,what,days,month_day,at,routine,channel,needs,active');
+    ACT.ready = true; ACT.health = h.data || []; ACT.board = b.error ? [] : (b.data || []); ACT.runs = r.error ? [] : (r.data || []); ACT.jobs = j.error ? [] : (j.data || []);
+    if (!ACT.chan && sb.channel) {
+      // A finished run changes the board and the health; reload once the burst of writes settles.
+      ACT.chan = sb.channel('office-runs').on('postgres_changes', { event: '*', schema: 'public', table: 'office_runs' }, function () {
+        clearTimeout(ACT.timer);
+        ACT.timer = setTimeout(async function () {
+          await loadActivity();
+          var a = document.activeElement;
+          if (view === 'hub' && !busy && !REC && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
+        }, 1500);
+      }).subscribe();
+    }
+  }
+  /** The set runs of one day (0 today, -1 yesterday), one row per bot: { bot, job, what, due, state, summary, waiting, run, needs }. */
+  function boardFor(n) {
+    var now = Date.now(), out = [];
+    if (ACT.ready) {
+      var k = dayKey(n);
+      ACT.board.forEach(function (x) {
+        if (String(x.day).slice(0, 10) !== k) return;
+        out.push({ bot: x.bot, job: x.job, what: x.what || x.job, due: Date.parse(x.due_at), state: x.state, summary: x.summary || '', waiting: x.waiting || 0, run: x.run_id, needs: x.needs || '' });
+      });
+    } else {
+      var b = new Date(), d = new Date(b.getFullYear(), b.getMonth(), b.getDate() + n);
+      runsOnDay(d).forEach(function (r) {
+        r.who.forEach(function (w) {
+          var seen = r.t <= now && runSeen(w, r.t);
+          out.push({ bot: w, job: '', what: r.what || 'Scheduled run', due: r.t, state: r.t > now ? 'upcoming' : seen ? 'reported' : now - r.t < 3 * 3600000 ? 'due' : 'unseen', summary: '', waiting: 0, run: null, needs: '' });
+        });
+      });
+    }
+    return out.sort(function (a, b) { return a.due - b.due; });
+  }
+  /** Runs on one day that matched no set slot: a run MK asked for, a late run or a bot with no schedule yet. */
+  function extraRuns(n) {
+    if (!ACT.ready) return [];
+    var k = dayKey(n), used = {};
+    ACT.board.forEach(function (x) { if (x.run_id) used[x.run_id] = 1; });
+    return ACT.runs.filter(function (r) { return !used[r.id] && ymd(new Date(r.started_at)) === k; });
+  }
+  /** One line per bot: its state, its last report, the last week's runs and what waits on MK. */
+  function botHealth() {
+    var now = Date.now(), rows;
+    if (ACT.ready) {
+      rows = ACT.health.map(function (h) {
+        return { bot: h.bot, name: (WHO[h.bot] && WHO[h.bot].name) || h.name || String(h.bot).toUpperCase(), state: BOTST[h.state] ? h.state : 'ok', last: h.last_at ? Date.parse(h.last_at) : 0, said: h.last_summary || '',
+          expected: h.expected_7d || 0, logged: h.runs_7d || 0, nothing: h.nothing_7d || 0, failed: h.failed_7d || 0, missed: h.missed_7d || 0, waiting: Math.max(h.waiting_now || 0, WHO[h.bot] ? pendingCount(h.bot) : 0) };
+      });
+    } else {
+      var slots = [];
+      for (var i = -6; i <= 0; i++) boardFor(i).forEach(function (s) { if (s.due <= now) slots.push(s); });
+      rows = Object.keys(WHO).map(function (k) {
+        // Without the activity tables the office cannot tell when a schedule began, so it never calls a run missed here;
+        // it says Gone quiet only when a bot with set runs wrote nothing to the feed for two days.
+        var m = WHO[k], mine = slots.filter(function (s) { return s.bot === k; }), missed = mine.filter(function (s) { return s.state === 'unseen'; });
+        var ev = HUB.events.filter(function (e) { return e.bot === k; }), last = ev[0] || null, end = ev.filter(function (e) { return e.kind === 'done' || e.kind === 'fail'; })[0] || null;
+        var lastAt = last ? Date.parse(last.at) : 0, recent = mine.some(function (s) { return now - s.due < 48 * 3600000; });
+        var state = m.status === 'paused' ? 'paused'
+          : !mine.length ? (m.status === 'building' ? 'building' : 'idle')
+          : end && end.kind === 'fail' ? 'failing'
+          : recent && now - lastAt > 48 * 3600000 ? 'silent'
+          : end && NOTHING_RE.test(end.what || '') ? 'quiet' : 'ok';
+        return { bot: k, name: m.name, state: state, last: lastAt, said: (end || last || {}).what || '', expected: mine.length, logged: mine.length - missed.length, nothing: 0, failed: 0, missed: 0, waiting: pendingCount(k) };
+      });
+    }
+    return rows.sort(function (a, b) { return (BOTST[a.state][2] - BOTST[b.state][2]) || (b.waiting - a.waiting) || String(a.name).localeCompare(b.name); });
+  }
+  /** A member's Schedule line as run-board rows: one per set time; "on request" and untimed lines have none. */
+  function jobsFromSchedule(code) {
+    var out = [];
+    runsOf(code).forEach(function (r) {
+      if (!r.at) return;
+      var days = [], md = null;
+      r.on.forEach(function (o) {
+        if (o === 'daily') days = [0, 1, 2, 3, 4, 5, 6];
+        else if (o === 'weekdays') [1, 2, 3, 4, 5].forEach(function (n) { if (days.indexOf(n) < 0) days.push(n); });
+        else if (/^d\d$/.test(o)) { var n = Number(o.slice(1)); if (days.indexOf(n) < 0) days.push(n); }
+        else if (/^m\d+$/.test(o)) md = Number(o.slice(1));
+      });
+      if (!days.length && md == null) return;
+      var what = String(r.what || 'Scheduled run').trim().slice(0, 120), job = what.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'run';
+      out.push({ bot: code, job: job, what: what, days: days.sort(), month_day: md, at: r.at + ':00' });
+    });
+    return out;
+  }
+  /** The same set time for one bot: the clock time and the days. The job's name may differ (a seeded key such as tech-daily). */
+  function sameSlot(a, b) { return String(a.at).slice(0, 5) === String(b.at).slice(0, 5) && (a.month_day || null) === (b.month_day || null) && (a.days || []).slice().sort().join(',') === (b.days || []).slice().sort().join(','); }
+  /**
+   * Put a member's Schedule line on the run board (office_jobs), so a run that was due and never logged shows as missed.
+   * Slots that match stay; new ones are added, keeping the routine, channel and connector noted on an old slot at the same
+   * time; slots no longer in the line are switched off, never deleted. Does nothing until the activity tables exist.
+   */
+  async function syncJobs(code) {
+    if (!ACT.ready || !WHO[code]) return { error: null };
+    var want = jobsFromSchedule(code), have = ACT.jobs.filter(function (x) { return x.bot === code; }), err = null;
+    for (var i = 0; i < have.length; i++) {
+      var keep = want.some(function (w) { return sameSlot(w, have[i]); });
+      if (keep !== have[i].active) { var u = await sb.from('office_jobs').update({ active: keep, updated_at: new Date().toISOString() }).eq('id', have[i].id); err = err || u.error; }
+    }
+    var add = want.filter(function (w) { return !have.some(function (x) { return sameSlot(w, x); }); }).map(function (w) {
+      var old = have.filter(function (x) { return String(x.at).slice(0, 5) === w.at.slice(0, 5); })[0];
+      return Object.assign(w, old ? { routine: old.routine || '', channel: old.channel || '', needs: old.needs || '' } : {});
+    });
+    if (add.length) { var a = await sb.from('office_jobs').insert(add); err = err || a.error; }
+    await loadActivity();
+    return { error: err };
+  }
+  /** Members whose Schedule line has set times that are not on the run board yet. */
+  function offBoard() {
+    if (!ACT.ready) return [];
+    return Object.keys(WHO).filter(function (k) {
+      return WHO[k].status !== 'paused' && jobsFromSchedule(k).some(function (w) { return !ACT.jobs.some(function (x) { return x.bot === k && x.active && sameSlot(w, x); }); });
+    });
+  }
+  /** What the hub badge counts: bots that missed a run, are failing or went quiet. */
+  function hubIssues() { return botHealth().filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length; }
+  var HUBDAYS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3];
+  /** The Activity hub: today at a glance, what waits on MK, each bot's health, the run board and the live feed. */
+  function viewHub(body) {
+    var health = botHealth(), today = boardFor(0).filter(function (s) { return s.due <= Date.now(); }), now = Date.now();
+    var waiting = 0; Object.keys(WHO).forEach(function (k) { waiting += pendingCount(k); });
+    var bad = health.filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length;
+    $('sheetTitle').textContent = 'Activity hub';
+    $('sheetStamp').textContent = bad ? bad + ' to look at' : waiting ? waiting + ' waiting on you' : 'all clear';
+    // Today at a glance
+    var extra = extraRuns(0);
+    var done = today.filter(function (s) { return s.state === 'ok' || s.state === 'reported'; }).length + extra.filter(function (r) { return r.status === 'ok'; }).length;
+    var quiet = today.filter(function (s) { return s.state === 'nothing'; }).length + extra.filter(function (r) { return r.status === 'nothing'; }).length;
+    var miss = today.filter(function (s) { return RUNST[s.state] && RUNST[s.state][1] === 'bad'; }).length + extra.filter(function (r) { return r.status === 'failed'; }).length;
+    var stats = el('div', 'hubstats'); stats.setAttribute('role', 'group'); stats.setAttribute('aria-label', 'Today');
+    [[done, 'Done today', 'go'], [quiet, 'Nothing needed', 'go'], [miss, 'Missed or failed', miss ? 'bad' : ''], [waiting, 'Waiting on you', waiting ? 'wait' : '']].forEach(function (s) {
+      var c = el('div', 'hubstat ' + s[2]); c.appendChild(el('strong', null, String(s[0]))); c.appendChild(el('span', null, s[1])); stats.appendChild(c);
+    });
+    body.appendChild(stats);
+    if (waiting) {
+      var nw = el('div', 'chips needsyou'); nw.appendChild(el('span', 'stamp', 'Waiting on you:'));
+      health.forEach(function (h) {
+        if (!h.waiting || !WHO[h.bot]) return;
+        var b = el('button', 'chip', h.name + ' · ' + h.waiting); b.type = 'button'; tint(b, h.bot);
+        b.addEventListener('click', function () { openView(h.bot); }); nw.appendChild(b);
+      });
+      body.appendChild(nw);
+    }
+    // Each bot
+    body.appendChild(el('h3', null, 'The team'));
+    var grid = el('ul', 'health');
+    health.forEach(function (h) {
+      var st = BOTST[h.state], li = el('li', 'hcard ' + st[1]);
+      if (WHO[h.bot]) { var f = faceOf(h.bot); if (!WHO[h.bot].builtin) tint(f, h.bot); else f.classList.add('who-' + h.bot); li.appendChild(f); }
+      var t = el('div', 'htext'); t.appendChild(el('strong', null, h.name)); t.appendChild(el('span', 'st ' + st[1], st[0]));
+      t.appendChild(el('small', null, h.last ? 'Last report ' + ago(h.last) + (h.said ? ': ' + String(h.said).slice(0, 140) : '') : 'No report yet'));
+      var wk = h.expected ? h.logged + ' of ' + h.expected + (ACT.ready ? ' set runs logged this week' : ' set runs with a report seen this week') + (h.nothing ? ', ' + h.nothing + ' with nothing needed' : '') + (h.missed ? ', ' + h.missed + ' missed' : '') : h.logged ? h.logged + ' runs this week' : '';
+      if (wk) t.appendChild(el('small', null, wk + '.'));
+      if (h.waiting) t.appendChild(el('small', 'hwait', h.waiting + ' waiting on you'));
+      li.appendChild(t);
+      if (WHO[h.bot]) {
+        li.setAttribute('role', 'button'); li.tabIndex = 0;
+        li.addEventListener('click', function () { openView(h.bot); });
+        li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openView(h.bot); } });
+      }
+      grid.appendChild(li);
+    });
+    body.appendChild(grid);
+    // The run board
+    body.appendChild(el('h3', null, 'Runs'));
+    var off = offBoard();
+    if (off.length) {
+      var ob = el('div', 'chips needsyou'); ob.appendChild(el('span', 'stamp', 'Schedule not on the run board yet:'));
+      off.forEach(function (k) {
+        var b = ibtn('askbtn', 'plus', 'Add ' + WHO[k].name + '\'s runs'); tint(b, k);
+        b.addEventListener('click', async function () { b.disabled = true; var r = await syncJobs(k); b.disabled = false; if (r.error) b.title = 'Not saved. Check your connection and try again.'; else render(); });
+        ob.appendChild(b);
+      });
+      body.appendChild(ob);
+    }
+    if (HUBDAYS.indexOf(ACT.day) < 0) ACT.day = 0;
+    var chips = el('div', 'daychips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Day');
+    var base = new Date();
+    HUBDAYS.forEach(function (i) {
+      var dd = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      var b = el('button', 'daychip', i === 0 ? 'Today' : i === -1 ? 'Yesterday' : DAYSHORT[dd.getDay()] + ' ' + dd.getDate()); b.type = 'button';
+      b.setAttribute('aria-pressed', i === ACT.day ? 'true' : 'false');
+      b.addEventListener('click', function () { ACT.day = i; render(); });
+      chips.appendChild(b);
+    });
+    body.appendChild(chips);
+    var rows = boardFor(ACT.day), more = extraRuns(ACT.day), ul = el('ul', 'rows runsheet');
+    if (!rows.length && !more.length) ul.appendChild(el('li', 'empty', ACT.day > 0 ? 'No set runs on this day.' : 'No set runs and nothing logged on this day.'));
+    function runRow(bot, when, what, stKey, said, waitN, needs) {
+      var li = el('li', 'item runrow'), st = RUNST[stKey] || RUNST.ok;
+      li.appendChild(el('div', 'rtime', clockOf(pad2(new Date(when).getHours()) + ':' + pad2(new Date(when).getMinutes()))));
+      var faces = el('div', 'rfaces'); if (WHO[bot]) { var f = faceOf(bot); if (!WHO[bot].builtin) tint(f, bot); else f.classList.add('who-' + bot); faces.appendChild(f); }
+      var txt = el('div', 'rtext'); txt.appendChild(el('strong', null, (WHO[bot] && WHO[bot].name) || String(bot).toUpperCase()));
+      txt.appendChild(el('span', null, String(what || 'Run').slice(0, 120)));
+      if (said) txt.appendChild(el('small', null, String(said).slice(0, 240)));
+      if (stKey === 'blocked' && needs) txt.appendChild(el('small', null, 'Needs ' + needs + ' connected where it runs.'));
+      if (waitN) txt.appendChild(el('small', 'hwait', waitN + ' waiting on you'));
+      li.appendChild(faces); li.appendChild(txt); li.appendChild(el('span', 'st ' + st[1], st[0]));
+      if (WHO[bot]) {
+        li.setAttribute('role', 'button'); li.tabIndex = 0;
+        li.addEventListener('click', function () { openView(bot); });
+        li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openView(bot); } });
+      }
+      return li;
+    }
+    rows.forEach(function (s) { ul.appendChild(runRow(s.bot, s.due, s.what, s.state, s.summary, s.waiting, s.needs)); });
+    more.forEach(function (r) { ul.appendChild(runRow(r.bot, Date.parse(r.started_at), r.job + ' (not on the schedule)', r.status, r.summary, r.waiting, '')); });
+    body.appendChild(ul);
+    // The live feed, with filters that redraw only the list (so typing in the search box keeps its place)
+    body.appendChild(el('h3', null, 'Live feed'));
+    var bar = el('div', 'hubfilters'), who = el('select'), kind = el('select'), q = el('input');
+    who.id = 'hub-who'; kind.id = 'hub-kind'; q.id = 'hub-q'; q.type = 'search'; q.placeholder = 'Search the feed'; q.value = ACT.q; q.setAttribute('aria-label', 'Search the feed');
+    who.setAttribute('aria-label', 'Bot'); kind.setAttribute('aria-label', 'Kind');
+    var bots = []; HUB.events.forEach(function (e) { if (bots.indexOf(e.bot) < 0) bots.push(e.bot); });
+    [['all', 'Everyone']].concat(bots.map(function (k) { return [k, (WHO[k] && WHO[k].name) || String(k).toUpperCase()]; })).forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; who.appendChild(op); });
+    if (bots.indexOf(ACT.bot) < 0) ACT.bot = 'all';
+    who.value = ACT.bot;
+    [['all', 'Everything'], ['wait', 'Waiting on you'], ['done', 'Done'], ['fail', 'Failed'], ['work', 'Started and working']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; kind.appendChild(op); });
+    kind.value = ACT.kind;
+    var ranges = el('div', 'daychips'); ranges.setAttribute('role', 'group'); ranges.setAttribute('aria-label', 'How far back');
+    bar.appendChild(who); bar.appendChild(kind); bar.appendChild(q);
+    body.appendChild(bar); body.appendChild(ranges);
+    var box = el('div', 'feedbox'); body.appendChild(box);
+    var KINDS = { wait: ['draft', 'flag'], done: ['done'], fail: ['fail'], work: ['start', 'step', 'ack', 'review'] };
+    function fill() {
+      Array.prototype.forEach.call(ranges.children, function (b) { b.setAttribute('aria-pressed', Number(b.getAttribute('data-r')) === ACT.range ? 'true' : 'false'); });
+      var b = new Date(), from = new Date(b.getFullYear(), b.getMonth(), b.getDate() - (ACT.range - 1)).getTime(), words = ACT.q.trim().toLowerCase();
+      var list = HUB.events.filter(function (e) {
+        if (Date.parse(e.at) < from) return false;
+        if (ACT.bot !== 'all' && e.bot !== ACT.bot) return false;
+        if (ACT.kind !== 'all' && KINDS[ACT.kind].indexOf(e.kind) < 0) return false;
+        return !words || [e.what, e.job, e.entity, (WHO[e.bot] && WHO[e.bot].name) || e.bot].join(' ').toLowerCase().indexOf(words) >= 0;
+      });
+      box.textContent = '';
+      box.appendChild(el('p', 'stamp', list.length > 80 ? 'Showing the newest 80 of ' + list.length + '.' : list.length + (list.length === 1 ? ' event.' : ' events.')));
+      box.appendChild(feedList(list.slice(0, 80), true));
+    }
+    [[1, 'Today'], [2, 'Two days'], [7, 'Seven days']].forEach(function (o) {
+      var b = el('button', 'daychip', o[1]); b.type = 'button'; b.setAttribute('data-r', String(o[0]));
+      b.addEventListener('click', function () { ACT.range = o[0]; fill(); }); ranges.appendChild(b);
+    });
+    who.addEventListener('change', function () { ACT.bot = who.value; fill(); });
+    kind.addEventListener('change', function () { ACT.kind = kind.value; fill(); });
+    q.addEventListener('input', function () { ACT.q = q.value.slice(0, 80); fill(); });
+    fill();
+    body.appendChild(el('p', 'stamp', ACT.ready
+      ? 'Each bot writes one line when a run ends. The office itself works out what was due, what ran, what was missed and when a day needed nothing; no model does the logging.'
+      : 'Worked out from each member\'s Schedule line, the Run Log and the live feed. Once the activity tables are switched on, each run is matched to its set time and quiet days show as Nothing needed.'));
+  }
   function svgEl(tag, attrs, text) { var n = document.createElementNS(SVGNS, tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (text != null) n.textContent = text; return n; }
   /** Bring the room up to date: who is doing what, the counts, the whiteboard, the clock and the team wall. */
   function paintScene() {
@@ -2741,6 +3026,9 @@
     badge('sc-todo', CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length);
     badge('sc-tray', S.openSync.length);
     badge('sc-log', issueCount());
+    var hb = botHealth(), hbad = hb.filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length, hwait = hb.some(function (h) { return h.waiting > 0 || BOTST[h.state][1] === 'wait'; });
+    badge('sc-hub', hbad);
+    [['sc-hubr', hbad > 0], ['sc-huba', !hbad && hwait], ['sc-hubg', !hbad && !hwait]].forEach(function (l) { var n = $(l[0]); if (n) n.setAttribute('class', 'lamp' + (l[1] ? ' lit' : '')); });
     // The team wall: up to six frames; past that, the sixth frame offers the full list.
     var soon = null; Object.keys(WHO).forEach(function (k) { var r = nextRun(k); if (r && (!soon || r.t < soon.t)) soon = { t: r.t, r: r.r, who: [k] }; else if (r && soon && r.t === soon.t && r.r.what === soon.r.what) soon.who.push(k); });
     setT('sc-teamlab', soon ? ('ORG CHART · NEXT RUN ' + whenShort(soon.t, soon.r.about).replace(/^Today /, '') + ' · ' + soon.who.map(function (k) { return WHO[k].name; }).join(' & ')).toUpperCase().slice(0, 54) : 'ORG CHART · TEAM');
@@ -2800,7 +3088,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Waiting on you', S.openSync.length, 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -2818,12 +3106,12 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else viewLog(body);
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -2846,7 +3134,7 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.

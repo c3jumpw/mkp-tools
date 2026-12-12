@@ -15,6 +15,7 @@
     v12 2026-12-11  The browser desk for Grok (api/desk.js), supervisor keys, review events.
     v13 2026-12-12  Run sheet on the org chart; member popups and pending badges in the Office view.
     v14 2026-12-12  Renamed Office MKP; faster start; long caching for vendor/ and icons/.
+    v15 2026-12-12  Activity hub, office_runs and office_jobs (office_activity_hub).
 -->
 # Office MKP
 
@@ -116,7 +117,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-and (once approved) `office_bot_loop`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, and (once approved) `office_activity_hub`. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -129,6 +130,8 @@ review before it is applied.
 | `office_staff` | The team registry: every bot, where it runs, its tools, schedule and rules, who it reports to, its `playbook`, its ClickUp `home_list_id`, whether it was hired here or onboarded (`source`), its `checklist`, and the client CRM account its work is recorded on (`client_account_id`, `client_name`). `reports_to` is `pa`, `ea`, `cos` (the Chief of Staff) or, for the Chief of Staff alone, `mk`. `platform` may be `grok` after `office_team_hub` |
 | `office_events` | The hub's live feed (after `office_team_hub`): one short line per thing a bot does (`kind` start, step, draft, done, fail, flag, ack, or after `office_bot_loop` review), with its job, an entity code and an office task id. Realtime is on, so the office shows each one as it arrives |
 | `office_directives` | Updates MK posts to one bot, one team (`team:pa`, `team:ea`, `team:cos`) or `all`, and (after `office_bot_loop`) updates bots post to each other: `from_who` is the sender, `parent_id` the directive it passes on, `hops` how deep the chain is. Open until closed; a bot marks one read with an `ack` event whose job is `directive-<id>`, and finished with a `done` or `fail` event on the same job. A trigger refuses a bot directing itself, a fourth hand-off and a 31st directive from one bot in a day |
+| `office_runs` | One row per bot run (after `office_activity_hub`): bot, job, `status` (running, ok, nothing, failed, skipped), start and end, a one-line summary, how many items wait on MK and how many things changed. Written by `office_log_run()` or, for older prompts, by a trigger on `office_events` (no model involved). |
+| `office_jobs` | The expected schedule (after `office_activity_hub`): one row per set run of a bot, with its days or day of the month, time, grace window, routine id, channel and any connector it needs. The office writes it from a bot's Schedule line; `office_run_board()` and `office_bot_health()` compare it with `office_runs` to show missed, stuck and quiet runs. |
 | `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
@@ -171,6 +174,16 @@ holds the working parts:
 - **Live feed.** Bots write `office_events` as they work (the prompts carry the
   SQL). The Team log's Live tab and each member's Activity tab show them, and
   the bot's frame on the team wall pulses once when one arrives.
+- **Activity hub** (after `office_activity_hub`). The Activity hub tile, and the
+  status light on the office wall, open one page for the whole team: today's
+  counts (done, nothing needed, missed or failed, waiting on MK), a health card
+  per bot (working, nothing needed, missed a run, failing, gone quiet, being
+  built, works when asked, paused), the run board for a week back and a few
+  days ahead, and the live feed with filters for bot, kind, time and words.
+  A bot logs a run with one call, `office_log_run()`, at the end; a run that
+  says nothing was needed shows as Nothing needed rather than silence. Before
+  the migration is in, the page works out the same picture from Schedule
+  lines and the feed.
 - **Directives.** The Team log's Directives tab posts an update to a bot, a
   team or everyone and shows who has read it. A directive never widens a bot's
   rules.

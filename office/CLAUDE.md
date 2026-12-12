@@ -7,6 +7,7 @@
     v4  2026-12-11  Rule 2d: the bot loop and the Grok bridge.
     v5  2026-12-11  Rule 2d: the browser desk and supervisor keys.
     v6  2026-12-12  Repaired: v5's rule 2d paragraph had been written between every character.
+    v7  2026-12-12  Activity hub: one-call logging, jobsFromSchedule() in step with office_jobs.
 -->
 
 # Working on MKC office
@@ -66,6 +67,12 @@ reports every run to the Run Log. The contract text is `contract()` in
 `app.js`; change it there and both prompts follow. Once the hub tables exist,
 `hubLines()` adds the directives query and the event format to every prompt;
 keep it in step with the `office_events` and `office_directives` columns.
+Once `office_activity_hub` exists, `hubLines()` asks for one
+`office_log_run()` call per run instead of an insert per step; keep its
+arguments in step with the function, and keep `jobsFromSchedule()` in step
+with `parseSchedule()` and the `office_jobs` columns. Logging stays one call
+at the end of a run: no model runs just to log, and the office works out
+missed and quiet runs in SQL.
 
 A conversation held in a Claude chat enters the office only through the
 office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
