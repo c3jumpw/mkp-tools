@@ -1747,7 +1747,7 @@
     return [
       '',
       'REQUEST INTAKE (every request from MK)',
-      "- Start of a session, read the routing map: select kind, label, make_item, target_kind, target_id, target_name, how from public.office_routes where user_id = '" + id + "' and active order by sort;",
+      "- Start of a session, read the routing map: select kind, label, make_item, target_kind, target_id, target_name, how from public.office_routes where user_id = '" + id + "' and active order by sort; (If it can't be read, file items in Requests and say so.)",
       '- Not an item: a question you answer now, or a lookup or draft you finish in this chat. Answer it; the chat recap records it.',
       '- An item: work that outlives this chat, has a due date, needs someone else, or waits on MK. File it where the best-fitting route says (route "other" if none fits), named "' + code.toUpperCase() + ' · <what>", with its due date. Write directly only to your home list and the digital team lists in the map; an item in MK\'s own or someone else\'s lists is a proposal MK approves in the office.',
       '- When an item waits on MK, put the marker from route "waiting" on it (create the tag in its space if it is missing) and take it off once it no longer waits. The office shows every marked item once. To decide where a request goes, follow the map rather than list ids in older notes, so a move to another task system changes only the map.'
