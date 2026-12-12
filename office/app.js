@@ -100,6 +100,10 @@
  *                   the wall. Schedules go on the run board (office_jobs) when a bot is hired or its
  *                   Schedule line changes. Prompts log a run with one office_log_run call once the
  *                   activity tables exist. Pia's and Sloane's schedules follow the merged routines.
+ *   v19 2026-12-12  Latest discussion on each bot's card in the Activity hub: its last three chat recaps
+ *                   (what MK asked, what it did, next steps, what waits on him, a link back), private
+ *                   ones shown as Private chat only. Every bot's contract carries the end-of-chat recap
+ *                   rule (one office_conversations row), and the pick-up query returns its new fields.
  * =========================================================================
  */
 (function () {
@@ -1683,7 +1687,23 @@
       '- Save ClickUp calls: the ClickUp connector allows about 300 calls a day for all of MK\'s assistants together. Read once per session, batch your writes, and never poll.',
       '- Stay current with the office: read https://github.com/c3jumpw/mkp-tools/blob/main/office/README.md once a week, and whenever MK says the office changed.',
       '- House rules, always: never send a message as MK; never pay, move money, sign, type a password or repeat a verification code; never delete anything; anything addressed to another person is a draft for MK. No passwords, full account numbers or codes in ClickUp.'
-    ].concat(hubLines(String(CODE).toLowerCase())).join('\n');
+    ].concat(recapLines(String(CODE).toLowerCase()), hubLines(String(CODE).toLowerCase())).join('\n');
+  }
+  /**
+   * The end-of-chat recap rule every bot carries: one office_conversations row per chat with MK, no extra
+   * model run. The hub shows the last three on the bot's card (Latest discussion). Keep it in step with
+   * the copy channels keep (project files, office/protocols/conversation-recap.md).
+   */
+  function recapLines(code) {
+    var id = ME || '<account id>';
+    return [
+      '',
+      'END-OF-CHAT RECAP (every chat with MK)',
+      '- When a chat with MK wraps up (he says thanks or done, or the work he asked for is finished), write ONE recap row. No extra model run and no other table. Supabase project gnhrdsndmjswkmcmoamr, execute_sql, dollar quoting:',
+      "  insert into public.office_conversations (user_id, assistant, title, status, recap, ended_at, source, link) values ('" + id + "', '" + code + "', $q$<title, 8 words at most>$q$, 'recapped', $q${\"asked\":\"<what MK asked>\",\"did\":\"<what you did>\",\"next\":[\"<who does what next>\"],\"waiting\":[\"<what waits on MK>\"],\"priv\":false}$q$::jsonb, now(), 'claude_chat', <this chat's https address in $q$...$q$, or null>) returning id;",
+      '- Keep the id. If the chat goes on, update that row (title, recap, ended_at = now(), updated_at = now()) instead of adding another. One line each, under 160 characters; next and waiting may be [].',
+      '- Set "priv": true when the chat touched MK\'s plan, habits, money, health or family; the office then shows only "Private chat". Never write passwords, codes, account numbers, amounts or other people\'s private details. Skip it for a quick question where nothing was done.'
+    ];
   }
   /**
    * The hub part of every prompt: read open directives at the start, and write short events as the work
@@ -1789,7 +1809,7 @@
     var id = ME || '<account id>', c = "user_id = '" + id + "'";
     return [
       'select json_build_object(',
-      " 'recent', (select coalesce(json_agg(r order by r.ended_at desc), '[]'::json) from (select id, title, source, ended_at, recap->'next' as next, (select coalesce(json_agg(c->>'q'), '[]'::json) from jsonb_array_elements(coalesce(recap->'context', '[]'::jsonb)) c where coalesce(c->>'saved', 'false') <> 'true') as open_questions from public.office_conversations where " + c + " and assistant = '" + w + "' and status = 'recapped' order by ended_at desc nulls last limit 5) r),",
+      " 'recent', (select coalesce(json_agg(r order by r.ended_at desc), '[]'::json) from (select id, title, source, ended_at, recap->>'asked' as asked, recap->>'did' as did, recap->'next' as next, recap->'waiting' as waiting, (select coalesce(json_agg(c->>'q'), '[]'::json) from jsonb_array_elements(coalesce(recap->'context', '[]'::jsonb)) c where coalesce(c->>'saved', 'false') <> 'true') as open_questions from public.office_conversations where " + c + " and assistant = '" + w + "' and status = 'recapped' order by ended_at desc nulls last limit 5) r),",
       " 'waiting_on_mk', (select coalesce(json_agg(a order by a.created_at desc), '[]'::json) from (select change, item, value, summary, created_at from public.office_actions where " + c + " and assistant = '" + w + "' and state = 'pending' order by created_at desc limit 20) a),",
       " 'me', (select json_build_object('playbook', playbook, 'checklist', checklist, 'home_list_id', home_list_id, 'client', client_name, 'client_account_id', client_account_id, 'reports_to', reports_to) from public.office_staff where " + c + " and code = '" + w + "' limit 1),",
       " 'team', (select coalesce(json_agg(json_build_object('code', code, 'name', name, 'title', title, 'status', status, 'checklist', checklist)), '[]'::json) from public.office_staff where " + c + " and reports_to = '" + w + "')",
@@ -2733,7 +2753,7 @@
   // Read from office_runs, office_run_board and office_bot_health (migration office_activity_hub). Until that
   // migration is in, ACT.ready stays false and the hub works out the same picture from each member's Schedule
   // line, the Run Log and the live feed, so the view is useful either way. Nothing here calls a model.
-  var ACT = { ready: false, health: [], board: [], runs: [], jobs: [], chan: null, day: 0, bot: 'all', kind: 'all', range: 1, q: '', timer: null };
+  var ACT = { ready: false, health: [], board: [], runs: [], jobs: [], talk: {}, chan: null, day: 0, bot: 'all', kind: 'all', range: 1, q: '', timer: null };
   var RUNST = { ok: ['Done', 'go'], nothing: ['Nothing needed', 'go'], reported: ['Reported', 'go'], running: ['Running', 'wait'], due: ['Due now', 'wait'], blocked: ['Waiting on a connector', 'wait'], upcoming: ['Later', ''], skipped: ['Skipped', ''], unseen: ['No report seen', ''], failed: ['Failed', 'bad'], stalled: ['Stuck', 'bad'], missed: ['Missed', 'bad'] };
   var BOTST = { missing: ['Missed a run', 'bad', 0], failing: ['Failing', 'bad', 1], silent: ['Gone quiet', 'bad', 2], building: ['Being built', 'wait', 3], ok: ['Working', 'go', 4], quiet: ['Nothing needed', 'go', 5], idle: ['Works when asked', '', 6], paused: ['Paused', '', 7] };
   var NOTHING_RE = /(nothing (needed|to do|due|new|waiting)|no (action|work|change)s? needed|all clear|0 waiting)/i;
@@ -2741,6 +2761,11 @@
   function dayKey(n) { var b = new Date(); return ymd(new Date(b.getFullYear(), b.getMonth(), b.getDate() + n)); }
   /** Health, the run board for a week back and a week ahead, and the last week of runs. Quietly stays off until the migration is in. */
   async function loadActivity() {
+    // Each bot's last three chat recaps, for the Latest discussion panel; works before the hub tables exist.
+    var cv = await sb.from('office_conversations').select('id,assistant,title,recap,ended_at,source,link').eq('status', 'recapped')
+      .order('ended_at', { ascending: false, nullsFirst: false }).limit(200);
+    ACT.talk = {};
+    (cv.data || []).forEach(function (x) { var l = ACT.talk[x.assistant] || (ACT.talk[x.assistant] = []); if (l.length < 3) l.push(x); });
     var h = await sb.rpc('office_bot_health');
     if (h.error) { ACT.ready = false; return; }
     var b = await sb.rpc('office_run_board', { p_from: dayKey(-6), p_to: dayKey(6) });
@@ -2865,6 +2890,53 @@
   function hubIssues() { return botHealth().filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length; }
   var HUBDAYS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3];
   /** The Activity hub: today at a glance, what waits on MK, each bot's health, the run board and the live feed. */
+  /** One recap's lines for the panel: what MK asked, what the bot did, what is next and what waits on him. */
+  function talkOf(rc) {
+    var cut = function (v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return v.length > 160 ? v.slice(0, 157) + '…' : v; };
+    var list = function (v) { return Array.isArray(v) ? v.map(function (x) { return typeof x === 'string' ? x : (x && (x.q || x.t || x.title)) || ''; }).filter(Boolean) : v ? [String(v)] : []; };
+    var topics = Array.isArray(rc.topics) ? rc.topics : [], log = Array.isArray(rc.log) ? rc.log : [], qa = Array.isArray(rc.qa) ? rc.qa : [];
+    var open = (Array.isArray(rc.context) ? rc.context : []).filter(function (c) { return c && !c.saved && c.q; }).map(function (c) { return c.q; });
+    var wait = list(rc.waiting).concat(open);
+    return {
+      asked: cut(rc.asked || (qa[0] && qa[0].q) || (topics[0] && topics[0].title)),
+      did: cut(rc.did || (log.length && log[log.length - 1].t) || (topics[0] && topics[0].summary)),
+      next: cut(list(rc.next).slice(0, 2).join('; ')),
+      waiting: cut(wait.slice(0, 2).join('; ') + (wait.length > 2 ? ' (+' + (wait.length - 2) + ' more)' : ''))
+    };
+  }
+  /** The way back to a recap's chat: its own address, the bot's Claude chat, or the bot's page in the office. */
+  function talkLink(code, r) {
+    var u = /^https:\/\//.test(String(r.link || '')) ? r.link : r.source !== 'office' ? claudeLink(code) : '';
+    if (u) { var a = el('a', 'talkgo', 'Open the chat'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
+    if (!WHO[code]) return null;
+    var b = el('button', 'talkgo', 'Open in the office'); b.type = 'button';
+    b.addEventListener('click', function () { openView(code); });
+    return b;
+  }
+  /** Latest discussion: a bot's last three chat recaps. A private recap shows only that it happened. */
+  function talkPanel(code) {
+    var box = el('div', 'htalk'), list = ACT.talk[code] || [];
+    box.appendChild(el('span', 'stamp', 'Latest discussion'));
+    if (!list.length) { box.appendChild(el('small', null, 'No chat recap yet.')); return box; }
+    var ul = el('ul', 'talk');
+    list.forEach(function (r) {
+      var rc = r.recap || {}, li = el('li'), top = el('div', 'thead');
+      top.appendChild(el('strong', null, rc.priv ? 'Private chat' : (r.title || 'Chat')));
+      if (r.ended_at) top.appendChild(el('small', null, ago(Date.parse(r.ended_at))));
+      li.appendChild(top);
+      if (!rc.priv) {
+        var t = talkOf(rc);
+        [['You asked', t.asked, ''], ['Did', t.did, ''], ['Next', t.next, ''], ['Waits on you', t.waiting, 'hwait']].forEach(function (p) {
+          if (!p[1]) return;
+          var s = el('small', p[2] || null); s.appendChild(el('b', null, p[0] + ': ')); s.appendChild(document.createTextNode(p[1])); li.appendChild(s);
+        });
+      }
+      var go = talkLink(code, r); if (go) li.appendChild(go);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
   function viewHub(body) {
     var health = botHealth(), today = boardFor(0).filter(function (s) { return s.due <= Date.now(); }), now = Date.now();
     var waiting = 0; Object.keys(WHO).forEach(function (k) { waiting += pendingCount(k); });
@@ -2894,19 +2966,20 @@
     body.appendChild(el('h3', null, 'The team'));
     var grid = el('ul', 'health');
     health.forEach(function (h) {
-      var st = BOTST[h.state], li = el('li', 'hcard ' + st[1]);
-      if (WHO[h.bot]) { var f = faceOf(h.bot); if (!WHO[h.bot].builtin) tint(f, h.bot); else f.classList.add('who-' + h.bot); li.appendChild(f); }
+      var st = BOTST[h.state], li = el('li', 'hcard ' + st[1]), hd = el('div', 'hhead');
+      if (WHO[h.bot]) { var f = faceOf(h.bot); if (!WHO[h.bot].builtin) tint(f, h.bot); else f.classList.add('who-' + h.bot); hd.appendChild(f); }
       var t = el('div', 'htext'); t.appendChild(el('strong', null, h.name)); t.appendChild(el('span', 'st ' + st[1], st[0]));
       t.appendChild(el('small', null, h.last ? 'Last report ' + ago(h.last) + (h.said ? ': ' + String(h.said).slice(0, 140) : '') : 'No report yet'));
       var wk = h.expected ? h.logged + ' of ' + h.expected + (ACT.ready ? ' set runs logged this week' : ' set runs with a report seen this week') + (h.nothing ? ', ' + h.nothing + ' with nothing needed' : '') + (h.missed ? ', ' + h.missed + ' missed' : '') : h.logged ? h.logged + ' runs this week' : '';
       if (wk) t.appendChild(el('small', null, wk + '.'));
       if (h.waiting) t.appendChild(el('small', 'hwait', h.waiting + ' waiting on you'));
-      li.appendChild(t);
+      hd.appendChild(t); li.appendChild(hd);
       if (WHO[h.bot]) {
-        li.setAttribute('role', 'button'); li.tabIndex = 0;
-        li.addEventListener('click', function () { openView(h.bot); });
-        li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openView(h.bot); } });
+        hd.setAttribute('role', 'button'); hd.tabIndex = 0; hd.setAttribute('aria-label', 'Open ' + h.name);
+        hd.addEventListener('click', function () { openView(h.bot); });
+        hd.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openView(h.bot); } });
       }
+      li.appendChild(talkPanel(h.bot));
       grid.appendChild(li);
     });
     body.appendChild(grid);

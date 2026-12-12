@@ -16,6 +16,7 @@
     v13 2026-12-12  Run sheet on the org chart; member popups and pending badges in the Office view.
     v14 2026-12-12  Renamed Office MKP; faster start; long caching for vendor/ and icons/.
     v15 2026-12-12  Activity hub, office_runs and office_jobs (office_activity_hub).
+    v16 2026-12-12  Latest discussion on each bot's card; the end-of-chat recap rule.
 -->
 # Office MKP
 
@@ -184,6 +185,14 @@ holds the working parts:
   says nothing was needed shows as Nothing needed rather than silence. Before
   the migration is in, the page works out the same picture from Schedule
   lines and the feed.
+  Each health card also shows **Latest discussion**: the bot's last three
+  chat recaps from `office_conversations`, with what MK asked, what the bot
+  did, what is next, what waits on MK and a link back to the chat. A recap
+  marked private shows only as Private chat.
+- **End-of-chat recap.** Every bot's contract carries one rule: when a chat
+  with MK wraps up, write one `office_conversations` row (title and a short
+  recap with asked, did, next, waiting and priv), and update that row if the
+  chat goes on. It is one insert with no extra model run.
 - **Directives.** The Team log's Directives tab posts an update to a bot, a
   team or everyone and shows who has read it. A directive never widens a bot's
   rules.

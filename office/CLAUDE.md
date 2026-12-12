@@ -8,6 +8,7 @@
     v5  2026-12-11  Rule 2d: the browser desk and supervisor keys.
     v6  2026-12-12  Repaired: v5's rule 2d paragraph had been written between every character.
     v7  2026-12-12  Activity hub: one-call logging, jobsFromSchedule() in step with office_jobs.
+    v8  2026-12-12  recapLines(): the end-of-chat recap rule every bot carries.
 -->
 
 # Working on MKC office
@@ -73,6 +74,12 @@ arguments in step with the function, and keep `jobsFromSchedule()` in step
 with `parseSchedule()` and the `office_jobs` columns. Logging stays one call
 at the end of a run: no model runs just to log, and the office works out
 missed and quiet runs in SQL.
+
+`recapLines()` adds the end-of-chat recap rule (one `office_conversations`
+row per chat with MK) to every bot's contract, and the Activity hub's Latest
+discussion panel reads those rows. Keep its recap keys (asked, did, next,
+waiting, priv) in step with `talkOf()`, and with the copy that channels keep
+outside this repo.
 
 A conversation held in a Claude chat enters the office only through the
 office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
