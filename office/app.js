@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * app.js — the MKC office front end
+ * app.js — the Office MKP front end
  * =========================================================================
  * PURPOSE
  *   MK's virtual office: two assistants (Pia, personal; Sloane, executive).
@@ -93,6 +93,8 @@
  *                   Office view, tapping Pia, Sloane or a bot opens a popup with its face and a message
  *                   bubble per item waiting on MK (answer, open, or skip on this device), and a red
  *                   badge above each one counts those items.
+ *   v17 2026-12-12  Named Office MKP. Faster start: config, settings and team load side by side,
+ *                   open conversations load together, and badge counts reuse one pass over the events.
  * =========================================================================
  */
 (function () {
@@ -630,16 +632,15 @@
     var fin = await sb.from('office_conversations').select('id,assistant,title,recap,started_at,ended_at,source,link').eq('status', 'recapped').order('ended_at', { ascending: false }).limit(60);
     PAST = {};
     (fin.data || []).forEach(function (r) { var l = PAST[r.assistant] || (PAST[r.assistant] = []); if (l.length < 10) l.push(r); });
-    var rows = open.data || [];
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i];
-      if (!CONV[r.assistant]) {
-        var ms = await sb.from('office_messages').select('role,content,model').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200);
-        var kept = (ms.data || []).filter(function (m) { return m.role !== 'note'; });
-        // A reply written by Claude may have carried Mission Control, so the conversation stays private.
-        CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, priv: kept.some(function (m) { return isClaude(m.model); }), messages: kept.map(function (m) { return { role: m.role, content: m.content }; }) };
-      }
-    }
+    // Each open conversation's messages load side by side, not one after another.
+    var rows = (open.data || []).filter(function (r, i, all) { return !CONV[r.assistant] && all.findIndex(function (o) { return o.assistant === r.assistant; }) === i; });
+    var got = await Promise.all(rows.map(function (r) { return sb.from('office_messages').select('role,content,model').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200); }));
+    rows.forEach(function (r, i) {
+      if (CONV[r.assistant]) return;
+      var kept = (got[i].data || []).filter(function (m) { return m.role !== 'note'; });
+      // A reply written by Claude may have carried Mission Control, so the conversation stays private.
+      CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, priv: kept.some(function (m) { return isClaude(m.model); }), messages: kept.map(function (m) { return { role: m.role, content: m.content }; }) };
+    });
   }
   async function startConv(w, mode) {
     var r = await sb.from('office_conversations').insert({ assistant: w, mode: mode }).select('id').single();
@@ -1717,7 +1718,7 @@
     return [
       'OFFICE ONBOARDING',
       '',
-      'You are joining my MKC office (https://mkp-office.mkcworkspace.com) as a member of my digital team. Pia, my personal assistant, and Sloane, my executive assistant, run it; every bot reports to one of them. Everything you have done in this chat stays yours. This turns it into a job the office can see, check and keep in sync with this chat.',
+      'You are joining my Office MKP (https://mkp-office.mkcworkspace.com) as a member of my digital team. Pia, my personal assistant, and Sloane, my executive assistant, run it; every bot reports to one of them. Everything you have done in this chat stays yours. This turns it into a job the office can see, check and keep in sync with this chat.',
       '',
       'STEP 1. Review this chat',
       'Read this whole conversation and write me a short review: your purpose in one or two sentences; the kinds of requests I bring you; the jobs you have completed (with dates where you can); the connections, tools, skills and files you use; open items (in progress, waiting on me, promised); and the decisions and preferences I have stated that you must keep following.',
@@ -1750,7 +1751,7 @@
   function logPrompt(w) {
     var m = WHO[w], code = w;
     return [
-      'OFFICE LOG: write this conversation into my MKC office, so the office remembers it. If you already logged this chat, update that conversation (step 5) instead of creating a new one.',
+      'OFFICE LOG: write this conversation into my Office MKP, so the office remembers it. If you already logged this chat, update that conversation (step 5) instead of creating a new one.',
       'You are ' + m.name + ' (' + m.title + ', team code ' + code + '). Use the Supabase connector, project gnhrdsndmjswkmcmoamr, execute_sql. Use dollar quoting ($q$…$q$) for every text and JSON value. My account id is ' + (ME || '<ask me>') + '.',
       '',
       '1. The conversation and its recap:',
@@ -1800,7 +1801,7 @@
       : m.reportsTo === 'cos' ? 'You report to ' + (WHO.cos ? WHO.cos.name : 'the chief of staff') + ', the chief of staff, who keeps your checklist. Sloane checks your proposed changes.'
       : 'You report to ' + (m.boss === 'pa' ? 'Pia, the personal assistant' : 'Sloane, the executive assistant') + ', who checks your proposed changes and your checklist.';
     var out = [
-      'CLAUDE PROJECT · ' + m.name + ', ' + m.title + ' (MKC office, team code ' + CODE + ')',
+      'CLAUDE PROJECT · ' + m.name + ', ' + m.title + ' (Office MKP, team code ' + CODE + ')',
       '',
       'WHO YOU ARE',
       'You are ' + m.name + ', ' + m.title.toLowerCase() + ' on the digital team of Mambay Kanu (MK). ' + scope,
@@ -1808,7 +1809,7 @@
       bot ? 'Your playbook is kept in the office (it arrives with the start-of-chat query below). Follow it; if the office holds none yet, follow your own playbook skill.' : 'The team playbook is ClickUp task 1dfhrmrdtrv. Read it only when a job needs it, not in every chat.',
       '',
       'ONE MEMORY WITH THE OFFICE',
-      'MK talks to you here (mostly on his computer) and in the MKC office app (https://mkp-office.mkcworkspace.com, mostly on his phone). Both share one memory: the office tables in Supabase, project gnhrdsndmjswkmcmoamr, read and written with the Supabase connector (execute_sql). MK\'s account id is ' + (ME || '<ask MK>') + '. Every query filters on that user_id. Your assistant code in those tables is "' + w + '".',
+      'MK talks to you here (mostly on his computer) and in the Office MKP app (https://mkp-office.mkcworkspace.com, mostly on his phone). Both share one memory: the office tables in Supabase, project gnhrdsndmjswkmcmoamr, read and written with the Supabase connector (execute_sql). MK\'s account id is ' + (ME || '<ask MK>') + '. Every query filters on that user_id. Your assistant code in those tables is "' + w + '".',
       '',
       'AT THE START OF EVERY CHAT, before you answer, run this once:',
       pickupSql(w),
@@ -1856,12 +1857,12 @@
     var where = {
       claude_scheduled: 'Build it as one or more Claude scheduled tasks on the schedule below. Each run starts fresh, so its instructions must be complete on their own.',
       claude_chat: 'Build it as a saved skill I can call in a Claude chat. It runs only when I ask for it.',
-      office_app: 'Build it into the MKC office app (repo c3jumpw/mkp-tools, folder office; Supabase project gnhrdsndmjswkmcmoamr), following that folder\'s CLAUDE.md.',
+      office_app: 'Build it into the Office MKP app (repo c3jumpw/mkp-tools, folder office; Supabase project gnhrdsndmjswkmcmoamr), following that folder\'s CLAUDE.md.',
       grok: 'This bot runs on Grok, not on Claude. Its page in the office has a Grok job description (built from this profile and the playbook you write) and a desk link: Grok opens its desk page in a browser (/api/desk), reads its directives there and logs its events back, with no Claude or office sign-in and no API key. A supervisor desk also shows the team\'s recent work so the Grok bot can review what the Claude bots did. Until the office calls Grok by itself, MK runs it in Grok with that job description. Claude stays its manager: it reports every run as hub events (and to the ClickUp Run Log where Grok can reach ClickUp), it never takes an approval-only action by itself, and the daily syncs check that it is still reporting.',
       outside_tool: 'This bot runs on ' + (p.platform_detail || 'an outside tool') + ', not on Claude. Design the automation for that tool with me step by step. Claude stays its manager: the bot must report every run to the ClickUp Run Log in the format below (any tool that can create a ClickUp task can do this), it must never take an approval-only action by itself, and the daily syncs check that it is still reporting.'
     }[p.platform];
     return [
-      "I'm adding a new member to my digital team. Build this bot with me, test it once, and register it with my MKC office.",
+      "I'm adding a new member to my digital team. Build this bot with me, test it once, and register it with my Office MKP.",
       '',
       'ROLE',
       'Name: ' + p.name,
@@ -2047,7 +2048,7 @@
     var x = m.row, CODE = m.code, live = HUB.keys.filter(function (k) { return k.bot === m.code; })[0];
     var reviewer = !!((FRESH_KEY && FRESH_KEY.bot === m.code && FRESH_KEY.scope === 'review') || (live && live.scope === 'review'));
     return [
-      'JOB DESCRIPTION: ' + m.name + ', ' + m.title + ' on MK\'s digital team (the MKC office)',
+      'JOB DESCRIPTION: ' + m.name + ', ' + m.title + ' on MK\'s digital team (the Office MKP)',
       '',
       'You are ' + m.name + ' (team code ' + CODE + '). You report to ' + bossName(m.reportsTo) + '. Claude manages the team; you work by the same rules as every bot on it.',
       'Purpose: ' + (x.purpose || ''),
@@ -2464,6 +2465,16 @@
    * and, once the hub is on, its drafts, flags and failures from the last week that no later "done" on the same job closed.
    * n is how many the item counts for (a recap with three changes counts three, as on the Requests tab).
    */
+  /** The latest 'done' time per bot and job, worked out once per change to the hub's events, not once per badge. */
+  var DONE_MEMO = { list: null, n: -1, top: null, map: {} };
+  function jobsDone() {
+    var ev = HUB.events, top = ev[0] ? ev[0].id : null;
+    if (DONE_MEMO.list === ev && DONE_MEMO.n === ev.length && DONE_MEMO.top === top) return DONE_MEMO.map;
+    var map = {};
+    ev.forEach(function (o) { if (o.kind !== 'done' || !o.job) return; var k = o.bot + '\u0000' + o.job, t = Date.parse(o.at); if (!(map[k] >= t)) map[k] = t; });
+    DONE_MEMO = { list: ev, n: ev.length, top: top, map: map };
+    return map;
+  }
   function pendingFor(w, withSkipped) {
     var out = [], wo = waitingOn(w);
     wo.approvals.forEach(function (x) { out.push({ key: 'ap:' + x.id + ':' + x.list.length, kind: 'approve', icon: 'check', n: x.list.length, x: x,
@@ -2472,10 +2483,11 @@
     wo.qs.forEach(function (q) { out.push({ key: 'q:' + q.conv.id + ':' + q.i, kind: 'question', icon: 'info', n: 1, q: q, text: q.cx.q,
       meta: 'A question from "' + (q.conv.title || 'a conversation') + '", ' + fmt(Date.parse(q.conv.ended_at || q.conv.started_at)) }); });
     wo.sync.forEach(function (t) { out.push({ key: 'sync:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'On the Daily Sync' }); });
+    var closed = jobsDone();
     HUB.events.forEach(function (e) {
       if (e.bot !== w || ['draft', 'flag', 'fail'].indexOf(e.kind) < 0) return;
       var at = Date.parse(e.at);
-      if (e.job && HUB.events.some(function (o) { return o.bot === w && o.job === e.job && o.kind === 'done' && Date.parse(o.at) > at; })) return;
+      if (e.job && closed[w + '\u0000' + e.job] > at) return;
       out.push({ key: 'ev:' + e.id, kind: 'event', icon: KIND[e.kind][1], n: 1, e: e, text: String(e.what || '').slice(0, 200), meta: KIND[e.kind][0] + ', ' + ago(at) });
     });
     return withSkipped ? out : out.filter(function (it) { return !SKIP[it.key]; });
@@ -2822,14 +2834,18 @@
     $('gate').hidden = true; $('app').hidden = false;
     try { var ss = await sb.auth.getSession(); ME = ss && ss.data && ss.data.session && ss.data.session.user ? ss.data.session.user.id : ''; } catch (e) { ME = ''; }
     notice('Opening the office…');
-    try { conf = await api('/api/config'); }
-    catch (e) {
-      if (e.status === 401) { notice('This account is not on the office list. Sign out and use the shared mkp-tools account.'); render(); return; }
+    // The config, the settings and the team don't depend on each other, so they load side by side.
+    var first = await Promise.all([
+      api('/api/config').then(function (c) { return { c: c }; }, function (e) { return { e: e }; }),
+      sb.from('office_settings').select('data').maybeSingle(),
+      loadStaff()
+    ]);
+    if (first[0].e) {
+      if (first[0].e.status === 401) { notice('This account is not on the office list. Sign out and use the shared mkp-tools account.'); render(); return; }
       notice('The office server did not answer. Reload the page to try again.');
-    }
-    var st = await sb.from('office_settings').select('data').maybeSingle();
+    } else conf = first[0].c;
+    var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await loadStaff();
     await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();

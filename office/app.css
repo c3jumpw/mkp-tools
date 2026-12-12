@@ -1,5 +1,5 @@
 /*
-  app.css — how the MKC office looks
+  app.css — how the Office MKP looks
   PURPOSE  One room, two assistants. Pia is rose, Sloane is teal, and each
            recruited bot gets one of six further colours. Light and dark
            follow the device. Everything is sized for a phone first.
@@ -16,6 +16,7 @@
     v9  2026-12-11  Team hub: the pulse on a bot's frame when it reports live.
     v10 2026-12-11  Org chart: a tree of everyone under MK, with connecting lines.
     v11 2026-12-12  Run sheet on the org chart; a member's popup with message bubbles; small badges.
+    v12 2026-12-12  The small MKP in the Office MKP name.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -190,6 +191,7 @@ a.askbtn{text-decoration:none;display:inline-block}
 .gate .brand{margin-bottom:2px}.gate .logo{width:44px;height:44px}
 .top h1{font-size:clamp(26px,6.5vw,38px)}
 .signout{justify-self:end}
+.brand h1 .mkp{font-size:.42em;font-weight:600;letter-spacing:.08em;vertical-align:.18em;margin-left:.1em;color:var(--muted)}
 .hctl{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--card);padding:3px}
 .seg button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;cursor:pointer;color:var(--muted)}

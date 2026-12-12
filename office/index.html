@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  index.html — the MKC office shell
+  index.html — the Office MKP shell
   PURPOSE  One page: a sign-in gate, then the office (the two assistants, the
            rest of the team, the lists, and the sheet that shows whatever was
            tapped). All behaviour is in app.js; all looks are in app.css.
@@ -8,12 +8,14 @@
     v1  2026-12-10  Initial version.
     v2  2026-12-10  App icon and logo; Office / Team layout switch; the office scene;
                     a tools slot in the sheet head for the settings menu.
+    v3  2026-12-12  Named Office MKP, with MKP set small; preconnects to the font files
+                    and to Supabase so the first requests start sooner.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MKC office</title>
+<title>Office MKP</title>
 <meta name="description" content="MK's virtual office: talk or write to the digital team, approve their updates, and keep every conversation.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#e9edf4" media="(prefers-color-scheme: light)">
@@ -23,13 +25,15 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://gnhrdsndmjswkmcmoamr.supabase.co" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <main class="wrap">
   <section id="gate" class="gate" hidden>
-    <div class="brand"><img class="logo" src="icons/icon.svg" alt="" width="44" height="44"><h1>MKC office</h1></div>
+    <div class="brand"><img class="logo" src="icons/icon.svg" alt="" width="44" height="44"><h1>Office <small class="mkp">MKP</small></h1></div>
     <p>Sign in with the shared mkp-tools account.</p>
     <form id="gateForm" autocomplete="on">
       <label class="hf" for="email"><span>Email</span><input id="email" type="email" autocomplete="username" required></label>
@@ -41,7 +45,7 @@
 
   <div id="app" hidden>
     <header class="top">
-      <div class="brand"><img class="logo" src="icons/icon.svg" alt="" width="40" height="40"><h1>MKC office</h1></div>
+      <div class="brand"><img class="logo" src="icons/icon.svg" alt="" width="40" height="40"><h1>Office <small class="mkp">MKP</small></h1></div>
       <button class="linkbtn signout" id="signout" type="button">Sign out</button>
       <div class="hctl">
         <div class="seg" id="seg" role="group" aria-label="How the office is shown">

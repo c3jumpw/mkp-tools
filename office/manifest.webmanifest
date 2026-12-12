@@ -1,6 +1,6 @@
 {
-  "name": "MKC office",
-  "short_name": "MKC office",
+  "name": "Office MKP",
+  "short_name": "Office MKP",
   "description": "MK's virtual office: talk or write to the digital team.",
   "start_url": "./",
   "scope": "./",

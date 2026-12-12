@@ -1,5 +1,5 @@
 <!--
-  README.md — MKC office
+  README.md — Office MKP
   VERSION HISTORY
     v1  2026-12-10  Initial version.
     v2  2026-12-10  Address moved to mkp-office.mkcworkspace.com.
@@ -14,8 +14,9 @@
     v11 2026-12-11  Bot loop: bot-to-bot directives, coach and bot creator seats, the Grok bridge.
     v12 2026-12-11  The browser desk for Grok (api/desk.js), supervisor keys, review events.
     v13 2026-12-12  Run sheet on the org chart; member popups and pending badges in the Office view.
+    v14 2026-12-12  Renamed Office MKP; faster start; long caching for vendor/ and icons/.
 -->
-# MKC office
+# Office MKP
 
 MK's virtual office. Two assistants live here, Pia (personal) and Sloane
 (executive), plus any bot recruited at the hiring desk. Tap a team member,
