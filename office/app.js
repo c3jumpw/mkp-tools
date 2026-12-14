@@ -119,6 +119,8 @@
  *                   grows with each hire. office_staff.waits_on says in plain words what a member needs from MK.
  *   v24 2026-12-12  taskSystem(): the routing map's task system (the "waiting" row's system), sent with the
  *                   team read and new requests, so switching office_routes to MKC Core switches the office too.
+ *   v24.1 2026-12-14 The first team read waits for the routing map (they used to load side by side, so the
+ *                   first read always said ClickUp); loadRoutes() never reads the map twice at once.
  * =========================================================================
  */
 (function () {
@@ -145,6 +147,18 @@
   var CU = { state: 'loading', tasks: [], todos: [], more: false, msg: '' };
   var S = { runs: [], openSync: [], waiting: [], per: { pa: blank(), ea: blank() } };
   var ROUTES = []; // office_routes: where requests go and the waiting-on-MK marker; [] until the table exists
+  var routesLoading = null, routesLoaded = false;
+  /** Read the routing map's active rows. A read already under way is shared, not repeated. */
+  function loadRoutes() {
+    if (routesLoading) return routesLoading;
+    routesLoading = (async function () {
+      try {
+        var rt = await sb.from('office_routes').select('kind,label,make_item,system,target_kind,target_id,target_name,how,sort').eq('active', true).order('sort');
+        ROUTES = rt.error ? [] : (rt.data || []);
+      } catch (e) { /* keep the last map */ } finally { routesLoaded = true; routesLoading = null; }
+    })();
+    return routesLoading;
+  }
   var CONV = {};   // open conversation per team member: {id, mode, focus, messages:[{role,content}]}
   var PAST = {};   // finished conversations per team member, newest first
   var DECK = {};   // recap on screen per team member: {conv, actions, idx}
@@ -340,6 +354,7 @@
   }
   async function loadClickUp() {
     if (!conf.clickup) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; digest(); return; }
+    if (!routesLoaded) await loadRoutes(); else if (routesLoading) await routesLoading; // the map says which task system to ask
     try {
       var d = await api('/api/clickup', { op: 'team', waiting_tag: waitTag(), system: taskSystem(), homes: STAFFROWS.filter(function (x) { return x.home_list_id; }).map(function (x) { return { code: x.code, id: x.home_list_id }; }) });
       if (!d.linked) { CU = { state: 'off', tasks: [], todos: [], more: false, msg: '' }; }
@@ -2906,8 +2921,7 @@
       .order('ended_at', { ascending: false, nullsFirst: false }).limit(200);
     ACT.talk = {};
     (cv.data || []).forEach(function (x) { var l = ACT.talk[x.assistant] || (ACT.talk[x.assistant] = []); if (l.length < 3) l.push(x); });
-    var rt = await sb.from('office_routes').select('kind,label,make_item,system,target_kind,target_id,target_name,how,sort').eq('active', true).order('sort');
-    ROUTES = rt.error ? [] : (rt.data || []);
+    await loadRoutes();
     var h = await sb.rpc('office_bot_health');
     if (h.error) { ACT.ready = false; return; }
     var b = await sb.rpc('office_run_board', { p_from: dayKey(-6), p_to: dayKey(6) });
