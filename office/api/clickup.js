@@ -55,6 +55,7 @@
  *                   or 'core', from the office_routes row "waiting"), passed on to MKC Core with
  *                   team and create. A uuid id is an item in MKC Core's Work space. On MKC Core
  *                   nothing falls back to ClickUp: if Core can't answer, the office says so.
+ *   v7.1 2026-12-14 On MKC Core, a team answer without waiting[] means none, not a ClickUp read.
  */
 const { send, member, body, secret } = require('./_lib');
 const CRM = require('./_crm');
@@ -152,8 +153,9 @@ async function viaCore(op, b, me) {
     const onCore = taskSystem(b) === 'core';
     const r = await core({ op: 'team', homes: Array.isArray(b.homes) ? b.homes.slice(0, 12) : [], waiting_tag: tag, system: taskSystem(b) });
     if (!r.ok || !r.data || !r.data.linked) return onCore ? { status: 502, body: { message: 'MKC Core did not return the team’s work. It will be tried again.' } } : null;
-    // Core sends waiting[] once it keeps the marker; until then it is read from ClickUp.
-    const waiting = Array.isArray(r.data.waiting) ? r.data.waiting.slice(0, 100) : await waitingItems(secret('CLICKUP_TOKEN'), tag);
+    // Core sends waiting[] once it keeps the marker. On the ClickUp routing it is read from ClickUp until then;
+    // on MKC Core it never is.
+    const waiting = Array.isArray(r.data.waiting) ? r.data.waiting.slice(0, 100) : onCore ? [] : await waitingItems(secret('CLICKUP_TOKEN'), tag);
     // Core sends the Reports list with the team lists; the app reads it apart.
     const isReport = (t) => /^reports$/i.test(String((t.list && t.list.name) || '').trim());
     const all = Array.isArray(r.data.tasks) ? r.data.tasks : [];
