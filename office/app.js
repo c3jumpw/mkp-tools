@@ -119,6 +119,10 @@
  *                   grows with each hire. office_staff.waits_on says in plain words what a member needs from MK.
  *   v24 2026-12-12  taskSystem(): the routing map's task system (the "waiting" row's system), sent with the
  *                   team read and new requests, so switching office_routes to MKC Core switches the office too.
+ *   v25 2026-12-14  Rowan merged into Sloane, now Operations Director: she takes the morning brief, the sync
+ *                   chase, the evening wrap and the Friday scorecard, and the bots that reported to Rowan. A row
+ *                   with status 'retired' stays in the registry (its history keeps its name) but leaves the
+ *                   team, the room and the org chart; the hiring desk no longer offers a seat under MK.
  *   v24.1 2026-12-14 The first team read waits for the routing map (they used to load side by side, so the
  *                   first read always said ClickUp); loadRoutes() never reads the map twice at once.
  * =========================================================================
@@ -132,8 +136,8 @@
   var WHO = {
     pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders'],
       schedule: 'Daily at 5:50 am for the morning kickoff; daily at 9:20 pm for the evening check-in; Sundays at 10:45 am for the weekly review; weekdays at 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap' },
-    ea: { builtin: true, name: 'Sloane', title: 'Executive assistant', code: 'EA', duties: ['The daily syncs and the brief', 'The 90-day plan, quests and the weekly review', 'ClickUp tasks and the clean-up projects', 'Calls, texts, meeting notes, clients and reports'],
-      schedule: 'Weekdays at 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap' },
+    ea: { builtin: true, name: 'Sloane', title: 'Operations Director', code: 'EA', duties: ['The morning brief, the daily syncs and the evening wrap', 'Runs the digital team: dispatches work, keeps checklists, chases what waits, Friday scorecard', 'The 90-day plan, quests and the weekly review', 'Tasks, clients, calls, meeting notes and reports', 'Bot and usage review; proposes new bots and role changes'],
+      schedule: 'Weekdays at 7:40 am for the morning brief; 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap; Fridays for the team scorecard' },
   };
   var FACE = {
     pa: '<svg viewBox="62 30 110 122" aria-hidden="true"><path d="M70 152 q0-54 46-54 q46 0 46 54z" fill="var(--pa)"/><circle cx="116" cy="70" r="27" fill="var(--skin)"/><path d="M88 66 q2-34 30-33 q28 1 27 31 q-12-16-30-14 q-16 1-27 16z" fill="var(--hair)"/><circle cx="92" cy="40" r="10" fill="var(--hair)"/><circle cx="106" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><circle cx="127" cy="72" r="6.5" fill="none" stroke="var(--hair)" stroke-width="2.4"/><path d="M112.5 72h8" stroke="var(--hair)" stroke-width="2.4"/><path d="M108 85 q8 6 16 0" fill="none" stroke="var(--hair)" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -163,6 +167,7 @@
   var PAST = {};   // finished conversations per team member, newest first
   var DECK = {};   // recap on screen per team member: {conv, actions, idx}
   var STAFFROWS = []; // recruited bots, from office_staff
+  var RETIRED = {};   // code -> name of members who left the team (status retired); their rows stay
   var MC = { state: 'loading', profile: null, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [] }; // Mission Control, read-only
   var MC_WINDOW = 45; // days of history loaded; a streak longer than this shows as "45+"
   var view = 'pa', busy = false, REC = null, recTimer = null;
@@ -1648,12 +1653,12 @@
   function managers() { var l = ['ea', 'pa']; if (WHO.cos) l.push('cos'); return l; }
   function isManager(w) { return w === 'pa' || w === 'ea' || (w === 'cos' && !!WHO.cos); }
   function reportsOf(code, r) { if (code === 'cos') return 'mk'; if (r === 'pa') return 'pa'; if (r === 'cos' && WHO.cos) return 'cos'; return 'ea'; }
-  function bossName(r) { return r === 'mk' ? 'MK' : r === 'pa' ? 'Pia (personal assistant)' : r === 'cos' ? ((WHO.cos && WHO.cos.name) || 'the Chief of Staff') + ' (chief of staff)' : 'Sloane (executive assistant)'; }
+  function bossName(r) { return r === 'mk' ? 'MK' : r === 'pa' ? 'Pia (personal assistant)' : r === 'cos' ? ((WHO.cos && WHO.cos.name) || 'the Chief of Staff') + ' (chief of staff)' : 'Sloane (Operations Director)'; }
   /** The options for "Reports to" on the hiring desk and the edit form. */
   function bossOptions(code) {
     var o = [['ea', 'Sloane (business: entities, clients, projects)'], ['pa', 'Pia (personal: day, home, money, family)']];
     if (WHO.cos && code !== 'cos') o.push(['cos', WHO.cos.name + ' (chief of staff: cross-team work, audits)']);
-    if (!WHO.cos || code === 'cos') o.push(['mk', 'MK directly (only the Chief of Staff)']);
+    if ((!WHO.cos && !RETIRED.cos) || code === 'cos') o.push(['mk', 'MK directly (only the Chief of Staff)']);
     return o;
   }
   /**
@@ -1694,7 +1699,9 @@
   /** Load recruited bots and add them to the team map next to Pia and Sloane. */
   async function loadStaff() {
     var r = await sb.from('office_staff').select('*').order('created_at', { ascending: true });
-    STAFFROWS = r.data || [];
+    // A retired member keeps its row (and its name on past log lines) but leaves the team.
+    RETIRED = {};
+    STAFFROWS = (r.data || []).filter(function (x) { if (x.status === 'retired') { RETIRED[x.code] = x.name; return false; } return true; });
     Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin) delete WHO[k]; });
     STAFFROWS.forEach(function (x) {
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
@@ -1706,12 +1713,14 @@
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
     if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && !WHO[view]) view = 'pa';
   }
+  /** A bot's name for a log line: the team member, a retired member's old name, or its code. */
+  function botName(c) { return (WHO[c] && WHO[c].name) || (RETIRED[c] ? RETIRED[c] + ' (retired)' : String(c || '').toUpperCase()); }
   /** A short team code from a name: letters and digits only, never one already taken. */
   function codeFrom(name) {
     var c = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12);
     if (c.length < 2) c = 'bot' + c;
     var base = c, n = 2;
-    while (WHO[c]) { c = base.slice(0, 10) + n; n++; }
+    while (WHO[c] || RETIRED[c]) { c = base.slice(0, 10) + n; n++; }
     return c;
   }
   /** The prompt MK pastes into a new Claude chat to have the bot built and registered. No secrets go in it. */
@@ -1843,7 +1852,7 @@
     return [
       'OFFICE ONBOARDING',
       '',
-      'You are joining my Office MKP (https://mkp-office.mkcworkspace.com) as a member of my digital team. Pia, my personal assistant, and Sloane, my executive assistant, run it; every bot reports to one of them. Everything you have done in this chat stays yours. This turns it into a job the office can see, check and keep in sync with this chat.',
+      'You are joining my Office MKP (https://mkp-office.mkcworkspace.com) as a member of my digital team. Pia, my personal assistant, and Sloane, my Operations Director, run it; every bot reports to one of them. Everything you have done in this chat stays yours. This turns it into a job the office can see, check and keep in sync with this chat.',
       '',
       'STEP 1. Review this chat',
       'Read this whole conversation and write me a short review: your purpose in one or two sentences; the kinds of requests I bring you; the jobs you have completed (with dates where you can); the connections, tools, skills and files you use; open items (in progress, waiting on me, promised); and the decisions and preferences I have stated that you must keep following.',
@@ -1926,11 +1935,11 @@
     var scope = bot ? (m.purpose || '') + (m.duties.length ? ' Duties: ' + m.duties.join('; ') + '.' : '')
       : (w === 'pa' ? 'You look after his personal side: the day plan and daily check-ins, habits and Top 4, notes, personal money, appointments and people.'
         : 'You look after his business side: tasks and projects, the 90-day plan with its quests and the weekly review, clients, calls, meetings, mail triage and reports.');
-    var team = w === 'pa' ? 'You run the office with Sloane, the executive assistant; she checks your proposed changes and you check hers. Bots that do personal work report to you.'
+    var team = w === 'pa' ? 'You run the office with Sloane, the Operations Director; she checks your proposed changes and you check hers. Bots that do personal work report to you.'
       : w === 'ea' ? 'You run the office with Pia, the personal assistant; she checks your proposed changes and you check hers. Bots that do business work report to you: keep their checklists and make sure their jobs get done.'
       : w === 'cos' ? 'You are the chief of staff: you report to MK, keep Pia and Sloane coordinated, and manage the bots that report to you (team code cos): keep their checklists and make sure their jobs get done. Sloane checks your proposed changes.'
       : m.reportsTo === 'cos' ? 'You report to ' + (WHO.cos ? WHO.cos.name : 'the chief of staff') + ', the chief of staff, who keeps your checklist. Sloane checks your proposed changes.'
-      : 'You report to ' + (m.boss === 'pa' ? 'Pia, the personal assistant' : 'Sloane, the executive assistant') + ', who checks your proposed changes and your checklist.';
+      : 'You report to ' + (m.boss === 'pa' ? 'Pia, the personal assistant' : 'Sloane, the Operations Director') + ', who checks your proposed changes and your checklist.';
     var out = [
       'CLAUDE PROJECT · ' + m.name + ', ' + m.title + ' (Office MKP, team code ' + CODE + ')',
       '',
@@ -2056,7 +2065,7 @@
     var boss = el('select'); boss.id = 'h-boss'; bossOptions('').forEach(function (b) { var o = el('option', null, b[1]); o.value = b[0]; boss.appendChild(o); });
     // Start from a seat in the team blueprint: it fills the form, and every field can still be changed.
     var role = el('select'); role.id = 'h-role'; var r0 = el('option', null, 'A blank profile'); r0.value = ''; role.appendChild(r0);
-    Object.keys(ROLES).forEach(function (k) { var R = ROLES[k]; if (k === 'cos' && WHO.cos) return; if (R.plat === 'grok' && !HUB.ready) return; var o = el('option', null, R.title + ' (' + R.name + ')'); o.value = k; role.appendChild(o); });
+    Object.keys(ROLES).forEach(function (k) { var R = ROLES[k]; if (k === 'cos' && (WHO.cos || RETIRED.cos)) return; if (R.plat === 'grok' && !HUB.ready) return; var o = el('option', null, R.title + ' (' + R.name + ')'); o.value = k; role.appendChild(o); });
     var tools = el('div', 'chips'); TOOLS.forEach(function (t, i) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'h-tool-' + i; c.value = t; l.appendChild(c); l.appendChild(el('span', null, t)); l.htmlFor = c.id; tools.appendChild(l); });
     var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'userplus', 'Create profile and build prompt'); go.type = 'submit';
     var dl = field('Which outside tool', detail); dl.hidden = true;
@@ -2101,7 +2110,7 @@
     var name = t(j.name, 40), code = t(j.code, 24).toLowerCase().replace(/[^a-z0-9_]/g, '');
     if (!name || !t(j.title, 60) || !t(j.purpose, 1500)) return { error: 'The profile needs a name, a title and a purpose.' };
     if (!/^[a-z0-9_]{2,24}$/.test(code) || code === 'pa' || code === 'ea') code = codeFrom(name);
-    if (j.reports_to === 'mk' && !WHO.cos) code = 'cos';
+    if (j.reports_to === 'mk' && !WHO.cos && !RETIRED.cos) code = 'cos';
     if (WHO[code]) return { error: 'The code "' + code + '" is already on the team. Ask the assistant for a different code.' };
     var list = (Array.isArray(j.duties) ? j.duties : []).map(function (d) { return t(d, 200); }).filter(Boolean).slice(0, 12);
     var home = t(j.home_list_id, 20), url = t(link || j.link, 300), chat = t(j.chat_link, 300);
@@ -2372,7 +2381,7 @@
     // The middle seat of the front row: the chief of staff, drawn from the team (or an open seat until one is hired)
     '<g id="sc-lead"></g>' +
     // Sloane
-    '<g class="obj who-ea" data-open="ea" role="button" tabindex="0" id="sc-ea-obj" aria-label="Sloane, executive assistant">' +
+    '<g class="obj who-ea" data-open="ea" role="button" tabindex="0" id="sc-ea-obj" aria-label="Sloane, Operations Director">' +
       '<svg class="av idle" id="sc-ea" x="240" y="210" width="120" height="86" viewBox="36 4 260 186">' + AV_EA + '</svg>' +
       '<rect class="hl" x="242" y="204" width="116" height="124" rx="8"/><rect class="tagbg" x="246" y="302" width="108" height="20" rx="10"/><text class="tagtxt" id="sc-ea-tag" x="300" y="316" text-anchor="middle" style="fill:var(--ea)">Sloane</text>' +
       '<circle class="bd" id="sc-eab" cx="338" cy="212" r="11" fill="var(--bad)"/><text class="bdt" id="sc-eat" x="338" y="216" text-anchor="middle"></text></g>' +
@@ -2460,7 +2469,7 @@
     body.appendChild(el('p', null, seats + ' seats: ' + active + ' working, ' + (seats - active) + ' being built or paused. ' +
       (seats < 8 ? 'The team fits in one room, which holds 8.' :
        seats === 8 ? 'The room is full; the next hire calls for a bigger room.' :
-       'A team this size needs ' + g.now + (g.cap ? ' (up to ' + g.cap + ')' : '') + ', so Rowan suggests growing the office in his morning brief, for your yes.')));
+       'A team this size needs ' + g.now + (g.cap ? ' (up to ' + g.cap + ')' : '') + ', so Sloane suggests growing the office in her morning brief, for your yes.')));
   }
   /* ---------- run times: each member's schedule, read from its Schedule line ---------- */
   var DAYNAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -2855,7 +2864,7 @@
     if (!list.length) ul.appendChild(el('li', 'empty', 'Nothing reported to the hub yet. Bots write here as they work.'));
     list.forEach(function (e) {
       var k = KIND[e.kind] || KIND.step, li = el('li', 'item');
-      li.appendChild(setLabel(el('div', 'rt'), k[1], (withWho ? ((WHO[e.bot] && WHO[e.bot].name) || String(e.bot).toUpperCase()) + ': ' : '') + String(e.what || '').slice(0, 200)));
+      li.appendChild(setLabel(el('div', 'rt'), k[1], (withWho ? (botName(e.bot)) + ': ' : '') + String(e.what || '').slice(0, 200)));
       var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', ago(Date.parse(e.at))));
       if (e.job) rm.appendChild(el('span', 'chk', String(e.job).slice(0, 80))); if (e.entity) rm.appendChild(el('span', 'chk', String(e.entity).slice(0, 60)));
       rm.appendChild(el('span', 'st ' + k[2], k[0]));
@@ -2892,7 +2901,7 @@
     if (!HUB.directives.length) ul.appendChild(el('li', 'empty', 'No open directives.'));
     HUB.directives.forEach(function (d) {
       var li = el('li', 'item'); li.appendChild(el('div', 'rt', d.body));
-      function names(kinds) { return HUB.events.filter(function (e) { return kinds.indexOf(e.kind) >= 0 && e.job === 'directive-' + d.id; }).map(function (e) { return (WHO[e.bot] && WHO[e.bot].name) || String(e.bot).toUpperCase(); }).filter(function (v, i, a) { return a.indexOf(v) === i; }); }
+      function names(kinds) { return HUB.events.filter(function (e) { return kinds.indexOf(e.kind) >= 0 && e.job === 'directive-' + d.id; }).map(function (e) { return botName(e.bot); }).filter(function (v, i, a) { return a.indexOf(v) === i; }); }
       var acks = names(['ack']), done = names(['done']), failed = names(['fail']);
       var rm = el('div', 'rm'); rm.appendChild(el('span', 'stamp', fmt(Date.parse(d.created_at))));
       if (d.from_who && d.from_who !== 'mk') rm.appendChild(el('span', 'chk', 'From ' + audienceName(d.from_who) + (d.parent_id ? ', passing on #' + d.parent_id : '')));
@@ -2976,7 +2985,7 @@
     var now = Date.now(), rows;
     if (ACT.ready) {
       rows = ACT.health.map(function (h) {
-        return { bot: h.bot, name: (WHO[h.bot] && WHO[h.bot].name) || h.name || String(h.bot).toUpperCase(), state: BOTST[h.state] ? h.state : 'ok', last: h.last_at ? Date.parse(h.last_at) : 0, said: h.last_summary || '',
+        return { bot: h.bot, name: (WHO[h.bot] && WHO[h.bot].name) || (RETIRED[h.bot] ? botName(h.bot) : h.name || String(h.bot).toUpperCase()), state: BOTST[h.state] ? h.state : 'ok', last: h.last_at ? Date.parse(h.last_at) : 0, said: h.last_summary || '',
           expected: h.expected_7d || 0, logged: h.runs_7d || 0, nothing: h.nothing_7d || 0, failed: h.failed_7d || 0, missed: h.missed_7d || 0, waiting: Math.max(h.waiting_now || 0, WHO[h.bot] ? pendingCount(h.bot) : 0) };
       });
     } else {
@@ -3256,7 +3265,7 @@
         if (Date.parse(e.at) < from) return false;
         if (ACT.bot !== 'all' && e.bot !== ACT.bot) return false;
         if (ACT.kind !== 'all' && KINDS[ACT.kind].indexOf(e.kind) < 0) return false;
-        return !words || [e.what, e.job, e.entity, (WHO[e.bot] && WHO[e.bot].name) || e.bot].join(' ').toLowerCase().indexOf(words) >= 0;
+        return !words || [e.what, e.job, e.entity, botName(e.bot)].join(' ').toLowerCase().indexOf(words) >= 0;
       });
       box.textContent = '';
       box.appendChild(el('p', 'stamp', list.length > 80 ? 'Showing the newest 80 of ' + list.length + '.' : list.length + (list.length === 1 ? ' event.' : ' events.')));

@@ -42,8 +42,9 @@ kept in Supabase so the team remembers it.
 
 Two layouts, switched at the top and remembered on each device:
 
-- **Office**: an illustrated room. The front row holds the three leads side
-  by side: Pia, Rowan (chief of staff) and Sloane. They are peers: each
+- **Office**: an illustrated room. The front row holds the leads side by
+  side: Pia and Sloane (Operations Director; Rowan, the chief of staff, was
+  merged into her on 2026-12-14). They are peers: each
   reports to MK, and everyone else reports to one of them. Under each lead
   is their team's pod, one desk per member in rows of three, with the empty
   chair (hiring) in the next free slot of the smallest pod. The pods are drawn
@@ -64,7 +65,7 @@ shows up on its own. A member that waits on MK says so in plain words on
 its card (`office_staff.waits_on`, also on its popup and its Setup tab, and
 editable in Edit profile). Tap anyone to open their desk. Its last
 line counts the seats and names the next office stage (room 8, bigger
-room 12, sections 20, floors 40), which Rowan raises in his morning brief.
+room 12, sections 20, floors 40), which Sloane raises in her morning brief.
 
 The org chart also carries the **run sheet**: every member's runs for a day
 (today by default, or any of the next six), with the time, what the run does
@@ -179,6 +180,10 @@ The digital team's blueprint (roster, reporting lines, what each seat may do
 alone, the logging standard and the build phases) is kept with MK. The office
 holds the working parts:
 
+- **Retired members.** A row with status `retired` (migration
+  `office_staff_retired`) stays in the registry, and past log lines keep its
+  name, but it leaves the team, the room and the org chart, and its code is
+  never reused. Rowan (`cos`) was retired when his seat merged into Sloane.
 - **Chief of Staff.** One bot with code `cos` reports to MK and manages a team
   of its own (Team tab, checklists, Checks board lines). Everyone else reports
   to Pia, Sloane or the Chief of Staff. Proposals from the Chief of Staff and
@@ -250,7 +255,7 @@ holds the working parts:
   tools can use `/api/bridge` instead, with the key in a header or POST body
   and never in the address. A Grok bot that cannot reach ClickUp reports
   through events only, so the Checks board does not count its runs yet.
-- **Growing the office.** Rowan suggests growing the office when a room looks
+- **Growing the office.** Sloane suggests growing the office when a room looks
   crowded: a bigger room, then sections, floors, a building. Suggesting only;
   MK decides.
 

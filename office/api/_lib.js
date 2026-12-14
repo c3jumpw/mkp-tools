@@ -31,6 +31,7 @@
  *                   and a system prompt given as { stable, volatile } lets Claude cache the
  *                   stable part between turns (faster first words, cheaper input).
  *   v7  2026-12-11  Exports SUPABASE_URL and SUPABASE_KEY for the Grok bridge (api/bridge.js).
+ *   v8  2026-12-14  Sloane is the Operations Director: her remit takes in running the digital team.
  * =========================================================================
  */
 
@@ -356,7 +357,7 @@ function parseJson(text) {
 
 const WHO = {
   pa: { name: 'Pia', title: 'personal assistant', scope: 'his day plan and daily check-ins, habits and Top 4, notes, personal money, personal appointments and people' },
-  ea: { name: 'Sloane', title: 'executive assistant', scope: 'his tasks and projects, the 90-day plan with its quests and the weekly review, clients, calls, meetings, mail triage and reports' }
+  ea: { name: 'Sloane', title: 'Operations Director', scope: 'running his digital team (the morning brief, the daily syncs, the evening wrap, dispatching work to the bots, their checklists and the Friday scorecard), his tasks and projects, the 90-day plan with its quests and the weekly review, clients, calls, meetings, mail triage and reports' }
 };
 
 /** A recruited bot's own name, title and remit, as sent by the browser from its profile. */
