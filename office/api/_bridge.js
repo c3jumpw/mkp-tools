@@ -18,6 +18,8 @@
  * VERSION HISTORY
  *   v1  2026-12-11  Moved out of bridge.js for the browser desk; adds the review kind
  *                   and the directive call.
+ *   v2  2026-12-15  The hangar's finds and gate (migration office_hangar): findArgs,
+ *                   gateArgs, and the gate's messages passed on to the bot.
  * =========================================================================
  */
 const { SUPABASE_URL, SUPABASE_KEY } = require('./_lib');
@@ -25,7 +27,9 @@ const { SUPABASE_URL, SUPABASE_KEY } = require('./_lib');
 const KINDS = ['start', 'step', 'draft', 'done', 'fail', 'flag', 'ack', 'review'];
 const KEY_SHAPE = /^mkpb_[A-Za-z0-9]{40}$/;
 /** Messages the database raises on purpose; safe and useful to show the bot. */
-const OWN = /today|three deep|itself|not on the team|only log its own|was not found/i;
+const OWN = /today|three deep|itself|not on the team|only log its own|was not found|at the gate|not approved|no such ask|expired/i;
+const FIND_KINDS = ['lead', 'idea', 'issue', 'opportunity', 'content', 'other'];
+const RISKS = ['low', 'normal', 'high'];
 
 /** Call one bridge function. Returns { status, data } with data.message on errors. */
 async function rpc(name, args) {
@@ -76,4 +80,26 @@ function directiveArgs(key, d) {
   return { args: { p_key: key, p_to: to, p_body: text, p_parent: parent } };
 }
 
-module.exports = { KINDS, KEY_SHAPE, rpc, cut, eventArgs, directiveArgs };
+/** An https link, or '' (the hangar keeps no other kind of link). */
+function httpsOr(v, n) { const u = cut(v, n); return /^https:\/\/[^\s]+$/i.test(u) ? u : ''; }
+
+/** Check and trim a find from a scout bot. Returns { error } or { args } for office_bridge_find. */
+function findArgs(key, f) {
+  const kind = cut(f.kind, 12).toLowerCase() || 'idea';
+  const title = cut(f.title, 140);
+  const score = /^[0-9]{1,3}$/.test(String(f.score == null ? '' : f.score)) && Number(f.score) <= 100 ? Number(f.score) : null;
+  if (FIND_KINDS.indexOf(kind) < 0) return { error: 'kind must be one of ' + FIND_KINDS.join(', ') + '.' };
+  if (!title) return { error: 'title is required: what you found, in a line.' };
+  return { args: { p_key: key, p_kind: kind, p_title: title, p_summary: String(f.summary == null ? '' : f.summary).trim().slice(0, 1000), p_source: httpsOr(f.source, 300), p_score: score } };
+}
+
+/** Check and trim an ask at the gate. Returns { error } or { args } for office_bridge_gate. */
+function gateArgs(key, g) {
+  const action = cut(g.action, 200);
+  const risk = cut(g.risk, 8).toLowerCase() || 'normal';
+  if (!action) return { error: 'action is required: what you want to do, in a line.' };
+  if (RISKS.indexOf(risk) < 0) return { error: 'risk must be low, normal or high.' };
+  return { args: { p_key: key, p_action: action, p_target: cut(g.target, 120), p_detail: String(g.detail == null ? '' : g.detail).trim().slice(0, 2000), p_proof: httpsOr(g.proof, 300), p_job: cut(g.job, 80), p_risk: risk } };
+}
+
+module.exports = { KINDS, FIND_KINDS, RISKS, KEY_SHAPE, rpc, cut, eventArgs, directiveArgs, findArgs, gateArgs };
