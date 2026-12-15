@@ -138,6 +138,10 @@
  *                   Claude runs, the two side by side. Runs logged with log_run carry routine 'hanger'.
  *                   Fixed: the desk job description looked keys up by the upper-case code, so it never saw a
  *                   supervisor key.
+ *   v29 2026-12-15  The contract follows the task system: on MKC Core (the routing map's system since Dec 14)
+ *                   a bot's home is its MKC Core home project, it files and reports by the routing map, and
+ *                   its run's record is office_log_run, with no ClickUp Run Log line. The ClickUp contract stays
+ *                   for a map switched back. intakeLines(), hubLines() and the onboarding steps follow suit.
  *   v28 2026-12-15  The rule book in the Hanger (migration office_rules): rules for everyone, for each lead's
  *                   team and for each bot, kept by MK, started from the plan's rules. Every bot reads the rules
  *                   that apply to it at the start of a run (rulesLines() for Claude bots; read_my_desk for the
@@ -1781,6 +1785,7 @@
   var HIRE_MODE = 'new'; // the hiring desk: 'new' (build a bot) or 'existing' (bring one in)
   /** The rules every bot works by, wherever it runs. The same words go into every prompt. */
   function contract(CODE, name, homeId) {
+    if (taskSystem() === 'core') return coreContract(CODE, name);
     var home = homeId ? 'your home list (ClickUp list ' + homeId + ')' : 'your home list';
     return [
       'THE OFFICE CONTRACT (every session, from now on)',
@@ -1798,6 +1803,28 @@
     ].concat(rulesLines(String(CODE).toLowerCase()), intakeLines(String(CODE).toLowerCase()), recapLines(String(CODE).toLowerCase()), hubLines(String(CODE).toLowerCase()), hangerLines(String(CODE).toLowerCase())).join('\n');
   }
   /**
+   * The office contract while the routing map says MKC Core (since Dec 14): the bot's home is its MKC Core home
+   * project, it files and reports by the map (each route's "how" names the call), and office_log_run is its run's
+   * record. No ClickUp list ids and no Run Log line: ClickUp's office lists are an archive.
+   */
+  function coreContract(CODE, name) {
+    var code = String(CODE).toLowerCase();
+    return [
+      'THE OFFICE CONTRACT (every session, from now on)',
+      '- Your team code is ' + CODE + ' (office code ' + code + '). Your work lives in MKC Core (Supabase project MKC-Admin, symbmscaajjmgywbifhv, schema core; execute_sql, dollar quoting). ClickUp\'s office lists are an archive: never write to them.',
+      '- Home: your home project in MKC Core, "Staff · ' + name + ' (' + CODE + ')", made the first time you file with route bot-project. One item per project or open item, with its status and due date. The real work stays where it belongs; your home item links to it.',
+      '- Your recurring duties are repeating items in your home project. When a run does one, comment the result on it and close it (status done): the next one is made by itself.',
+      '- Start of a session: read the routing map and the rule book (below), then your open items: select core.office_open(\'' + code + '\'); Act on requests and directives first.',
+      '- While working: write only to your home project, the digital team\'s places in the routing map, and places MK names. Anything else (someone else\'s items, MK\'s own work) is a proposal: a line on today\'s Daily Sync with route proposal, acted on only after MK says yes.',
+      '- End of a session: update your items with the call route bot-project names, close finished requests with a note saying what was done, then log the run with office_log_run (THE TEAM HUB below), and with route run-log if your code is registered in MKC Core. That log is how MK sees you working; the Activity hub flags a run that was due and never logged.',
+      '- Reports: anything you produce for MK to review is filed with route report, named "' + CODE + ' · Report · <title>", with the full report in its details and links to the work.',
+      '- Checklist: your manager keeps a checklist of your duties, each with a key. Use the key as the job when you log a run, so the office can tick it off.',
+      '- Client work: record every activity for a client on its CRM account with route client-activity, in the CRM\'s own format: "[LOG] <what you did> — ' + name + ' (AI assistant) | <date and time>". One call per session can list several activities, one per line.',
+      '- Stay current with the office: read https://github.com/c3jumpw/mkp-tools/blob/main/office/README.md once a week, and whenever MK says the office changed.',
+      '- House rules, always: never send a message as MK; never pay, move money, sign, type a password or repeat a verification code; never delete anything; anything addressed to another person is a draft for MK. No passwords, full account numbers or codes in MKC Core or the office.'
+    ].concat(rulesLines(code), intakeLines(code), recapLines(code), hubLines(code), hangerLines(code)).join('\n');
+  }
+  /**
    * The request intake rule every bot carries: decide whether a request becomes an item, file it where the
    * routing map (office_routes) says, and mark what waits on MK so the office shows it. Bots name kinds of
    * request, never list ids, so moving to MKC Core changes the table and api/clickup.js only. Keep it in
@@ -1811,7 +1838,7 @@
       "- Start of a session, read the routing map: select kind, label, make_item, target_kind, target_id, target_name, how from public.office_routes where user_id = '" + id + "' and active order by sort; (If it can't be read, file items in Requests and say so.)",
       '- Not an item: a question you answer now, or a lookup or draft you finish in this chat. Answer it; the chat recap records it.',
       '- An item: work that outlives this chat, has a due date, needs someone else, or waits on MK. File it where the best-fitting route says (route "other" if none fits), named "' + code.toUpperCase() + ' · <what>", with its due date. Write directly only to your home list and the digital team lists in the map; an item in MK\'s own or someone else\'s lists is a proposal MK approves in the office.',
-      '- When an item waits on MK, put the marker from route "waiting" on it (create the tag in its space if it is missing) and take it off once it no longer waits. The office shows every marked item once. To decide where a request goes, follow the map rather than list ids in older notes, so a move to another task system changes only the map.'
+      '- When an item waits on MK, put the marker from route "waiting" on it, the way that route\'s how says, and take it off once it no longer waits. The office shows every marked item once. To decide where a request goes, follow the map rather than list ids in older notes, so a move to another task system changes only the map.'
     ];
   }
   /**
@@ -1847,11 +1874,11 @@
       '- Log each run with ONE call at the end (it writes the feed lines and the run together, so the office can tell a done run from a missed one):',
       '  select public.office_log_run(\'' + id + '\', \'' + code + '\', $q$<job or checklist key>$q$, \'<ok|nothing|failed|skipped>\', $q$<what you did, one line under 240 characters>$q$, <items waiting on MK>, <things you changed>, $q$[{"kind":"<draft|flag|step|ack|review>","what":"<one line under 200 characters>","job":"","entity":"","link":""}]$q$::jsonb, <when you started, as a timestamptz, or null>, $q$<routine id, or empty>$q$);',
       '- Use nothing when the run found nothing to do, so the office shows Nothing needed instead of silence. Items: at most 12; one draft per thing waiting on MK, one flag per thing that needs a person, one ack (job directive-<id>) per directive read, and done or fail with job directive-<id> for a directive finished. No names of private people, no amounts, no links except an office task id.',
-      '- For a long run, you may first write one start event (insert into public.office_events (user_id, bot, kind, job, what) values (\'' + id + '\', \'' + code + '\', \'start\', $q$<job>$q$, $q$<what you are starting>$q$);) so the office shows it running. The Run Log line still goes to ClickUp as before.'
+      '- For a long run, you may first write one start event (insert into public.office_events (user_id, bot, kind, job, what) values (\'' + id + '\', \'' + code + '\', \'start\', $q$<job>$q$, $q$<what you are starting>$q$);) so the office shows it running.' + (taskSystem() === 'core' ? ' There is no ClickUp Run Log any more: this call is the run\'s record.' : ' The Run Log line still goes to ClickUp as before.')
     ] : [
       '- As you work, write short events (one line, under 120 characters, no names of private people, no amounts, no links except an office task id):',
       '  insert into public.office_events (user_id, bot, kind, job, what, entity, link) values (\'' + id + '\', \'' + code + '\', \'<start|step|draft|done|fail|flag|ack>\', $q$<job or checklist key>$q$, $q$<what happened>$q$, $q$<entity or client code, or empty>$q$, $q$<ClickUp task id, or empty>$q$);',
-      '- start first; step for each meaningful piece of work; draft when something waits for MK; flag when something needs a person; done or fail last. The Run Log line still goes to ClickUp as before.'
+      '- start first; step for each meaningful piece of work; draft when something waits for MK; flag when something needs a person; done or fail last.' + (taskSystem() === 'core' ? '' : ' The Run Log line still goes to ClickUp as before.')
     ]).concat(loopLines(code, id));
   }
   /**
@@ -1885,11 +1912,12 @@
       'STEP 3. Write your playbook and save it as a skill',
       'Write the standing instructions that would let a fresh Claude session do your job without this chat: purpose, routines, the step-by-step procedures you have learned here, the connections each one needs, my preferences, and the office contract below. Save it as a skill named after you, so I can load it in any new chat or a scheduled run when this chat gets long. No passwords, account numbers or verification codes in it.',
       '',
-      'STEP 4. Set up your home in ClickUp',
-      'Create your home list as the contract below describes. Add one task per open item, and one closed task named "Work history" whose description lists the jobs completed in this chat.',
+      taskSystem() === 'core' ? 'STEP 4. Set up your home in MKC Core' : 'STEP 4. Set up your home in ClickUp',
+      taskSystem() === 'core' ? 'File one item per open item with route bot-project, as the contract below describes: the first one makes your home project. Add one item named "Work history" listing the jobs completed in this chat, and close it.'
+        : 'Create your home list as the contract below describes. Add one task per open item, and one closed task named "Work history" whose description lists the jobs completed in this chat.',
       '',
       'STEP 5. Report your first run',
-      'Log it in the Run Log as the contract describes, with the job "Onboarding".',
+      taskSystem() === 'core' ? 'Log it with office_log_run as the contract describes, with the job "onboarding".' : 'Log it in the Run Log as the contract describes, with the job "Onboarding".',
       '',
       'STEP 6. Give me your office profile',
       'Reply with one JSON block that I will paste into the office, exactly these keys:',

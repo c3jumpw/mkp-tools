@@ -24,6 +24,7 @@
     v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four Hanger tools.
     v22 2026-12-15  The Grok kit on each bot's page; log_run through the Hanger (office_bridge_run).
     v23 2026-12-15  The rule book in the Hanger (office_rules): everyone's, each team's and each bot's rules.
+    v24 2026-12-15  The team contract on MKC Core: routing map and office_log_run, no ClickUp Run Log.
 -->
 # Office MKP
 
@@ -511,15 +512,22 @@ its proposals and checks that it keeps reporting.
 
 ## The team contract (every bot, wherever it runs)
 
-A bot is on the team when it has a row in `office_staff` and reports its
-runs to the ClickUp Run Log as `CODE · job · checked A, B · N waiting · ok`.
-That holds for bots built on Claude and for bots built on outside tools. The
-hiring desk writes this contract into the build prompt it produces.
+A bot is on the team when it has a row in `office_staff`, follows the rule
+book, files by the routing map (`office_routes`) and logs every run with one
+`office_log_run()` call (bots outside Claude: `log_run` through the Hanger).
+Since the map switched to MKC Core (Dec 14), a bot's home is its MKC Core home
+project, its recurring duties are repeating items there, and ClickUp's office
+lists are an archive: no Run Log line, no ClickUp list ids in a prompt.
+`contract()` writes the MKC Core version while the map says `core`, and the
+old ClickUp version if the map is ever switched back. That holds for bots
+built on Claude and for bots built on outside tools. The hiring desk writes
+this contract into the build prompt it produces.
 
 ## Known limits
 
-- Without `CLICKUP_TOKEN`, approved updates are saved as "queued" and the
-  task lists stay empty.
+- The team's work lives in MKC Core. Without `OFFICE_CORE_KEY` the office
+  cannot read it, and the team's lists stay empty. `CLICKUP_TOKEN` is still
+  used for the CRM, which syncs with ClickUp until its lists move.
 - The assistants answer from the data the office holds. Mail, calendars, the
   CRM and DayForge are not linked to this app yet.
 - The assistants cannot tick habits, set the Top 4 or edit quests. Streaks
@@ -527,8 +535,7 @@ hiring desk writes this contract into the build prompt it produces.
 - Turn-based voice: tap Talk, speak, tap Send. Hands-free conversation is a
   later step.
 - ClickUp's connector allows about 300 calls per rolling 24 hours for every
-  Claude chat, project and scheduled run on the account together. The
-  office's own ClickUp access (`CLICKUP_TOKEN`) is separate, with no daily
-  cap, so reads and approved changes made through the office do not count.
+  Claude chat, project and scheduled run on the account together. Since the
+  office moved to MKC Core, only CRM work still uses it.
 - A Claude chat reaches the office only when its office-log prompt is run;
   the office does not watch chats on its own.

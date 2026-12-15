@@ -13,6 +13,7 @@
     v10 2026-12-15  Rule 2d: the Hanger's finds and gate, four more bridge functions and tools.
     v11 2026-12-15  Rule 2d: log_run (office_bridge_run) and the Grok kit; the desk paragraph back in place.
     v12 2026-12-15  Rule 2d: the rule book (office_rules) and rulesLines().
+    v13 2026-12-15  Rule 2c: the contract on MKC Core (coreContract()), no ClickUp Run Log.
 -->
 
 # Working on MKC office
@@ -68,8 +69,10 @@ Every bot reports to Pia, Sloane or the Chief of Staff. The Chief of Staff
 and its team are checked by Sloane (`reviewerFor()` in `app.js`, `review.js`
 knows only Pia and Sloane). Every bot keeps one home
 list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
-reports every run to the Run Log. The contract text is `contract()` in
-`app.js`; change it there and both prompts follow. Once the hub tables exist,
+logs every run (since MKC Core: its home project there, `office_log_run`,
+no ClickUp Run Log). The contract text is `contract()` in `app.js`, with
+`coreContract()` while the routing map says `core`; change it there and both
+prompts follow. Once the hub tables exist,
 `hubLines()` adds the directives query and the event format to every prompt;
 keep it in step with the `office_events` and `office_directives` columns.
 Once `office_activity_hub` exists, `hubLines()` asks for one
