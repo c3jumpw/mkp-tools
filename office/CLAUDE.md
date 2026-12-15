@@ -106,9 +106,12 @@ rails live in the database (`office_directives_guard`): no self-direction,
 at most three hand-offs in a chain, 30 directives per bot per day. Keep the
 prompt and the trigger in step. A directive never widens a bot's rules.
 
-`api/bridge.js` (JSON) and `api/desk.js` (a web page, for a bot that only
-has a browser) are the only doors for bots that are not Claude, and share
-`api/_bridge.js`. They hold no secret: the bridge key is checked inside
+`api/bridge.js` (JSON), `api/desk.js` (a web page, for a bot that only
+has a browser) and `api/mcp.js` (the hangar: an MCP server for Grok Bot,
+OpenBot or any MCP client, key in the Authorization header only) are the only
+doors for bots that are not Claude, and share `api/_bridge.js`. The hangar's
+three tools map one to one onto the three bridge functions; a new tool there
+is a widening. They hold no secret: the bridge key is checked inside
 `office_bridge_directives`, `office_bridge_event` and
 `office_bridge_directive` (security definer, the only functions `anon` may
 call). A key is made in the browser, shown once and stored as a SHA-256
@@ -118,7 +121,7 @@ days of events and sends a teammate a directive. Nothing else: no ClickUp, no
 conversations, no Mission Control. The desk takes its key in the address
 (`?k=`), so the desk page runs no script, loads nothing from elsewhere, sends
 no referrer and is never cached or indexed; `/api/bridge` refuses a key in the
-address. Widening either door is the owner's decision.
+address. Widening any door is the owner's decision.
 
 ## 3. Commenting and versioning (the owner's standard)
 

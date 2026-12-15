@@ -255,6 +255,14 @@ holds the working parts:
   tools can use `/api/bridge` instead, with the key in a header or POST body
   and never in the address. A Grok bot that cannot reach ClickUp reports
   through events only, so the Checks board does not count its runs yet.
+- **The hangar (MCP).** `POST /api/mcp` is an MCP server (streamable HTTP,
+  stateless JSON answers) for bots on Grok Bot, OpenBot or any MCP client.
+  Connect it as a custom connector at `https://mkp-office.mkcworkspace.com/api/mcp`
+  with the header `Authorization: Bearer <the bot's bridge key>`. Tools:
+  `read_my_desk` (profile, open directives, team, recent team events),
+  `log_activity` (one line in the live feed) and `hand_to_teammate`
+  (a directive; review keys only). Same key, same checks and caps as
+  `/api/bridge`; the key is refused in the address.
 - **Growing the office.** Sloane suggests growing the office when a room looks
   crowded: a bigger room, then sections, floors, a building. Suggesting only;
   MK decides.
