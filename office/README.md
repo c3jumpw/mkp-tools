@@ -21,7 +21,10 @@
     v18 2026-12-12  A Talk button on every popup, beside Open desk.
     v19 2026-12-12  Each bot's Claude Duet channel in its own field, office_staff.chat_link.
     v20 2026-12-12  Front row of peers under MK; desks that grow with the team; office_staff.waits_on.
-    v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four hanger tools.
+    v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four Hanger tools.
+    v22 2026-12-15  The Grok kit on each bot's page; log_run through the Hanger (office_bridge_run).
+    v23 2026-12-15  The rule book in the Hanger (office_rules): everyone's, each team's and each bot's rules.
+    v24 2026-12-15  The team contract on MKC Core: routing map and office_log_run, no ClickUp Run Log.
 -->
 # Office MKP
 
@@ -136,7 +139,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, and (once approved) `office_hanger`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, and (once approved) `office_bridge_run` and `office_rules`. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -153,6 +156,7 @@ review before it is applied.
 | `office_jobs` | The expected schedule (after `office_activity_hub`): one row per set run of a bot, with its days or day of the month, time, grace window, routine id, channel and any connector it needs. The office writes it from a bot's Schedule line; `office_run_board()` and `office_bot_health()` compare it with `office_runs` to show missed, stuck and quiet runs. |
 | `office_finds` | The Hanger's finds (after `office_hanger`): something a scout bot thinks is worth MK's look (`kind` lead, idea, issue, opportunity, content or other), a title, a summary, an https `source` and a `score`. `state` new, picked or dismissed; a pick names the `worker` and the `directive_id` of its brief. Picking goes through `office_find_pick()`, so a find and its brief never part |
 | `office_gates` | The approval gate (after `office_hanger`): a bot's ask before an action that changes the world outside the office: the `action`, where (`target`), what will change (`detail`), an https `proof` link and the `risk` of undoing it. `state` waiting, approved, denied, expired or used. A trigger refuses a rewrite of the ask, a decision on an expired ask and any jump in state; a yes is used once. Each ask expires after three days |
+| `office_rules` | The rule book (after `office_rules`): one row per rule, for `all`, a lead's team (`team:pa`, `team:ea`) or one bot's code, with a `topic` (work, usage, safety, team, role), a title, the rule, its `sort` and `active`. Bots read the active rules that apply to them at the start of every run; `read_my_desk` returns them as `rules` |
 | `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
@@ -269,7 +273,43 @@ holds the working parts:
   four more: `report_find` (a find for MK to pick), `ask_for_approval` (the
   gate), `check_approvals` (this bot's asks and MK's answers) and
   `mark_approval_used` (a yes is used once). Before the migration they answer
-  that the Hanger is not open yet.
+  that the Hanger is not open yet. After `office_bridge_run`, `log_run` ends
+  every run in one call, as Claude bots' `office_log_run()` does, so the
+  Activity hub counts Hanger runs as done, failed or missed. Its runs carry
+  routine `hanger`.
+
+## The rule book
+
+The Hanger's second tab, **Rule book**, holds the rules every bot follows:
+everyone's first, then each lead's team, then each bot's own (a bot's profile
+rules show beside its group). An empty book offers the starter rules: the
+plan's eleven, the gate and finds, one per lead's team, and Sloane's and Pia's
+roles. Add, edit or switch off a rule there. Claude bots read the rules that
+apply to them at the start of every session (`rulesLines()` in every
+contract); bots outside Claude get them from `read_my_desk`. Where the rule
+book and a prompt differ, the rule book wins. Sloane proposes changes; MK
+decides.
+
+## The Grok kit
+
+Each bot's Setup tab has a **Grok kit**: open for a bot that runs on Grok,
+folded as **Pilot on Grok Bot** for one that runs on Claude. Five steps:
+
+1. **Make its key** (shown once; the office keeps a fingerprint).
+2. **Add the connector in Grok**: name, the server address
+   (`/api/mcp`) and the `Authorization: Bearer` header, filled in with the
+   new key while it is on screen.
+3. **Paste its instructions**: built from the profile and playbook, written
+   for the Hanger's tools (desk first, the gate, finds, one `log_run` at the
+   end, quiet hours). No key in them.
+4. **Make its routines**: one per run on the run board, in Eastern time, with
+   the run board's job key, so a Grok run fills the same slot a Claude run
+   would. Runs between midnight and 6 am are marked quiet hours.
+5. **Check it reports**: the key's last use and the last run through the
+   Hanger; during a pilot, the last 7 days of Grok runs beside Claude runs.
+
+Once a pilot holds for a week, set Where it runs to Grok in Edit profile and
+turn its Claude run off.
 
 ## The Hanger
 
@@ -472,15 +512,22 @@ its proposals and checks that it keeps reporting.
 
 ## The team contract (every bot, wherever it runs)
 
-A bot is on the team when it has a row in `office_staff` and reports its
-runs to the ClickUp Run Log as `CODE · job · checked A, B · N waiting · ok`.
-That holds for bots built on Claude and for bots built on outside tools. The
-hiring desk writes this contract into the build prompt it produces.
+A bot is on the team when it has a row in `office_staff`, follows the rule
+book, files by the routing map (`office_routes`) and logs every run with one
+`office_log_run()` call (bots outside Claude: `log_run` through the Hanger).
+Since the map switched to MKC Core (Dec 14), a bot's home is its MKC Core home
+project, its recurring duties are repeating items there, and ClickUp's office
+lists are an archive: no Run Log line, no ClickUp list ids in a prompt.
+`contract()` writes the MKC Core version while the map says `core`, and the
+old ClickUp version if the map is ever switched back. That holds for bots
+built on Claude and for bots built on outside tools. The hiring desk writes
+this contract into the build prompt it produces.
 
 ## Known limits
 
-- Without `CLICKUP_TOKEN`, approved updates are saved as "queued" and the
-  task lists stay empty.
+- The team's work lives in MKC Core. Without `OFFICE_CORE_KEY` the office
+  cannot read it, and the team's lists stay empty. `CLICKUP_TOKEN` is still
+  used for the CRM, which syncs with ClickUp until its lists move.
 - The assistants answer from the data the office holds. Mail, calendars, the
   CRM and DayForge are not linked to this app yet.
 - The assistants cannot tick habits, set the Top 4 or edit quests. Streaks
@@ -488,8 +535,7 @@ hiring desk writes this contract into the build prompt it produces.
 - Turn-based voice: tap Talk, speak, tap Send. Hands-free conversation is a
   later step.
 - ClickUp's connector allows about 300 calls per rolling 24 hours for every
-  Claude chat, project and scheduled run on the account together. The
-  office's own ClickUp access (`CLICKUP_TOKEN`) is separate, with no daily
-  cap, so reads and approved changes made through the office do not count.
+  Claude chat, project and scheduled run on the account together. Since the
+  office moved to MKC Core, only CRM work still uses it.
 - A Claude chat reaches the office only when its office-log prompt is run;
   the office does not watch chats on its own.

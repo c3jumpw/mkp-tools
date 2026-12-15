@@ -11,6 +11,9 @@
     v8  2026-12-12  recapLines(): the end-of-chat recap rule every bot carries.
     v9  2026-12-12  intakeLines() and office_routes; one adapter for the task system.
     v10 2026-12-15  Rule 2d: the Hanger's finds and gate, four more bridge functions and tools.
+    v11 2026-12-15  Rule 2d: log_run (office_bridge_run) and the Grok kit; the desk paragraph back in place.
+    v12 2026-12-15  Rule 2d: the rule book (office_rules) and rulesLines().
+    v13 2026-12-15  Rule 2c: the contract on MKC Core (coreContract()), no ClickUp Run Log.
 -->
 
 # Working on MKC office
@@ -66,8 +69,10 @@ Every bot reports to Pia, Sloane or the Chief of Staff. The Chief of Staff
 and its team are checked by Sloane (`reviewerFor()` in `app.js`, `review.js`
 knows only Pia and Sloane). Every bot keeps one home
 list named "Staff · Name (CODE)" in the SA - Digital Team folder, and
-reports every run to the Run Log. The contract text is `contract()` in
-`app.js`; change it there and both prompts follow. Once the hub tables exist,
+logs every run (since MKC Core: its home project there, `office_log_run`,
+no ClickUp Run Log). The contract text is `contract()` in `app.js`, with
+`coreContract()` while the routing map says `core`; change it there and both
+prompts follow. Once the hub tables exist,
 `hubLines()` adds the directives query and the event format to every prompt;
 keep it in step with the `office_events` and `office_directives` columns.
 Once `office_activity_hub` exists, `hubLines()` asks for one
@@ -116,13 +121,18 @@ Since `office_hanger` it has seven: the first three, plus `report_find`,
 `ask_for_approval`, `check_approvals` and `mark_approval_used` on
 `office_bridge_find`, `office_bridge_gate`, `office_bridge_gates` and
 `office_bridge_gate_used`, which touch only the key's own bot's finds and
-asks. They hold no secret: the bridge key is checked inside each of the seven
-bridge functions (security definer, the only functions `anon` may call).
+asks. Since `office_bridge_run` it has eight: `log_run` on
+`office_bridge_run`, which hands a whole run to `office_log_run()` for the
+key's bot, marked routine `hanger`. They hold no secret: the bridge key is
+checked inside each bridge function (security definer, the only functions `anon` may call).
 A key is made in the browser, shown once and stored as a SHA-256
 fingerprint. A key reads one bot's profile and open directives, writes that
 bot's events, files its finds and asks at the gate; a supervisor key (`scope` review) also reads the team's last two
 days of events and sends a teammate a directive. Nothing else: no ClickUp, no
-conversations, no Mission Control.
+conversations, no Mission Control. The desk takes its key in the address
+(`?k=`), so the desk page runs no script, loads nothing from elsewhere, sends
+no referrer and is never cached or indexed; `/api/bridge` refuses a key in the
+address.
 
 The gate (`office_gates`) is the one way a bot asks before changing anything
 outside the office. Its rules live in the database (`office_gates_guard`):
@@ -132,10 +142,22 @@ writes every find, pick, ask, decision and use to `office_events`; keep it a
 trigger so no bot can skip it. `hangerLines()` gives Claude bots the same
 steps in SQL; keep it, the Hanger tools and the two tables' columns in step.
 No yes widens the house rules: a bot still never sends as MK, pays, signs,
-types a password or deletes. The desk takes its key in the address
-(`?k=`), so the desk page runs no script, loads nothing from elsewhere, sends
-no referrer and is never cached or indexed; `/api/bridge` refuses a key in the
-address. Widening any door is the owner's decision.
+types a password or deletes.
+
+The Grok kit (`grokKit()` in `app.js`) is how a bot moves onto Grok Bot: the
+key, the connector's settings, its instructions (`grokMcpPrompt()`) and one
+routine per run on the run board (`kitJobs()`, the same job keys as
+`office_jobs`, so a Grok run and a Claude run fill the same slot). The key
+goes only into the connector's header, never into instructions or routines.
+Keep `grokMcpPrompt()` in step with the Hanger's tools.
+
+The rule book (`office_rules`) is the one place for the team's rules:
+everyone's, each lead's team's and each bot's. `rulesLines()` (every
+contract) and `office_bridge_directives` (read_my_desk, which returns
+`rules`) must pick the same rules for a bot: `all`, its code, and
+`team:<its lead>`. Keep them in step. Bots never change the rule book; a
+change is MK's, on Sloane's proposal. Widening any door is the owner's
+decision.
 
 ## 3. Commenting and versioning (the owner's standard)
 
