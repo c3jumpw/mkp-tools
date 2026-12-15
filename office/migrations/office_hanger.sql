@@ -1,7 +1,7 @@
 -- =========================================================================
--- office_hangar — finds, the approval gate and the trail
+-- office_hanger — finds, the approval gate and the trail
 -- =========================================================================
--- PURPOSE  The hangar: one place where the digital team's work moves through
+-- PURPOSE  The Hanger: one place where the digital team's work moves through
 --          six steps, every step on the record.
 --            1. Finds come in: a scout bot files something worth a look
 --               (office_finds).
@@ -18,14 +18,14 @@
 --               waiting ask expires after three days.
 --            6. The trail: every find, pick, ask, decision and use writes one
 --               line to office_events, so the live feed and the hub show it.
---          Bots outside Claude reach the hangar with their bridge key through
+--          Bots outside Claude reach the Hanger with their bridge key through
 --          four new functions (office_bridge_find, office_bridge_gate,
---          office_bridge_gates, office_bridge_gate_used), used by the hangar
+--          office_bridge_gates, office_bridge_gate_used), used by the Hanger
 --          connector (office/api/mcp.js). Claude bots write to the tables with
---          their own SQL (contract lines in hangarLines(), office/app.js).
--- APPLY    As the named migration "office_hangar", only after MK approves.
---          Until it is applied the office shows the hangar as "not set up" and
---          the connector's new tools answer that the hangar is not open yet.
+--          their own SQL (contract lines in hangerLines(), office/app.js).
+-- APPLY    As the named migration "office_hanger", only after MK approves.
+--          Until it is applied the office shows the Hanger as "not set up" and
+--          the connector's new tools answer that the Hanger is not open yet.
 -- RULES    office_ prefix, the "own rows" policy with office_is_member(),
 --          anon revoked on every table (office/CLAUDE.md rule 4). The bridge
 --          functions are security definer, need a live key for a bot that is
@@ -122,7 +122,7 @@ create trigger office_gates_guard before insert or update on public.office_gates
   for each row execute function public.office_gates_guard();
 
 -- 3. The trail: one line in office_events for each step.
-create or replace function public.office_hangar_trail()
+create or replace function public.office_hanger_trail()
 returns trigger
 language plpgsql
 security definer
@@ -161,13 +161,13 @@ begin
   return new;
 end;
 $$;
-revoke all on function public.office_hangar_trail() from public, anon, authenticated;
+revoke all on function public.office_hanger_trail() from public, anon, authenticated;
 drop trigger if exists office_finds_trail on public.office_finds;
 create trigger office_finds_trail after insert or update on public.office_finds
-  for each row execute function public.office_hangar_trail();
+  for each row execute function public.office_hanger_trail();
 drop trigger if exists office_gates_trail on public.office_gates;
 create trigger office_gates_trail after insert or update on public.office_gates
-  for each row execute function public.office_hangar_trail();
+  for each row execute function public.office_hanger_trail();
 
 /**
  * Pick a find: one call makes the brief (a directive to the worker) and marks the find picked. Runs as the
@@ -304,7 +304,7 @@ grant execute on function public.office_bridge_gate(text, text, text, text, text
 grant execute on function public.office_bridge_gates(text) to anon, authenticated;
 grant execute on function public.office_bridge_gate_used(text, bigint) to anon, authenticated;
 
--- 5. Live updates for the hangar view.
+-- 5. Live updates for the Hanger view.
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then

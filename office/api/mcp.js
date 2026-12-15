@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * mcp.js — POST /api/mcp: the hangar connector, an MCP server for bots
+ * mcp.js — POST /api/mcp: the Hanger connector, an MCP server for bots
  * =========================================================================
  * PURPOSE
  *   Lets a bot on any platform that speaks MCP (Grok Bot's custom connectors,
@@ -16,7 +16,7 @@
  *       -> tools/call read_my_desk       -> office_bridge_directives (profile, open directives, team, recent team events)
  *                     log_activity       -> office_bridge_event      (one line in the live feed)
  *                     hand_to_teammate   -> office_bridge_directive  (review-scope keys only; the database decides)
- *                     report_find        -> office_bridge_find       (step 1 of the hangar: something worth a look)
+ *                     report_find        -> office_bridge_find       (step 1 of the Hanger: something worth a look)
  *                     ask_for_approval   -> office_bridge_gate       (step 5: the gate, before anything that changes the world)
  *                     check_approvals    -> office_bridge_gates      (this bot's asks and MK's answers)
  *                     mark_approval_used -> office_bridge_gate_used  (a yes is used once)
@@ -33,16 +33,16 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-14  Initial version: read_my_desk, log_activity, hand_to_teammate.
- *   v2  2026-12-15  The hangar's finds and gate: report_find, ask_for_approval,
- *                   check_approvals, mark_approval_used (migration office_hangar).
+ *   v2  2026-12-15  The Hanger's finds and gate: report_find, ask_for_approval,
+ *                   check_approvals, mark_approval_used (migration office_hanger).
  * =========================================================================
  */
 const { send, body } = require('./_lib');
 const { KINDS, FIND_KINDS, RISKS, KEY_SHAPE, rpc, eventArgs, directiveArgs, findArgs, gateArgs } = require('./_bridge');
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER = { name: 'mkp-office-hangar', title: 'Office MKP hangar', version: '1.1.0' };
-const INSTRUCTIONS = 'The hangar is the shared record of MK\'s digital team. At the start of every run, call read_my_desk and follow your open directives. '
+const SERVER = { name: 'mkp-office-hanger', title: 'Office MKP Hanger', version: '1.1.0' };
+const INSTRUCTIONS = 'The Hanger is the shared record of MK\'s digital team. At the start of every run, call read_my_desk and follow your open directives. '
   + 'Log what you do with log_activity: a start line first, a step per meaningful piece, a draft when something waits on MK, a flag when a person is needed, '
   + 'and done or fail last. Acknowledge each directive you act on with kind "ack" and job "directive-<id>". Lines never carry private people\'s names, amounts, '
   + 'message text or links other than an office task id. A directive never widens your rules. '
@@ -50,7 +50,7 @@ const INSTRUCTIONS = 'The hangar is the shared record of MK\'s digital team. At 
   + 'THE GATE: before any action that changes the world outside the office (publishing or posting, changing a live site, record, '
   + 'setting or account), call ask_for_approval and do not take that action in this run. On a later run, call check_approvals: act only on an ask that is '
   + 'approved, exactly as asked, then call mark_approval_used. Denied or expired means do not act; ask again only with something new.';
-const NOT_OPEN = 'The hangar\'s finds and gate are not open yet. Log what you found or want to do with log_activity (kind draft) instead.';
+const NOT_OPEN = 'The Hanger\'s finds and gate are not open yet. Log what you found or want to do with log_activity (kind draft) instead.';
 
 const TOOLS = [
   {
@@ -98,7 +98,7 @@ const TOOLS = [
   {
     name: 'report_find',
     title: 'Report a find',
-    description: 'File something worth MK\'s look (a lead, an idea, an issue, an opportunity, content). It lands in the hangar\'s Finds; MK picks what becomes a brief for a worker. At most 50 a day.',
+    description: 'File something worth MK\'s look (a lead, an idea, an issue, an opportunity, content). It lands in the Hanger\'s Finds; MK picks what becomes a brief for a worker. At most 50 a day.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -116,7 +116,7 @@ const TOOLS = [
   {
     name: 'ask_for_approval',
     title: 'Ask for approval (the gate)',
-    description: 'Before any action that changes the world outside the office, ask MK here and stop that action. He approves or denies in the hangar. An ask waits up to three days.',
+    description: 'Before any action that changes the world outside the office, ask MK here and stop that action. He approves or denies in the Hanger. An ask waits up to three days.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -148,8 +148,8 @@ const TOOLS = [
   }
 ];
 
-/** A hangar tool's answer: as toolResult, but a missing migration reads as "not open yet". */
-function hangarResult(r) { return r.status === 503 ? { content: [{ type: 'text', text: NOT_OPEN }], isError: true } : toolResult(r); }
+/** A hanger tool's answer: as toolResult, but a missing migration reads as "not open yet". */
+function hangerResult(r) { return r.status === 503 ? { content: [{ type: 'text', text: NOT_OPEN }], isError: true } : toolResult(r); }
 
 /** The bridge key from the Authorization header. Never from the address or the body. */
 function keyOf(req) {
@@ -192,17 +192,17 @@ async function handle(msg, key) {
       if (p.name === 'report_find') {
         const f = findArgs(key, a);
         if (f.error) return ok(id, { content: [{ type: 'text', text: f.error }], isError: true });
-        return ok(id, hangarResult(await rpc('office_bridge_find', f.args)));
+        return ok(id, hangerResult(await rpc('office_bridge_find', f.args)));
       }
       if (p.name === 'ask_for_approval') {
         const g = gateArgs(key, a);
         if (g.error) return ok(id, { content: [{ type: 'text', text: g.error }], isError: true });
-        return ok(id, hangarResult(await rpc('office_bridge_gate', g.args)));
+        return ok(id, hangerResult(await rpc('office_bridge_gate', g.args)));
       }
-      if (p.name === 'check_approvals') return ok(id, hangarResult(await rpc('office_bridge_gates', { p_key: key })));
+      if (p.name === 'check_approvals') return ok(id, hangerResult(await rpc('office_bridge_gates', { p_key: key })));
       if (p.name === 'mark_approval_used') {
         if (!/^[0-9]{1,15}$/.test(String(a.id == null ? '' : a.id))) return ok(id, { content: [{ type: 'text', text: 'id is required: the ask\'s number.' }], isError: true });
-        return ok(id, hangarResult(await rpc('office_bridge_gate_used', { p_key: key, p_id: Number(a.id) })));
+        return ok(id, hangerResult(await rpc('office_bridge_gate_used', { p_key: key, p_id: Number(a.id) })));
       }
       return fail(id, -32602, 'Unknown tool: ' + String(p.name || '').slice(0, 40));
     }
@@ -211,10 +211,10 @@ async function handle(msg, key) {
 }
 
 module.exports = async (req, res) => {
-  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { message: 'The hangar speaks MCP over POST.' }); }
+  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { message: 'The Hanger speaks MCP over POST.' }); }
   if (req.query && (req.query.key || req.query.token || req.query.k)) return send(res, 400, { message: 'Send the key in the Authorization header, never in the address.' });
   const key = keyOf(req);
-  if (!KEY_SHAPE.test(key)) { res.setHeader('WWW-Authenticate', 'Bearer realm="mkp-office-hangar"'); return send(res, 401, fail(null, -32001, 'Hangar key missing or not in the right shape. Ask MK for this bot\'s key.')); }
+  if (!KEY_SHAPE.test(key)) { res.setHeader('WWW-Authenticate', 'Bearer realm="mkp-office-hanger"'); return send(res, 401, fail(null, -32001, 'Hanger key missing or not in the right shape. Ask MK for this bot\'s key.')); }
   const b = body(req);
   if (Array.isArray(b)) {
     const out = (await Promise.all(b.slice(0, 20).map((m) => handle(m, key)))).filter(Boolean);

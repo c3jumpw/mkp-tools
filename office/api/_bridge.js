@@ -18,7 +18,7 @@
  * VERSION HISTORY
  *   v1  2026-12-11  Moved out of bridge.js for the browser desk; adds the review kind
  *                   and the directive call.
- *   v2  2026-12-15  The hangar's finds and gate (migration office_hangar): findArgs,
+ *   v2  2026-12-15  The Hanger's finds and gate (migration office_hanger): findArgs,
  *                   gateArgs, and the gate's messages passed on to the bot.
  * =========================================================================
  */
@@ -80,7 +80,7 @@ function directiveArgs(key, d) {
   return { args: { p_key: key, p_to: to, p_body: text, p_parent: parent } };
 }
 
-/** An https link, or '' (the hangar keeps no other kind of link). */
+/** An https link, or '' (the Hanger keeps no other kind of link). */
 function httpsOr(v, n) { const u = cut(v, n); return /^https:\/\/[^\s]+$/i.test(u) ? u : ''; }
 
 /** Check and trim a find from a scout bot. Returns { error } or { args } for office_bridge_find. */
