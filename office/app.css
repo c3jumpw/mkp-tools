@@ -21,6 +21,7 @@
                     and the status light on the wall.
     v14 2026-12-12  Latest discussion panel on each health card; the card's head opens the bot.
     v15 2026-12-12  The combined Waiting on you list (hub and tray).
+    v16 2026-12-15  The Hanger: the six-step strip, gate and find cards, the trail filters.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -470,3 +471,32 @@ small.hwait{color:var(--warn);font-weight:600}
 .orgpeers .orgnode.peer .otags{justify-content:center}
 .orgpeers .orgnode.peer .otag.run{display:none}
 h4.orgteam{margin:16px 0 0;font-size:15px}
+/* ---- the Hanger (v16) ---- */
+.flow{list-style:none;margin:6px 0 12px;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;counter-reset:none}
+.fstep{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 9px;display:flex;flex-direction:column;gap:1px;min-width:0;position:relative}
+.fstep .fnum{font-size:11px;font-weight:700;color:var(--muted)}
+.fstep strong{font-family:var(--display);font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.fstep span:not(.fnum){font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fstep small{font-size:11.5px;color:var(--muted)}
+.fstep.wait{border-color:var(--warn)}.fstep.wait strong{color:var(--warn)}
+@media (max-width:620px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sheet h3 .ic{width:15px;height:15px;vertical-align:-2px;margin-right:6px}
+.gates{list-style:none;margin:4px 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
+.gcard,.fcard{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.gcard{border-left-color:var(--warn)}.gcard.risk-high{border-left-color:var(--bad)}.gcard.risk-low{border-left-color:var(--good)}
+.gcard.past{border-left-color:var(--line);opacity:.85}
+.fcard{border-left-color:var(--ea)}
+.ghead{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ghead .chip{font-size:12.5px;font-weight:600;border:1px solid var(--me,var(--line));color:var(--me,var(--ink));background:var(--me-soft,transparent);border-radius:999px;padding:2px 9px}
+.gaction{font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.gcard small,.fcard small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0;font-size:14px}
+.gdetail summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
+.gnote{font-style:italic}
+.gacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:2px}
+.gcard input[type=text]{background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:8px 11px;width:100%;min-width:0}
+.gpast summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);margin:8px 0}
+.fcard form.hire{margin:4px 0 0}
+.gcard>a,.fcard>a,.gcard>.gacts,.fcard>.gacts{align-self:flex-start}
+.gcard .err:empty,.fcard .err:empty{display:none}
+.gtag{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}

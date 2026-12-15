@@ -10,6 +10,7 @@
     v7  2026-12-12  Activity hub: one-call logging, jobsFromSchedule() in step with office_jobs.
     v8  2026-12-12  recapLines(): the end-of-chat recap rule every bot carries.
     v9  2026-12-12  intakeLines() and office_routes; one adapter for the task system.
+    v10 2026-12-15  Rule 2d: the Hanger's finds and gate, four more bridge functions and tools.
 -->
 
 # Working on MKC office
@@ -107,18 +108,31 @@ at most three hand-offs in a chain, 30 directives per bot per day. Keep the
 prompt and the trigger in step. A directive never widens a bot's rules.
 
 `api/bridge.js` (JSON), `api/desk.js` (a web page, for a bot that only
-has a browser) and `api/mcp.js` (the hangar: an MCP server for Grok Bot,
+has a browser) and `api/mcp.js` (the Hanger: an MCP server for Grok Bot,
 OpenBot or any MCP client, key in the Authorization header only) are the only
-doors for bots that are not Claude, and share `api/_bridge.js`. The hangar's
-three tools map one to one onto the three bridge functions; a new tool there
-is a widening. They hold no secret: the bridge key is checked inside
-`office_bridge_directives`, `office_bridge_event` and
-`office_bridge_directive` (security definer, the only functions `anon` may
-call). A key is made in the browser, shown once and stored as a SHA-256
-fingerprint. A key reads one bot's profile and open directives and writes that
-bot's events; a supervisor key (`scope` review) also reads the team's last two
+doors for bots that are not Claude, and share `api/_bridge.js`. The Hanger's
+tools map one to one onto bridge functions; a new tool there is a widening.
+Since `office_hanger` it has seven: the first three, plus `report_find`,
+`ask_for_approval`, `check_approvals` and `mark_approval_used` on
+`office_bridge_find`, `office_bridge_gate`, `office_bridge_gates` and
+`office_bridge_gate_used`, which touch only the key's own bot's finds and
+asks. They hold no secret: the bridge key is checked inside each of the seven
+bridge functions (security definer, the only functions `anon` may call).
+A key is made in the browser, shown once and stored as a SHA-256
+fingerprint. A key reads one bot's profile and open directives, writes that
+bot's events, files its finds and asks at the gate; a supervisor key (`scope` review) also reads the team's last two
 days of events and sends a teammate a directive. Nothing else: no ClickUp, no
-conversations, no Mission Control. The desk takes its key in the address
+conversations, no Mission Control.
+
+The gate (`office_gates`) is the one way a bot asks before changing anything
+outside the office. Its rules live in the database (`office_gates_guard`):
+an ask cannot be rewritten, only a waiting ask is decided and only before it
+expires, only an approved one is used, once. The trail (`office_hanger_trail`)
+writes every find, pick, ask, decision and use to `office_events`; keep it a
+trigger so no bot can skip it. `hangerLines()` gives Claude bots the same
+steps in SQL; keep it, the Hanger tools and the two tables' columns in step.
+No yes widens the house rules: a bot still never sends as MK, pays, signs,
+types a password or deletes. The desk takes its key in the address
 (`?k=`), so the desk page runs no script, loads nothing from elsewhere, sends
 no referrer and is never cached or indexed; `/api/bridge` refuses a key in the
 address. Widening any door is the owner's decision.

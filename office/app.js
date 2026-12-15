@@ -20,6 +20,8 @@
  *                be paused and resumed; nothing leaves the device until Send.
  *   Hub          office_events (live feed, through Supabase Realtime) and office_directives
  *                (updates MK posts to the team). Hidden until those tables exist.
+ *   Hanger       office_finds and office_gates: finds MK picks into briefs, and the asks bots
+ *                make before changing anything outside the office. Hidden until they exist.
  *   Mission      Reads the mission_* tables (Mission Control, same sign-in) and
  *   Control      attaches a summary to Pia's and Sloane's turns, on Claude only.
  *                The one write is a coach-log note the person saves from a recap.
@@ -125,6 +127,11 @@
  *                   team, the room and the org chart; the hiring desk no longer offers a seat under MK.
  *   v24.1 2026-12-14 The first team read waits for the routing map (they used to load side by side, so the
  *                   first read always said ClickUp); loadRoutes() never reads the map twice at once.
+ *   v26 2026-12-15  The Hanger (migration office_hanger): one view for the six steps. Finds from scout bots;
+ *                   Pick makes a brief (a directive) for the worker MK chooses; asks at the gate wait for
+ *                   Approve or Deny (high risk takes a second tap); in flight shows each brief's progress and
+ *                   each yes not yet used; the trail is the feed, hanger steps first. Asks at the gate join
+ *                   Waiting on you and each bot's badge. hangerLines() gives Claude bots the same steps in SQL.
  * =========================================================================
  */
 (function () {
@@ -178,6 +185,7 @@
   var ME = '';            // the signed-in account's id, for the prompts that write into the office
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
   var HUB = { ready: false, events: [], directives: [], chan: null, bridge: false, keys: [] }; // the team hub: live events, directives, bridge keys
+  var HANGER = { ready: false, finds: [], gates: [], pick: null, sure: {}, trail: 'hanger', bot: 'all' }; // finds, the gate and the trail (migration office_hanger)
 
   function blank() { return { last: null, runs: 0, waiting: 0, projects: [], requests: [], reports: [], home: null }; }
 
@@ -188,6 +196,8 @@
   /* Icons: 24-unit line drawings written for this app. Fixed markup only; nothing from data goes in here. */
   var ICONS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
+    hanger: '<path d="M3 20v-8.5a9 7 0 0 1 18 0V20"/><path d="M2 20h20M7.5 20v-6h9v6M7.5 17h9"/>',
+    shield: '<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
     megaphone: '<path d="M3 10v4h4l7 5V5L7 10z"/><path d="M17.5 9a4 4 0 0 1 0 6"/>',
     pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
@@ -1484,6 +1494,7 @@
     var n = waitingTotal();
     $('sheetTitle').textContent = 'Waiting on you'; $('sheetStamp').textContent = n ? n + ' open' : 'all clear';
     body.appendChild(waitList(0));
+    hangerDoor(body);
     if (CU.state !== 'live') { body.appendChild(el('h3', null, 'From ClickUp')); needClickUp(body); }
   }
   function viewTodos(body) {
@@ -1711,7 +1722,7 @@
     });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
-    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && !WHO[view]) view = 'pa';
+    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && view !== 'hanger' && !WHO[view]) view = 'pa';
   }
   /** A bot's name for a log line: the team member, a retired member's old name, or its code. */
   function botName(c) { return (WHO[c] && WHO[c].name) || (RETIRED[c] ? RETIRED[c] + ' (retired)' : String(c || '').toUpperCase()); }
@@ -1773,7 +1784,7 @@
       '- Save ClickUp calls: the ClickUp connector allows about 300 calls a day for all of MK\'s assistants together. Read once per session, batch your writes, and never poll.',
       '- Stay current with the office: read https://github.com/c3jumpw/mkp-tools/blob/main/office/README.md once a week, and whenever MK says the office changed.',
       '- House rules, always: never send a message as MK; never pay, move money, sign, type a password or repeat a verification code; never delete anything; anything addressed to another person is a draft for MK. No passwords, full account numbers or codes in ClickUp.'
-    ].concat(intakeLines(String(CODE).toLowerCase()), recapLines(String(CODE).toLowerCase()), hubLines(String(CODE).toLowerCase())).join('\n');
+    ].concat(intakeLines(String(CODE).toLowerCase()), recapLines(String(CODE).toLowerCase()), hubLines(String(CODE).toLowerCase()), hangerLines(String(CODE).toLowerCase())).join('\n');
   }
   /**
    * The request intake rule every bot carries: decide whether a request becomes an item, file it where the
@@ -2651,6 +2662,12 @@
     wo.sync.forEach(function (t) { out.push({ key: 'sync:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'On the Daily Sync' }); });
     wo.marked.forEach(function (t) { out.push({ key: 'cu:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'Waiting on you in ClickUp' + (t.list && t.list.name ? ', ' + t.list.name : '') }); });
     wo.lines.forEach(function (l) { out.push({ key: 'rw:' + l.conv.id + ':' + l.i, kind: 'line', icon: 'info', n: 1, l: l, text: l.text, meta: 'From the chat "' + (l.conv.title || 'a chat') + '", ' + fmt(Date.parse(l.conv.ended_at || l.conv.started_at)) }); });
+    // Asks at the gate (migration office_hanger): the bot is held until MK answers.
+    HANGER.gates.forEach(function (g) {
+      if (g.bot !== w || gateState(g) !== 'waiting') return;
+      out.push({ key: 'gate:' + g.id, kind: 'gate', icon: 'shield', n: 1, g: g, text: 'Asks for a yes: ' + String(g.action || '').slice(0, 200),
+        meta: (g.target ? g.target + ', ' : '') + 'at the gate, ' + ago(Date.parse(g.created_at)) + (g.risk === 'high' ? ', hard to undo' : '') });
+    });
     var closed = jobsDone(), ids = {}, texts = {};
     wo.sync.concat(wo.marked).forEach(function (t) { ids[t.id] = 1; texts[normText(strip(t.name) || t.name)] = 1; });
     wo.lines.forEach(function (l) { texts[normText(l.text)] = 1; });
@@ -2837,8 +2854,10 @@
         if (HUB.events.some(function (e) { return e.id === row.id; })) return;
         HUB.events.unshift(row); HUB.events.length = Math.min(HUB.events.length, 300);
         ping(row.bot);
-        var a = document.activeElement;
-        if (!busy && !REC && view !== 'hire' && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
+        var a = document.activeElement, calm = function () { return !busy && !REC && view !== 'hire' && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')); };
+        // A hanger step (a find, an ask, a decision) changes the Hanger's lists too: read them again first.
+        if (/^(find|gate)-/.test(String(row.link || ''))) { loadHanger().then(function () { if (calm()) render(); }); return; }
+        if (calm()) render();
       }).subscribe();
     }
   }
@@ -2912,6 +2931,211 @@
       li.appendChild(rm); ul.appendChild(li);
     });
     panel.appendChild(ul);
+  }
+  /* ---------- the Hanger: finds, briefs, the gate and the trail (migration office_hanger) ---------- */
+  // The six steps from the Hanger idea, in one view: 1 finds come in, 2 MK picks one, 3 the pick becomes a brief
+  // (a directive to the worker he chooses), 4 the worker does it and logs it as usual, 5 anything that changes the
+  // world waits at the gate for Approve or Deny, 6 every step lands on the trail (office_events, written by the
+  // database's triggers, so a bot cannot skip it). Until the migration is in, HANGER.ready stays false and the view
+  // says so. Nothing here calls a model, ClickUp or Mission Control.
+  async function loadHanger() {
+    var f = await sb.from('office_finds').select('id,bot,kind,title,summary,source,score,state,worker,directive_id,decided_at,created_at').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(150);
+    if (f.error) { HANGER.ready = false; HANGER.finds = []; HANGER.gates = []; return; }
+    var g = await sb.from('office_gates').select('id,bot,job,action,target,detail,proof,risk,state,note,decided_at,expires_at,used_at,created_at').gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(150);
+    HANGER.ready = !g.error; HANGER.finds = f.data || []; HANGER.gates = g.error ? [] : (g.data || []);
+  }
+  /** An ask's state as MK should see it: a waiting ask past its time is expired, whether or not a bot has read it since. */
+  function gateState(g) { return g.state === 'waiting' && g.expires_at && Date.parse(g.expires_at) <= Date.now() ? 'expired' : g.state; }
+  function hangerCount() { return HANGER.finds.filter(function (f) { return f.state === 'new'; }).length + HANGER.gates.filter(function (g) { return gateState(g) === 'waiting'; }).length; }
+  /** Only https links are shown as links; anything else stays text. */
+  function safeLink(u) { return /^https:\/\/[^\s]+$/i.test(String(u || '')) ? String(u) : ''; }
+  /** A button into the Hanger, for the views the Office layout reaches without tiles. */
+  function hangerDoor(body) {
+    if (!HANGER.ready) return;
+    var n = hangerCount(), b = ibtn('askbtn', 'hanger', n ? 'Hanger · ' + n + ' to look at' : 'Open the Hanger');
+    b.addEventListener('click', function () { openView('hanger'); });
+    var row = el('div', 'chips'); row.appendChild(b); body.appendChild(row);
+  }
+  /** What a brief's directive has come to, from the feed: done, failed, read, or not read yet. */
+  function briefProgress(d) {
+    var ev = HUB.events.filter(function (e) { return e.job === 'directive-' + d; });
+    var last = function (k) { return ev.filter(function (e) { return e.kind === k; })[0]; };
+    var done = last('done'), failed = last('fail'), ack = last('ack'), step = last('step');
+    if (done) return ['Done', 'go', done]; if (failed) return ['Failed', 'bad', failed];
+    if (step && step.link.indexOf('find-') !== 0) return ['Working', 'wait', step];
+    if (ack) return ['Read', 'go', ack]; return ['Not read yet', 'wait', null];
+  }
+  /** Approve or deny an ask. The database stamps the time, refuses a rewrite and an expired ask, and writes the trail. */
+  async function decideGate(g, state, note, msg) {
+    var r = await sb.from('office_gates').update({ state: state, note: String(note || '').trim().slice(0, 300) }).eq('id', g.id).select('id,state');
+    if (r.error || !r.data || !r.data.length) { msg.textContent = /expired/i.test(String(r.error && r.error.message)) ? 'This ask has expired. The bot has to ask again.' : 'That did not save. Check your connection and try again.'; return false; }
+    delete HANGER.sure[g.id]; await loadHanger(); await loadHub(); render(); return true;
+  }
+  function gateCard(g) {
+    var st = gateState(g), li = el('li', 'gcard risk-' + g.risk + (st === 'waiting' ? '' : ' past')), hd = el('div', 'ghead');
+    var who = el('span', 'chip', botName(g.bot)); if (WHO[g.bot]) tint(who, g.bot); hd.appendChild(who);
+    if (g.risk !== 'normal') hd.appendChild(el('span', 'st ' + (g.risk === 'high' ? 'bad' : ''), g.risk === 'high' ? 'Hard to undo' : 'Low risk'));
+    var left = Date.parse(g.expires_at) - Date.now();
+    var at = function (t) { return t ? ' ' + ago(Date.parse(t)) : ''; };
+    hd.appendChild(el('span', 'stamp', st === 'waiting' ? 'asked' + at(g.created_at) + (left < 864e5 ? ', expires in ' + Math.max(1, Math.round(left / 3600000)) + ' h' : '') : st === 'approved' ? 'approved' + at(g.decided_at) + ', not used yet' : st === 'used' ? 'used' + at(g.used_at) : st === 'denied' ? 'denied' + at(g.decided_at) : 'expired'));
+    li.appendChild(hd);
+    li.appendChild(el('strong', 'gaction', g.action));
+    if (g.target) li.appendChild(el('small', null, 'Where: ' + g.target));
+    if (g.job) li.appendChild(el('small', null, 'For: ' + g.job));
+    if (g.detail) {
+      if (g.detail.length > 280) { var dt = el('details', 'gdetail'); dt.appendChild(el('summary', null, 'What will change')); dt.appendChild(el('p', 'pre', g.detail)); li.appendChild(dt); }
+      else li.appendChild(el('p', 'pre gdetail', g.detail));
+    }
+    var proof = safeLink(g.proof);
+    if (proof) { var pa = setLabel(el('a', 'askbtn'), 'external', 'Open the preview'); pa.href = proof; pa.target = '_blank'; pa.rel = 'noopener noreferrer'; li.appendChild(pa); }
+    if (g.note) li.appendChild(el('small', 'gnote', 'Your note: ' + g.note));
+    if (st !== 'waiting') return li;
+    var note = el('input'); note.type = 'text'; note.maxLength = 300; note.placeholder = 'Note for the bot (optional)'; note.setAttribute('aria-label', 'Note for ' + botName(g.bot));
+    var msg = el('p', 'err', ''), acts = el('div', 'gacts');
+    var sure = HANGER.sure[g.id], yes = setLabel(el('button', 'btn primary'), 'check', g.risk === 'high' && !sure ? 'Approve' : g.risk === 'high' ? 'Approve anyway: hard to undo' : 'Approve');
+    var no = setLabel(el('button', 'btn'), 'x', 'Deny'); yes.type = no.type = 'button';
+    yes.addEventListener('click', async function () {
+      if (g.risk === 'high' && !HANGER.sure[g.id]) { HANGER.sure[g.id] = 1; setLabel(yes, 'check', 'Approve anyway: hard to undo'); yes.focus(); return; }
+      yes.disabled = no.disabled = true; if (!(await decideGate(g, 'approved', note.value, msg))) yes.disabled = no.disabled = false;
+    });
+    no.addEventListener('click', async function () { yes.disabled = no.disabled = true; if (!(await decideGate(g, 'denied', note.value, msg))) yes.disabled = no.disabled = false; });
+    acts.appendChild(yes); acts.appendChild(no);
+    li.appendChild(note); li.appendChild(acts); li.appendChild(msg);
+    return li;
+  }
+  var FINDKIND = { lead: 'Lead', idea: 'Idea', issue: 'Issue', opportunity: 'Opportunity', content: 'Content', other: 'Other' };
+  /** Who can take a brief: every member on the team now (not paused, not retired). */
+  function workers() { return Object.keys(WHO).filter(function (k) { return WHO[k].builtin || (WHO[k].status !== 'paused' && WHO[k].status !== 'retired'); }); }
+  function findCard(f) {
+    var li = el('li', 'fcard'), hd = el('div', 'ghead');
+    hd.appendChild(el('span', 'gtag', FINDKIND[f.kind] || 'Find'));
+    var who = el('span', 'chip', 'Found by ' + botName(f.bot)); if (WHO[f.bot]) tint(who, f.bot); hd.appendChild(who);
+    if (f.score != null) hd.appendChild(el('span', 'gtag', f.score + '/100'));
+    hd.appendChild(el('span', 'stamp', ago(Date.parse(f.created_at))));
+    li.appendChild(hd); li.appendChild(el('strong', 'gaction', f.title));
+    if (f.summary) li.appendChild(el('p', 'pre', f.summary));
+    var src = safeLink(f.source);
+    if (src) { var sa = setLabel(el('a', 'linkbtn'), 'external', 'Source'); sa.href = src; sa.target = '_blank'; sa.rel = 'noopener noreferrer'; li.appendChild(sa); }
+    if (f.state !== 'new') {
+      var pr = f.directive_id ? briefProgress(f.directive_id) : null;
+      var line = el('div', 'rm');
+      line.appendChild(el('span', 'gtag', f.state === 'picked' ? 'Brief to ' + botName(f.worker) : 'Dismissed'));
+      if (pr) line.appendChild(el('span', 'st ' + pr[1], pr[0]));
+      if (f.decided_at) line.appendChild(el('span', 'stamp', ago(Date.parse(f.decided_at))));
+      li.appendChild(line); return li;
+    }
+    var acts = el('div', 'gacts'), msg = el('p', 'err', '');
+    if (HANGER.pick === f.id) {
+      var form = el('form', 'hire'), who2 = el('select'), txt = el('textarea'), go = setLabel(el('button', 'btn primary'), 'send', 'Send the brief'), cancel = ibtn('linkbtn', 'x', 'Cancel');
+      who2.id = 'brief-who-' + f.id; txt.id = 'brief-txt-' + f.id; txt.rows = 4; txt.maxLength = 600; go.type = 'submit';
+      workers().forEach(function (k) { var op = el('option', null, WHO[k].name + ' (' + (WHO[k].code || k).toUpperCase() + ')' + (k === 'ea' ? ': she dispatches it' : '')); op.value = k; who2.appendChild(op); });
+      who2.value = WHO.ea ? 'ea' : workers()[0];
+      txt.value = ('From find #' + f.id + ' (' + (FINDKIND[f.kind] || 'find').toLowerCase() + '): ' + f.title + '. ' + (f.summary ? f.summary + ' ' : '') + (src ? 'Source: ' + src + ' ' : '') + 'Next: ').slice(0, 600);
+      form.appendChild(field('Brief for', who2)); form.appendChild(field('The brief', txt, 'The worker reads it at the start of its next run, as a directive. At most 600 characters.'));
+      form.appendChild(msg); var row = el('div', 'gacts'); row.appendChild(go); row.appendChild(cancel); form.appendChild(row);
+      cancel.addEventListener('click', function () { HANGER.pick = null; render(); });
+      form.addEventListener('submit', async function (ev) {
+        ev.preventDefault(); msg.textContent = '';
+        var b = txt.value.trim(); if (!b) { msg.textContent = 'Write the brief first.'; return; }
+        go.disabled = true;
+        var r = await sb.rpc('office_find_pick', { p_find: f.id, p_worker: who2.value, p_brief: b.slice(0, 600) });
+        go.disabled = false;
+        if (r.error) { msg.textContent = /decided/i.test(String(r.error.message)) ? 'That find was already decided.' : /not on the team/i.test(String(r.error.message)) ? 'That worker is not on the team now.' : 'The brief was not sent. Check your connection and try again.'; return; }
+        HANGER.pick = null; await loadHanger(); await loadHub(); render();
+      });
+      li.appendChild(form); return li;
+    }
+    var pick = setLabel(el('button', 'btn primary'), 'target', 'Pick'), drop = ibtn('linkbtn', 'x', 'Dismiss'); pick.type = 'button';
+    pick.addEventListener('click', function () { HANGER.pick = f.id; render(); var t = $('brief-txt-' + f.id); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } });
+    drop.addEventListener('click', async function () {
+      drop.disabled = true;
+      var r = await sb.from('office_finds').update({ state: 'dismissed', decided_at: new Date().toISOString() }).eq('id', f.id).eq('state', 'new');
+      if (r.error) { drop.disabled = false; msg.textContent = 'That did not save. Try again.'; return; }
+      await loadHanger(); render();
+    });
+    acts.appendChild(pick); acts.appendChild(drop); li.appendChild(acts); li.appendChild(msg);
+    return li;
+  }
+  /** The trail's rows: hanger steps (finds, asks, decisions, briefs) or everything, for one bot or all. */
+  function trailRows() {
+    return HUB.events.filter(function (e) {
+      if (HANGER.bot !== 'all' && e.bot !== HANGER.bot) return false;
+      return HANGER.trail === 'all' || /^(find|gate)-/.test(String(e.link || '')) || /^directive-/.test(String(e.job || ''));
+    });
+  }
+  function viewHanger(body) {
+    $('sheetTitle').textContent = 'Hanger';
+    if (!HANGER.ready) {
+      $('sheetStamp').textContent = 'not set up';
+      body.appendChild(el('p', null, 'The Hanger is where finds become briefs, and where bots ask before they change anything outside the office. It opens once the database migration office_hanger is applied.'));
+      return;
+    }
+    var gates = HANGER.gates.map(function (g) { return { g: g, st: gateState(g) }; });
+    var waiting = gates.filter(function (x) { return x.st === 'waiting'; }).map(function (x) { return x.g; });
+    var approved = gates.filter(function (x) { return x.st === 'approved'; }).map(function (x) { return x.g; });
+    var fresh = HANGER.finds.filter(function (f) { return f.state === 'new'; });
+    var picked = HANGER.finds.filter(function (f) { return f.state === 'picked'; });
+    var working = picked.filter(function (f) { var p = f.directive_id ? briefProgress(f.directive_id)[0] : ''; return p !== 'Done' && p !== 'Failed'; });
+    var today = HUB.events.filter(function (e) { return Date.now() - Date.parse(e.at) < 864e5 && (/^(find|gate)-/.test(String(e.link || '')) || /^directive-/.test(String(e.job || ''))); }).length;
+    $('sheetStamp').textContent = waiting.length ? waiting.length + ' at the gate' : fresh.length ? fresh.length + ' new finds' : 'all clear';
+    body.appendChild(el('p', 'stamp', 'Finds come in; you pick one; the pick becomes a brief for a worker; the worker does it; anything that changes the world outside the office waits here for your yes; every step lands on the trail.'));
+    var flow = el('ol', 'flow'); flow.setAttribute('aria-label', 'The six steps');
+    [[fresh.length, 'Finds', 'new'], [picked.length, 'Picked', '30 days'], [working.length, 'Briefs out', 'not done'], [approved.length, 'Yes, not used', 'approved'], [waiting.length, 'At the gate', 'waiting'], [today, 'On the trail', 'today']].forEach(function (x, i) {
+      var li = el('li', 'fstep' + (i === 4 && x[0] ? ' wait' : '')); li.appendChild(el('span', 'fnum', String(i + 1)));
+      li.appendChild(el('strong', null, String(x[0]))); li.appendChild(el('span', null, x[1])); li.appendChild(el('small', null, x[2])); flow.appendChild(li);
+    });
+    body.appendChild(flow);
+    // Step 5 first: a bot is held until MK answers.
+    body.appendChild(setLabel(el('h3'), 'shield', 'At the gate'));
+    var gl = el('ul', 'gates');
+    if (!waiting.length) gl.appendChild(el('li', 'empty', 'Nothing waits at the gate. Bots ask here before they publish, post or change a live site, record or setting.'));
+    waiting.forEach(function (g) { gl.appendChild(gateCard(g)); });
+    body.appendChild(gl);
+    body.appendChild(setLabel(el('h3'), 'target', 'Finds'));
+    var fl = el('ul', 'gates');
+    if (!fresh.length) fl.appendChild(el('li', 'empty', 'No new finds. Scout bots file them here; you pick what becomes work.'));
+    fresh.forEach(function (f) { fl.appendChild(findCard(f)); });
+    body.appendChild(fl);
+    body.appendChild(setLabel(el('h3'), 'send', 'In flight'));
+    var il = el('ul', 'gates');
+    if (!picked.length && !approved.length) il.appendChild(el('li', 'empty', 'No briefs out and no yes waiting to be used.'));
+    approved.forEach(function (g) { il.appendChild(gateCard(g)); });
+    picked.slice(0, 20).forEach(function (f) { il.appendChild(findCard(f)); });
+    body.appendChild(il);
+    var past = gates.filter(function (x) { return ['used', 'denied', 'expired'].indexOf(x.st) >= 0; }).slice(0, 10);
+    if (past.length) {
+      var pd = el('details', 'gpast'); pd.appendChild(el('summary', null, 'Decided at the gate, last 14 days (' + past.length + ')'));
+      var pl = el('ul', 'gates'); past.forEach(function (x) { pl.appendChild(gateCard(x.g)); }); pd.appendChild(pl); body.appendChild(pd);
+    }
+    // Step 6: the trail.
+    body.appendChild(setLabel(el('h3'), 'history', 'The trail'));
+    var bar = el('div', 'chips'), which = el('select'), who = el('select');
+    which.setAttribute('aria-label', 'Which steps'); who.setAttribute('aria-label', 'Which bot');
+    [['hanger', 'Hanger steps'], ['all', 'Everything']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; which.appendChild(op); });
+    var ao = el('option', null, 'All bots'); ao.value = 'all'; who.appendChild(ao);
+    Object.keys(WHO).forEach(function (k) { var op = el('option', null, WHO[k].name); op.value = k; who.appendChild(op); });
+    which.value = HANGER.trail; who.value = HANGER.bot;
+    which.addEventListener('change', function () { HANGER.trail = which.value; render(); });
+    who.addEventListener('change', function () { HANGER.bot = who.value; render(); });
+    bar.appendChild(which); bar.appendChild(who); body.appendChild(bar);
+    body.appendChild(feedList(trailRows().slice(0, 60), true));
+  }
+  /**
+   * The Hanger's steps for a Claude bot, in SQL on the same project: file a find, ask at the gate, read the
+   * answers, mark a yes used. Bots outside Claude use the Hanger connector's tools (api/mcp.js) for the same
+   * four steps. Keep both in step with the office_finds and office_gates columns.
+   */
+  function hangerLines(code) {
+    if (!HANGER.ready) return [];
+    var id = ME || '<account id>';
+    return [
+      '',
+      'THE HANGER (same Supabase project; finds and the gate)',
+      '- Finds: when you come across something worth MK\'s look that is not yours to act on (a lead, an idea, an issue, an opportunity, content), file it and carry on: insert into public.office_finds (user_id, bot, kind, title, summary, source, score) values (\'' + id + '\', \'' + code + '\', \'<lead|idea|issue|opportunity|content|other>\', $q$<what you found, one line>$q$, $q$<why it matters, under 1000 characters, no private people\'s details>$q$, $q$<https link, or empty>$q$, <0 to 100, or null>); MK picks what becomes a brief.',
+      '- The gate: before any action that changes the world outside the office (publishing or posting, changing a live site, record, setting or account), ask, and do not take that action in this run: insert into public.office_gates (user_id, bot, job, action, target, detail, proof, risk) values (\'' + id + '\', \'' + code + '\', $q$<job or directive-<id>>$q$, $q$<exactly what you will do, one line>$q$, $q$<where>$q$, $q$<what will change, or the draft>$q$, $q$<https link to a preview, or empty>$q$, \'<low|normal|high: how hard to undo>\');',
+      '- Start of a session, read the answers: select id, action, state, note from public.office_gates where user_id = \'' + id + '\' and bot = \'' + code + '\' and state = \'approved\' order by created_at; do each one exactly as asked and as the note says, then mark it used: update public.office_gates set state = \'used\' where id = <id> and bot = \'' + code + '\'; A yes is for one use. Denied or expired means do not act; ask again only with something new.',
+      '- The gate never widens the house rules: no yes lets you send a message as MK, pay, sign, type a password or delete.'
+    ];
   }
   /* ---------- the activity hub: every bot's runs, health and feed in one place ---------- */
   // Read from office_runs, office_run_board and office_bot_health (migration office_activity_hub). Until that
@@ -3060,7 +3284,7 @@
   /** The Activity hub: today at a glance, what waits on MK, each bot's health, the run board and the live feed. */
   /** Everything waiting on MK across the team, once each, in the order he would act: approvals, questions, the rest. */
   function allWaiting() {
-    var order = { approve: 0, question: 1, line: 2, sync: 3, event: 4 }, out = [];
+    var order = { gate: 0, approve: 1, question: 2, line: 3, sync: 4, event: 5 }, out = [];
     Object.keys(WHO).forEach(function (w) { pendingFor(w).forEach(function (it) { out.push({ w: w, it: it }); }); });
     return out.sort(function (a, b) { return (order[a.it.kind] || 9) - (order[b.it.kind] || 9); });
   }
@@ -3073,6 +3297,8 @@
     var acts = el('div', 'wacts');
     if (it.kind === 'sync' && /^https:\/\//.test(String(it.t.url || ''))) {
       var oc = setLabel(el('a', 'askbtn'), 'external', 'Open in ClickUp'); oc.href = it.t.url; oc.target = '_blank'; oc.rel = 'noopener'; acts.appendChild(oc);
+    } else if (it.kind === 'gate') {
+      var gb = ibtn('askbtn', 'shield', 'Decide'); gb.addEventListener('click', function () { openView('hanger'); }); acts.appendChild(gb);
     } else if (it.kind === 'line') {
       var lb = ibtn('askbtn', 'check', 'Mark done');
       lb.addEventListener('click', async function () { lb.disabled = true; if (await lineDone(it.l)) render(); else lb.disabled = false; });
@@ -3164,6 +3390,7 @@
       var c = el('div', 'hubstat ' + s[2]); c.appendChild(el('strong', null, String(s[0]))); c.appendChild(el('span', null, s[1])); stats.appendChild(c);
     });
     body.appendChild(stats);
+    hangerDoor(body);
     if (waiting) {
       var nw = el('div', 'chips needsyou'); nw.appendChild(el('span', 'stamp', 'Waiting on you:'));
       health.forEach(function (h) {
@@ -3444,7 +3671,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Waiting on you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -3462,12 +3689,12 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else viewLog(body);
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -3490,7 +3717,7 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.

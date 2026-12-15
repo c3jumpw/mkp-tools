@@ -21,6 +21,7 @@
     v18 2026-12-12  A Talk button on every popup, beside Open desk.
     v19 2026-12-12  Each bot's Claude Duet channel in its own field, office_staff.chat_link.
     v20 2026-12-12  Front row of peers under MK; desks that grow with the team; office_staff.waits_on.
+    v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four hanger tools.
 -->
 # Office MKP
 
@@ -135,7 +136,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, and (once approved) `office_activity_hub`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, and (once approved) `office_hanger`. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -150,6 +151,8 @@ review before it is applied.
 | `office_directives` | Updates MK posts to one bot, one team (`team:pa`, `team:ea`, `team:cos`) or `all`, and (after `office_bot_loop`) updates bots post to each other: `from_who` is the sender, `parent_id` the directive it passes on, `hops` how deep the chain is. Open until closed; a bot marks one read with an `ack` event whose job is `directive-<id>`, and finished with a `done` or `fail` event on the same job. A trigger refuses a bot directing itself, a fourth hand-off and a 31st directive from one bot in a day |
 | `office_runs` | One row per bot run (after `office_activity_hub`): bot, job, `status` (running, ok, nothing, failed, skipped), start and end, a one-line summary, how many items wait on MK and how many things changed. Written by `office_log_run()` or, for older prompts, by a trigger on `office_events` (no model involved). |
 | `office_jobs` | The expected schedule (after `office_activity_hub`): one row per set run of a bot, with its days or day of the month, time, grace window, routine id, channel and any connector it needs. The office writes it from a bot's Schedule line; `office_run_board()` and `office_bot_health()` compare it with `office_runs` to show missed, stuck and quiet runs. |
+| `office_finds` | The Hanger's finds (after `office_hanger`): something a scout bot thinks is worth MK's look (`kind` lead, idea, issue, opportunity, content or other), a title, a summary, an https `source` and a `score`. `state` new, picked or dismissed; a pick names the `worker` and the `directive_id` of its brief. Picking goes through `office_find_pick()`, so a find and its brief never part |
+| `office_gates` | The approval gate (after `office_hanger`): a bot's ask before an action that changes the world outside the office: the `action`, where (`target`), what will change (`detail`), an https `proof` link and the `risk` of undoing it. `state` waiting, approved, denied, expired or used. A trigger refuses a rewrite of the ask, a decision on an expired ask and any jump in state; a yes is used once. Each ask expires after three days |
 | `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
@@ -255,14 +258,43 @@ holds the working parts:
   tools can use `/api/bridge` instead, with the key in a header or POST body
   and never in the address. A Grok bot that cannot reach ClickUp reports
   through events only, so the Checks board does not count its runs yet.
-- **The hangar (MCP).** `POST /api/mcp` is an MCP server (streamable HTTP,
+- **The Hanger (MCP).** `POST /api/mcp` is an MCP server (streamable HTTP,
   stateless JSON answers) for bots on Grok Bot, OpenBot or any MCP client.
   Connect it as a custom connector at `https://mkp-office.mkcworkspace.com/api/mcp`
   with the header `Authorization: Bearer <the bot's bridge key>`. Tools:
   `read_my_desk` (profile, open directives, team, recent team events),
   `log_activity` (one line in the live feed) and `hand_to_teammate`
   (a directive; review keys only). Same key, same checks and caps as
-  `/api/bridge`; the key is refused in the address.
+  `/api/bridge`; the key is refused in the address. After `office_hanger`,
+  four more: `report_find` (a find for MK to pick), `ask_for_approval` (the
+  gate), `check_approvals` (this bot's asks and MK's answers) and
+  `mark_approval_used` (a yes is used once). Before the migration they answer
+  that the Hanger is not open yet.
+
+## The Hanger
+
+The **Hanger** tile (and a button in the Activity hub and in Waiting on you)
+opens one view for the six steps of the team's work:
+
+1. **Finds** come in: scout bots file what is worth a look.
+2. MK **picks** one, or dismisses it.
+3. The pick becomes a **brief**: a directive to the worker he chooses (Sloane
+   by default, as she dispatches). One call, `office_find_pick()`.
+4. The worker does it and logs it as usual; **In flight** shows each brief's
+   progress (not read yet, read, working, done, failed) from the feed.
+5. **The gate**: before anything that changes the world outside the office
+   (publishing, posting, changing a live site, record, setting or account),
+   a bot asks and waits. Approve or Deny, with an optional note; an ask marked
+   hard to undo takes a second tap. Asks also show in Waiting on you and on the
+   bot's badge. A yes is for one use; an unanswered ask expires in three days.
+6. **The trail**: every find, pick, ask, decision and use writes a line to the
+   live feed through the database's own triggers, so no bot can skip it. The
+   trail shows the Hanger's steps or everything, for one bot or all.
+
+Claude bots take the same steps in SQL (`hangerLines()` in every contract);
+bots elsewhere use the Hanger connector's tools. The gate never widens the
+house rules: no yes lets a bot send as MK, pay, sign, type a password or
+delete.
 - **Growing the office.** Sloane suggests growing the office when a room looks
   crowded: a bigger room, then sections, floors, a building. Suggesting only;
   MK decides.
