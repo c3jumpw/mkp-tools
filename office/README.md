@@ -23,6 +23,7 @@
     v20 2026-12-12  Front row of peers under MK; desks that grow with the team; office_staff.waits_on.
     v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four Hanger tools.
     v22 2026-12-15  The Grok kit on each bot's page; log_run through the Hanger (office_bridge_run).
+    v23 2026-12-15  The rule book in the Hanger (office_rules): everyone's, each team's and each bot's rules.
 -->
 # Office MKP
 
@@ -137,7 +138,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, and (once approved) `office_bridge_run`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, and (once approved) `office_bridge_run` and `office_rules`. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -154,6 +155,7 @@ review before it is applied.
 | `office_jobs` | The expected schedule (after `office_activity_hub`): one row per set run of a bot, with its days or day of the month, time, grace window, routine id, channel and any connector it needs. The office writes it from a bot's Schedule line; `office_run_board()` and `office_bot_health()` compare it with `office_runs` to show missed, stuck and quiet runs. |
 | `office_finds` | The Hanger's finds (after `office_hanger`): something a scout bot thinks is worth MK's look (`kind` lead, idea, issue, opportunity, content or other), a title, a summary, an https `source` and a `score`. `state` new, picked or dismissed; a pick names the `worker` and the `directive_id` of its brief. Picking goes through `office_find_pick()`, so a find and its brief never part |
 | `office_gates` | The approval gate (after `office_hanger`): a bot's ask before an action that changes the world outside the office: the `action`, where (`target`), what will change (`detail`), an https `proof` link and the `risk` of undoing it. `state` waiting, approved, denied, expired or used. A trigger refuses a rewrite of the ask, a decision on an expired ask and any jump in state; a yes is used once. Each ask expires after three days |
+| `office_rules` | The rule book (after `office_rules`): one row per rule, for `all`, a lead's team (`team:pa`, `team:ea`) or one bot's code, with a `topic` (work, usage, safety, team, role), a title, the rule, its `sort` and `active`. Bots read the active rules that apply to them at the start of every run; `read_my_desk` returns them as `rules` |
 | `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
@@ -274,6 +276,18 @@ holds the working parts:
   every run in one call, as Claude bots' `office_log_run()` does, so the
   Activity hub counts Hanger runs as done, failed or missed. Its runs carry
   routine `hanger`.
+
+## The rule book
+
+The Hanger's second tab, **Rule book**, holds the rules every bot follows:
+everyone's first, then each lead's team, then each bot's own (a bot's profile
+rules show beside its group). An empty book offers the starter rules: the
+plan's eleven, the gate and finds, one per lead's team, and Sloane's and Pia's
+roles. Add, edit or switch off a rule there. Claude bots read the rules that
+apply to them at the start of every session (`rulesLines()` in every
+contract); bots outside Claude get them from `read_my_desk`. Where the rule
+book and a prompt differ, the rule book wins. Sloane proposes changes; MK
+decides.
 
 ## The Grok kit
 

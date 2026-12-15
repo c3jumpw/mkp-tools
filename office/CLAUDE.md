@@ -12,6 +12,7 @@
     v9  2026-12-12  intakeLines() and office_routes; one adapter for the task system.
     v10 2026-12-15  Rule 2d: the Hanger's finds and gate, four more bridge functions and tools.
     v11 2026-12-15  Rule 2d: log_run (office_bridge_run) and the Grok kit; the desk paragraph back in place.
+    v12 2026-12-15  Rule 2d: the rule book (office_rules) and rulesLines().
 -->
 
 # Working on MKC office
@@ -145,8 +146,15 @@ key, the connector's settings, its instructions (`grokMcpPrompt()`) and one
 routine per run on the run board (`kitJobs()`, the same job keys as
 `office_jobs`, so a Grok run and a Claude run fill the same slot). The key
 goes only into the connector's header, never into instructions or routines.
-Keep `grokMcpPrompt()` in step with the Hanger's tools. Widening any door is
-the owner's decision.
+Keep `grokMcpPrompt()` in step with the Hanger's tools.
+
+The rule book (`office_rules`) is the one place for the team's rules:
+everyone's, each lead's team's and each bot's. `rulesLines()` (every
+contract) and `office_bridge_directives` (read_my_desk, which returns
+`rules`) must pick the same rules for a bot: `all`, its code, and
+`team:<its lead>`. Keep them in step. Bots never change the rule book; a
+change is MK's, on Sloane's proposal. Widening any door is the owner's
+decision.
 
 ## 3. Commenting and versioning (the owner's standard)
 

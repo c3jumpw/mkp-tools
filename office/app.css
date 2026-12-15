@@ -23,6 +23,7 @@
     v15 2026-12-12  The combined Waiting on you list (hub and tray).
     v16 2026-12-15  The Hanger: the six-step strip, gate and find cards, the trail filters.
     v17 2026-12-15  The Grok kit on a bot's page: numbered steps, the pilot comparison.
+    v18 2026-12-15  The rule book in the Hanger: rule cards and the rule form.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -511,4 +512,9 @@ h4.orgteam{margin:16px 0 0;font-size:15px}
 .kitsteps .btn{margin-top:4px}
 .kitcmp{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
 .kitcmp strong{font-size:16px}
+/* ---- the rule book (v18) ---- */
+.rcard{border:1px solid var(--line);border-left:4px solid var(--ea);border-radius:12px;background:var(--card);padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.rcard.off{opacity:.6;border-left-color:var(--line)}
+.rcard .gacts{align-self:flex-start}.rcard .err:empty{display:none}
+.rulef input[type=text]{background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 12px;width:100%;min-width:0}
 
