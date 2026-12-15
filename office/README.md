@@ -21,7 +21,8 @@
     v18 2026-12-12  A Talk button on every popup, beside Open desk.
     v19 2026-12-12  Each bot's Claude Duet channel in its own field, office_staff.chat_link.
     v20 2026-12-12  Front row of peers under MK; desks that grow with the team; office_staff.waits_on.
-    v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four hanger tools.
+    v21 2026-12-15  The Hanger: finds, briefs, the approval gate and the trail (office_hanger); four Hanger tools.
+    v22 2026-12-15  The Grok kit on each bot's page; log_run through the Hanger (office_bridge_run).
 -->
 # Office MKP
 
@@ -136,7 +137,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, and (once approved) `office_hanger`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, and (once approved) `office_bridge_run`. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -269,7 +270,31 @@ holds the working parts:
   four more: `report_find` (a find for MK to pick), `ask_for_approval` (the
   gate), `check_approvals` (this bot's asks and MK's answers) and
   `mark_approval_used` (a yes is used once). Before the migration they answer
-  that the Hanger is not open yet.
+  that the Hanger is not open yet. After `office_bridge_run`, `log_run` ends
+  every run in one call, as Claude bots' `office_log_run()` does, so the
+  Activity hub counts Hanger runs as done, failed or missed. Its runs carry
+  routine `hanger`.
+
+## The Grok kit
+
+Each bot's Setup tab has a **Grok kit**: open for a bot that runs on Grok,
+folded as **Pilot on Grok Bot** for one that runs on Claude. Five steps:
+
+1. **Make its key** (shown once; the office keeps a fingerprint).
+2. **Add the connector in Grok**: name, the server address
+   (`/api/mcp`) and the `Authorization: Bearer` header, filled in with the
+   new key while it is on screen.
+3. **Paste its instructions**: built from the profile and playbook, written
+   for the Hanger's tools (desk first, the gate, finds, one `log_run` at the
+   end, quiet hours). No key in them.
+4. **Make its routines**: one per run on the run board, in Eastern time, with
+   the run board's job key, so a Grok run fills the same slot a Claude run
+   would. Runs between midnight and 6 am are marked quiet hours.
+5. **Check it reports**: the key's last use and the last run through the
+   Hanger; during a pilot, the last 7 days of Grok runs beside Claude runs.
+
+Once a pilot holds for a week, set Where it runs to Grok in Edit profile and
+turn its Claude run off.
 
 ## The Hanger
 

@@ -132,6 +132,12 @@
  *                   Approve or Deny (high risk takes a second tap); in flight shows each brief's progress and
  *                   each yes not yet used; the trail is the feed, hanger steps first. Asks at the gate join
  *                   Waiting on you and each bot's badge. hangerLines() gives Claude bots the same steps in SQL.
+ *   v27 2026-12-15  The Grok kit (grokKit()): on each bot's page, everything to run it on Grok Bot through the
+ *                   Hanger connector: the key, the connector settings, its instructions, one routine per run on
+ *                   the run board (quiet hours flagged), a connection check and, while it is a pilot beside its
+ *                   Claude runs, the two side by side. Runs logged with log_run carry routine 'hanger'.
+ *                   Fixed: the desk job description looked keys up by the upper-case code, so it never saw a
+ *                   supervisor key.
  * =========================================================================
  */
 (function () {
@@ -2198,8 +2204,8 @@
    * desk, because a Grok bot reaches the office only through its desk link (/api/desk). The key is never put in it.
    */
   function grokPrompt(m) {
-    var x = m.row, CODE = m.code, live = HUB.keys.filter(function (k) { return k.bot === m.code; })[0];
-    var reviewer = !!((FRESH_KEY && FRESH_KEY.bot === m.code && FRESH_KEY.scope === 'review') || (live && live.scope === 'review'));
+    var x = m.row, CODE = m.code, code = String(m.code).toLowerCase(), live = HUB.keys.filter(function (k) { return k.bot === code; })[0];
+    var reviewer = !!((FRESH_KEY && FRESH_KEY.bot === code && FRESH_KEY.scope === 'review') || (live && live.scope === 'review'));
     return [
       'JOB DESCRIPTION: ' + m.name + ', ' + m.title + ' on MK\'s digital team (the Office MKP)',
       '',
@@ -2240,7 +2246,13 @@
     }
     if (!HUB.bridge) { box.appendChild(el('p', 'stamp', 'The bridge key appears here once the office_bot_loop update is applied.')); return; }
     box.appendChild(el('h3', null, 'Bridge key'));
-    box.appendChild(el('p', 'stamp', 'The key opens ' + m.name + '\'s desk: a web page with its profile, playbook and open directives, where it logs its own events. A supervisor key also shows the team\'s last two days and lets it ask a teammate to redo something. No Claude or office sign-in and no API key. The office keeps a fingerprint, never the key. Pausing ' + m.name + ' also stops the key.'));
+    keyControls(w, box, true);
+  }
+  /** Make, replace or switch off a bot's bridge key (shown once, stored as a fingerprint). Shared by the bridge box and the Grok kit. */
+  function keyControls(w, box, desk) {
+    var m = WHO[w], live = HUB.keys.filter(function (k) { return k.bot === w; })[0];
+    if (!desk) box.appendChild(el('p', 'stamp', 'One key per bot. The connector sends it with every call; the office keeps only a fingerprint and shows a new key once. Pausing ' + m.name + ' stops it too.'));
+    else box.appendChild(el('p', 'stamp', 'The key opens ' + m.name + '\'s desk: a web page with its profile, playbook and open directives, where it logs its own events. A supervisor key also shows the team\'s last two days and lets it ask a teammate to redo something. No Claude or office sign-in and no API key. The office keeps a fingerprint, never the key. Pausing ' + m.name + ' also stops the key.'));
     var msg = el('p', 'err', '');
     if (FRESH_KEY && FRESH_KEY.bot === w) {
       var deskLink = location.origin + '/api/desk?k=' + FRESH_KEY.key;
@@ -2281,6 +2293,154 @@
     }
     box.appendChild(row); box.appendChild(msg);
   }
+  /* ---------- the Grok kit: a bot on Grok Bot, through the Hanger connector ---------- */
+  // Everything MK needs to move a bot onto Grok Bot (or run it there as a pilot beside its Claude runs): the key,
+  // the connector's settings, the bot's instructions, one routine per run on the run board, and a check that it
+  // reports. The key is never put into the instructions or the routines; it goes only into the connector's header.
+  var KITRUNS = {}; // a bot's runs from the last 7 days, read when its Grok kit is open: { at, rows, busy }
+  var KITOPEN = {}; // which bots' kits MK has unfolded, so a redraw keeps them open
+  /** Read a bot's last 7 days of runs for its kit's check (at most once a minute), then redraw. */
+  async function loadKitRuns(w) {
+    var c = KITRUNS[w]; if (c && (c.busy || Date.now() - c.at < 60000)) return;
+    KITRUNS[w] = { at: Date.now(), rows: c ? c.rows : null, busy: true };
+    var r = await sb.from('office_runs').select('id,bot,job,status,started_at,finished_at,summary,routine').eq('bot', w).gte('started_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('started_at', { ascending: false }).limit(100);
+    KITRUNS[w] = { at: Date.now(), rows: r.error ? [] : (r.data || []), busy: false };
+    var a = document.activeElement; if (!busy && !REC && !(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'))) render();
+  }
+  var QUIET_UNTIL = 6; // the team's quiet hours run from midnight to 6 am Eastern: periodic checks at half frequency, nothing else unless set
+  /** The bot's set runs: the run board's rows when the office has them, else its Schedule line read the same way. */
+  function kitJobs(code) {
+    var j = (ACT.jobs || []).filter(function (x) { return x.bot === code; });
+    return (j.length ? j : jobsFromSchedule(code)).slice().sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
+  }
+  function clock12(at) { var h = Number(String(at).slice(0, 2)), mi = String(at).slice(3, 5); return (h % 12 || 12) + ':' + mi + (h < 12 ? ' am' : ' pm'); }
+  function nth(n) { var t = n % 100; return n + (t > 10 && t < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+  /** When a run is due, in words, Eastern time: "Weekdays at 7:40 am ET". */
+  function whenText(j) {
+    var d = (j.days || []).slice().sort().join(','), on = j.month_day ? 'The ' + nth(j.month_day) + ' of each month'
+      : d === '0,1,2,3,4,5,6' ? 'Every day' : d === '1,2,3,4,5' ? 'Weekdays' : (j.days || []).map(function (n) { return DAYSHORT[n]; }).join(', ');
+    return on + ' at ' + clock12(j.at) + ' ET';
+  }
+  function isQuiet(j) { return Number(String(j.at).slice(0, 2)) < QUIET_UNTIL; }
+  /** One routine for Grok Bot: its name, when, and the prompt that runs it. */
+  function routineFor(m, j) {
+    return {
+      name: m.name + ' · ' + j.what, when: whenText(j), job: j.job, quiet: isQuiet(j),
+      prompt: 'You are ' + m.name + ' (' + String(j.bot || m.code).toUpperCase() + '). Run "' + j.what + '" now, job key ' + j.job + '. '
+        + 'Call read_my_desk first and act on your open directives. Do the job as your instructions and playbook say. '
+        + 'Before anything that changes the world outside the office, call ask_for_approval and leave that action for a later run; act only on approved asks from check_approvals, then mark_approval_used. '
+        + 'File anything worth MK\'s look that is not yours to do with report_find. '
+        + 'End with one log_run: job ' + j.job + ', status ok, nothing, failed or skipped, a one-line summary, and items for drafts, flags and directive results.'
+    };
+  }
+  /** All of a bot's routines as one block to paste or keep. */
+  function routinesText(m, w) {
+    return kitJobs(w).map(function (j, i) {
+      var r = routineFor(m, j);
+      return (i + 1) + '. ' + r.name + '\n   When: ' + r.when + (r.quiet ? ' (in quiet hours, midnight to 6 am: keep it only if it must run then)' : '') + '\n   Prompt: ' + r.prompt;
+    }).join('\n\n');
+  }
+  /** The bot's instructions for Grok Bot: its profile and playbook, with the office contract written for the Hanger's tools. */
+  function grokMcpPrompt(m, w) {
+    var x = m.row, CODE = String(w).toUpperCase(), live = HUB.keys.filter(function (k) { return k.bot === w; })[0];
+    var reviewer = !!((FRESH_KEY && FRESH_KEY.bot === w && FRESH_KEY.scope === 'review') || (live && live.scope === 'review'));
+    return [
+      'JOB DESCRIPTION: ' + m.name + ', ' + m.title + ' on MK\'s digital team (Office MKP), running on Grok Bot',
+      '',
+      'You are ' + m.name + ' (team code ' + CODE + '). You report to ' + bossName(m.reportsTo) + '. You work by the same rules as every bot on the team, wherever it runs.',
+      'Purpose: ' + (x.purpose || ''),
+      'Duties:',
+      (m.duties.length ? m.duties.map(function (d) { return '- ' + d; }).join('\n') : '- (to be agreed with MK)'),
+      m.checklist.length ? 'Checklist keys: ' + m.checklist.map(function (c) { return c.key + ' (' + c.every + ')'; }).join(', ') : '',
+      x.schedule ? 'Schedule (Eastern time): ' + x.schedule : '',
+      '',
+      'RULES',
+      x.rules || HOUSE_RULES,
+      'Always: never send a message as MK and never contact anyone; never pay, move money, sign, type a password or repeat a verification code; never delete anything. Anything meant for another person is a draft for MK.',
+      'Quiet hours, midnight to 6 am Eastern: periodic checks run at half their usual frequency, and nothing else starts unless a routine is set for then.',
+      '',
+      'PLAYBOOK',
+      x.playbook || '(No playbook saved yet. Work from the duties above and ask MK before anything unclear.)',
+      '',
+      'YOUR LINK TO THE OFFICE: the "Office MKP Hanger" connector',
+      '- Start of every run: call read_my_desk. It holds your directives, duties, rules, checklist and playbook as the office has them today; where it differs from this text, the desk wins. Act on directives first.',
+      '- The gate: before any action that changes the world outside the office (publishing or posting, changing a live site, record, setting or account), call ask_for_approval and do not take that action in this run. Each run, call check_approvals; act only on an approved ask, exactly as asked and as MK\'s note says, then call mark_approval_used. Denied or expired means do not act. No yes lets you send as MK, pay, sign or delete.',
+      '- Finds: when you come across something worth MK\'s look that is not yours to act on, call report_find.',
+      '- End of every run: one log_run call with the routine\'s job key, ok (did work), nothing (nothing needed), failed or skipped (a connector missing), a one-line summary, and items: a draft per thing waiting on MK, a flag per thing that needs a person, an ack per directive read, done or fail (job directive-<id>) per directive finished. This is how the office tells a done run from a missed one.',
+      '- Every line you write is one plain line: no names of private people, no amounts, no message text, no links except an office task id.',
+      reviewer ? '- You are also a supervisor: read_my_desk shows the team\'s last two days. Check each finished job against that bot\'s duties and rules, log a review item with the bot\'s code as entity, and ask a bot to redo something with hand_to_teammate.' : '',
+      '- If a tool says your key is not accepted, stop and tell MK. Never repeat the key anywhere.'
+    ].filter(function (l, i, a) { return l !== '' || a[i - 1] !== ''; }).join('\n');
+  }
+  /** A labelled read-only line with a copy button. */
+  function copyLine(label, value, hint, id) {
+    var wrap = el('div'), inp = el('input'); inp.type = 'text'; inp.readOnly = true; inp.value = value; inp.id = id;
+    wrap.appendChild(field(label, inp, hint));
+    var b = ibtn('btn', 'copy', 'Copy'); b.addEventListener('click', function () { copyText(inp.value, b); }); wrap.appendChild(b);
+    return wrap;
+  }
+  /** The Grok kit on a bot's page: open for a Grok bot, folded as a pilot for one that runs on Claude. */
+  function grokKit(w, box) {
+    var m = WHO[w], x = m.row, onGrok = x.platform === 'grok', live = HUB.keys.filter(function (k) { return k.bot === w; })[0];
+    var kit = el('details', 'kit'); kit.open = onGrok || !!KITOPEN[w]; kit.id = 'kit-' + w;
+    kit.addEventListener('toggle', function () { KITOPEN[w] = kit.open; if (kit.open) loadKitRuns(w); });
+    if (kit.open) loadKitRuns(w);
+    kit.appendChild(setLabel(el('summary'), 'key', onGrok ? 'Run ' + m.name + ' on Grok Bot' : 'Pilot ' + m.name + ' on Grok Bot'));
+    kit.appendChild(el('p', 'stamp', onGrok ? m.name + ' runs on Grok Bot and reaches the office through the Hanger connector. Five steps, done once.'
+      : 'Run ' + m.name + ' on Grok Bot beside its Claude runs for a week, compare, then switch Where it runs to Grok and turn the Claude run off.'));
+    var ol = el('ol', 'kitsteps');
+    function step(title, fill) { var li = el('li'); li.appendChild(el('h4', null, title)); fill(li); ol.appendChild(li); }
+    step('Make its key', function (li) { keyControls(w, li, false); });
+    step('Add the connector in Grok', function (li) {
+      li.appendChild(el('p', 'stamp', 'In Grok, add a custom connector (or ask the bot to add it). The key goes only here, never into the instructions.'));
+      li.appendChild(copyLine('Name', 'Office MKP Hanger', null, 'kn-' + w));
+      li.appendChild(copyLine('Server address', location.origin + '/api/mcp', 'Streamable HTTP. It answers MCP over POST only.', 'ku-' + w));
+      var fresh = FRESH_KEY && FRESH_KEY.bot === w;
+      li.appendChild(copyLine('Header', 'Authorization: Bearer ' + (fresh ? FRESH_KEY.key : '<the key from step 1>'), fresh ? 'Shown only now, with the new key in it.' : 'Make or replace the key in step 1 to fill it in; the office cannot show a key again.', 'kh-' + w));
+    });
+    step('Paste its instructions', function (li) {
+      li.appendChild(el('p', 'stamp', 'Built from this profile and its playbook. If the profile changes, read_my_desk brings the change; paste again only for a new rule here.'));
+      var ta = el('textarea', 'prompt'); ta.readOnly = true; ta.rows = 8; ta.id = 'ki-' + w; ta.value = grokMcpPrompt(m, w); ta.setAttribute('aria-label', m.name + '\'s Grok instructions'); li.appendChild(ta);
+      var b = ibtn('btn primary', 'copy', 'Copy instructions'); b.addEventListener('click', function () { copyText(ta.value, b); }); li.appendChild(b);
+    });
+    step('Make its routines', function (li) {
+      var jobs = kitJobs(w);
+      if (!jobs.length) { li.appendChild(el('p', 'stamp', 'No set times in ' + m.name + '\'s Schedule line. Add them in Edit profile first (for example "Weekdays at 7:40 am for the daily checks"), and the routines appear here.')); return; }
+      li.appendChild(el('p', 'stamp', 'One Grok routine per run on the run board, in Eastern time. Each logs itself with its job key, so the Activity hub marks it done or missed.'));
+      var ul = el('ul', 'rows');
+      jobs.forEach(function (j) {
+        var r = routineFor(m, j), it = el('li', 'item');
+        it.appendChild(el('div', 'rt', r.name));
+        var rm = el('div', 'rm'); rm.appendChild(el('span', 'gtag', r.when)); rm.appendChild(el('span', 'stamp', 'job ' + r.job));
+        if (r.quiet) rm.appendChild(el('span', 'st wait', 'Quiet hours'));
+        it.appendChild(rm); ul.appendChild(it);
+      });
+      li.appendChild(ul);
+      var ta = el('textarea', 'prompt'); ta.readOnly = true; ta.rows = 6; ta.id = 'kr-' + w; ta.value = routinesText(m, w); ta.setAttribute('aria-label', m.name + '\'s Grok routines'); li.appendChild(ta);
+      var b = ibtn('btn', 'copy', 'Copy all routines'); b.addEventListener('click', function () { copyText(ta.value, b); }); li.appendChild(b);
+    });
+    step('Check it reports', function (li) {
+      var kr = KITRUNS[w], runs = kr && kr.rows ? kr.rows : [], viaHanger = runs.filter(function (r) { return r.routine === 'hanger'; });
+      var last = viaHanger[0], line = el('p');
+      if (!live) line.textContent = 'No key yet: step 1 first.';
+      else if (!kr || !kr.rows) line.textContent = 'Checking the last 7 days of runs…';
+      else if (last) line.textContent = 'Connected. Last run through the Hanger ' + ago(Date.parse(last.finished_at || last.started_at)) + ': ' + (RUNST[last.status] ? RUNST[last.status][0] : last.status) + ', ' + String(last.summary || '').slice(0, 160);
+      else if (live.last_used_at) line.textContent = 'The key was used ' + ago(Date.parse(live.last_used_at)) + ', but no run has been logged through the Hanger yet. Run one routine by hand in Grok to check.';
+      else line.textContent = 'Waiting for the first call. Run one routine by hand in Grok; it shows here when it logs.';
+      li.appendChild(line);
+      if (!onGrok && viaHanger.length) {
+        var since = Date.now() - 7 * 864e5, week = runs.filter(function (r) { return Date.parse(r.started_at) >= since; });
+        var tally = function (list) { var ok = list.filter(function (r) { return r.status === 'ok' || r.status === 'nothing'; }).length, bad = list.filter(function (r) { return r.status === 'failed'; }).length; return list.length + ' runs, ' + ok + ' done, ' + bad + ' failed'; };
+        var cmp = el('div', 'hubstats kitcmp');
+        [['Grok Bot', tally(week.filter(function (r) { return r.routine === 'hanger'; }))], ['Claude', tally(week.filter(function (r) { return r.routine !== 'hanger'; }))]].forEach(function (c) {
+          var d = el('div', 'hubstat'); d.appendChild(el('strong', null, c[0])); d.appendChild(el('span', null, c[1] + ', last 7 days')); cmp.appendChild(d);
+        });
+        li.appendChild(cmp);
+      }
+    });
+    kit.appendChild(ol);
+    box.appendChild(kit);
+  }
   /** What a member waits on from MK, in plain words: "Waits on you to finish setting up" while it is being built, "Runs better once" when it already works. */
   function waitsLine(m) {
     var p = el('p', 'waits'); p.appendChild(el('strong', null, m.status === 'building' ? 'Waits on you to finish setting up: ' : 'Runs in full once you add: ')); p.appendChild(document.createTextNode(m.waitsOn)); return p;
@@ -2304,7 +2464,9 @@
       var sp = el('textarea', 'prompt'); sp.readOnly = true; sp.id = 'sp-' + w; sp.rows = 6; sp.value = syncPrompt(m); sp.setAttribute('aria-label', 'Office session prompt'); box.appendChild(sp);
       var sr = el('div', 'row'), sc = ibtn('btn primary', 'copy', 'Copy session prompt'); sc.addEventListener('click', function () { copyText(sp.value, sc); }); sr.appendChild(sc); box.appendChild(sr);
     }
-    if (x.platform === 'grok' || (x.platform === 'outside_tool' && HUB.bridge)) bridgeBox(w, box);
+    if (x.platform === 'outside_tool' && HUB.bridge) bridgeBox(w, box);
+    else if (HUB.bridge && x.status !== 'retired') grokKit(w, box);
+    else if (x.platform === 'grok') bridgeBox(w, box);
     if (x.status === 'building') {
       box.appendChild(el('h3', null, 'Next: build it'));
       box.appendChild(el('p', 'stamp', 'Copy this prompt into a new Claude chat. That chat builds and tests the bot, then marks it active here.'));

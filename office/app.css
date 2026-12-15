@@ -22,6 +22,7 @@
     v14 2026-12-12  Latest discussion panel on each health card; the card's head opens the bot.
     v15 2026-12-12  The combined Waiting on you list (hub and tray).
     v16 2026-12-15  The Hanger: the six-step strip, gate and find cards, the trail filters.
+    v17 2026-12-15  The Grok kit on a bot's page: numbered steps, the pilot comparison.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -500,3 +501,14 @@ h4.orgteam{margin:16px 0 0;font-size:15px}
 .gcard>a,.fcard>a,.gcard>.gacts,.fcard>.gacts{align-self:flex-start}
 .gcard .err:empty,.fcard .err:empty{display:none}
 .gtag{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+/* ---- the Grok kit (v17) ---- */
+.kit{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px;margin:10px 0}
+.kit>summary{cursor:pointer;font-weight:600;padding:4px 0;display:flex;align-items:center;gap:6px}
+.kit>summary .ic{width:16px;height:16px}
+.kitsteps{margin:6px 0 4px;padding-left:22px;display:flex;flex-direction:column;gap:10px}
+.kitsteps>li h4{margin:2px 0 4px;font-size:14px}
+.kitsteps input[type=text]{background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:8px 11px;width:100%;min-width:0;font-family:var(--mono,monospace);font-size:13px}
+.kitsteps .btn{margin-top:4px}
+.kitcmp{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+.kitcmp strong{font-size:16px}
+

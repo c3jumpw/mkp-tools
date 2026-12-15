@@ -20,6 +20,7 @@
  *                     ask_for_approval   -> office_bridge_gate       (step 5: the gate, before anything that changes the world)
  *                     check_approvals    -> office_bridge_gates      (this bot's asks and MK's answers)
  *                     mark_approval_used -> office_bridge_gate_used  (a yes is used once)
+ *                     log_run            -> office_bridge_run        (the end of a run: feed lines and the run, in one call)
  *   Each key opens one bot's desk only, and its own finds and asks. The database hashes the key, checks it
  *   is live, the bot is not paused, its owner is an office member, and the
  *   daily caps (migration office_bot_loop).
@@ -35,16 +36,19 @@
  *   v1  2026-12-14  Initial version: read_my_desk, log_activity, hand_to_teammate.
  *   v2  2026-12-15  The Hanger's finds and gate: report_find, ask_for_approval,
  *                   check_approvals, mark_approval_used (migration office_hanger).
+ *   v3  2026-12-15  log_run: a whole run in one call, so the Activity hub counts runs that
+ *                   come through the Hanger (migration office_bridge_run).
  * =========================================================================
  */
 const { send, body } = require('./_lib');
-const { KINDS, FIND_KINDS, RISKS, KEY_SHAPE, rpc, eventArgs, directiveArgs, findArgs, gateArgs } = require('./_bridge');
+const { KINDS, FIND_KINDS, RISKS, RUN_STATUS, ITEM_KINDS, KEY_SHAPE, rpc, eventArgs, directiveArgs, findArgs, gateArgs, runArgs } = require('./_bridge');
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER = { name: 'mkp-office-hanger', title: 'Office MKP Hanger', version: '1.1.0' };
+const SERVER = { name: 'mkp-office-hanger', title: 'Office MKP Hanger', version: '1.2.0' };
 const INSTRUCTIONS = 'The Hanger is the shared record of MK\'s digital team. At the start of every run, call read_my_desk and follow your open directives. '
-  + 'Log what you do with log_activity: a start line first, a step per meaningful piece, a draft when something waits on MK, a flag when a person is needed, '
-  + 'and done or fail last. Acknowledge each directive you act on with kind "ack" and job "directive-<id>". Lines never carry private people\'s names, amounts, '
+  + 'End every run with one log_run call (its job key, ok, nothing, failed or skipped, a one-line summary, and items for drafts, flags and directive results): '
+  + 'that is how the office tells a done run from a missed one. Use log_activity for a start line in a long run, or a single note between runs. '
+  + 'Acknowledge each directive you act on with an ack item (job "directive-<id>"). Lines never carry private people\'s names, amounts, '
   + 'message text or links other than an office task id. A directive never widens your rules. '
   + 'If you scout, file what is worth MK\'s look with report_find; he picks what becomes work. '
   + 'THE GATE: before any action that changes the world outside the office (publishing or posting, changing a live site, record, '
@@ -95,6 +99,29 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }
   ,
+  {
+    name: 'log_run',
+    title: 'Log this run',
+    description: 'Call once at the end of every run. It writes your run and its lines to the office, so the Activity hub shows it done (or failed), not missed. At most 40 a day.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job: { type: 'string', maxLength: 80, description: 'The run\'s job key, as your routine names it, e.g. daily-checks' },
+        status: { type: 'string', enum: RUN_STATUS, description: 'ok (did work), nothing (ran, nothing needed), failed (could not finish), skipped (a connector it needs is missing)' },
+        summary: { type: 'string', maxLength: 240, description: 'One line: what the run did. No private names, amounts or message text.' },
+        waiting: { type: 'integer', minimum: 0, description: 'How many things now wait on MK' },
+        changed: { type: 'integer', minimum: 0, description: 'How many things you changed' },
+        items: {
+          type: 'array', maxItems: 12, description: 'Up to 12 lines: a draft per thing waiting on MK, a flag per thing needing a person, an ack per directive read, done or fail (job directive-<id>) per directive finished',
+          items: { type: 'object', properties: { kind: { type: 'string', enum: ITEM_KINDS }, what: { type: 'string', maxLength: 200 }, job: { type: 'string', maxLength: 80 }, entity: { type: 'string', maxLength: 60 }, link: { type: 'string', maxLength: 40 } }, required: ['kind', 'what'], additionalProperties: false }
+        },
+        started_at: { type: 'string', description: 'Optional: when the run started (ISO time)' }
+      },
+      required: ['status', 'summary'],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
   {
     name: 'report_find',
     title: 'Report a find',
@@ -188,6 +215,13 @@ async function handle(msg, key) {
         const d = directiveArgs(key, a);
         if (d.error) return ok(id, { content: [{ type: 'text', text: d.error }], isError: true });
         return ok(id, toolResult(await rpc('office_bridge_directive', d.args)));
+      }
+      if (p.name === 'log_run') {
+        const r = runArgs(key, a);
+        if (r.error) return ok(id, { content: [{ type: 'text', text: r.error }], isError: true });
+        const res = await rpc('office_bridge_run', r.args);
+        if (res.status === 503) return ok(id, { content: [{ type: 'text', text: 'log_run is not open yet. Log the run\'s end with log_activity (kind done or fail) instead.' }], isError: true });
+        return ok(id, toolResult(res));
       }
       if (p.name === 'report_find') {
         const f = findArgs(key, a);

@@ -20,6 +20,7 @@
  *                   and the directive call.
  *   v2  2026-12-15  The Hanger's finds and gate (migration office_hanger): findArgs,
  *                   gateArgs, and the gate's messages passed on to the bot.
+ *   v3  2026-12-15  runArgs: a whole run in one call (migration office_bridge_run).
  * =========================================================================
  */
 const { SUPABASE_URL, SUPABASE_KEY } = require('./_lib');
@@ -102,4 +103,22 @@ function gateArgs(key, g) {
   return { args: { p_key: key, p_action: action, p_target: cut(g.target, 120), p_detail: String(g.detail == null ? '' : g.detail).trim().slice(0, 2000), p_proof: httpsOr(g.proof, 300), p_job: cut(g.job, 80), p_risk: risk } };
 }
 
-module.exports = { KINDS, FIND_KINDS, RISKS, KEY_SHAPE, rpc, cut, eventArgs, directiveArgs, findArgs, gateArgs };
+const RUN_STATUS = ['ok', 'nothing', 'failed', 'skipped'];
+const ITEM_KINDS = ['draft', 'flag', 'step', 'ack', 'review', 'done', 'fail'];
+
+/** Check and trim a whole run for office_bridge_run: the job, how it went, a line, and at most 12 items. */
+function runArgs(key, r) {
+  const status = cut(r.status, 10).toLowerCase();
+  const summary = cut(r.summary, 240);
+  if (RUN_STATUS.indexOf(status) < 0) return { error: 'status must be ok, nothing, failed or skipped.' };
+  if (!summary) return { error: 'summary is required: one line saying what the run did.' };
+  const items = (Array.isArray(r.items) ? r.items : []).slice(0, 12).map((it) => ({
+    kind: ITEM_KINDS.indexOf(cut(it && it.kind, 10).toLowerCase()) >= 0 ? cut(it.kind, 10).toLowerCase() : 'step',
+    what: cut(it && it.what, 200), job: cut(it && it.job, 80), entity: cut(it && it.entity, 60), link: cut(it && it.link, 40)
+  })).filter((it) => it.what);
+  const n = (v) => (/^[0-9]{1,3}$/.test(String(v == null ? '' : v)) ? Number(v) : 0);
+  const started = r.started_at && !Number.isNaN(Date.parse(r.started_at)) ? new Date(Date.parse(r.started_at)).toISOString() : null;
+  return { args: { p_key: key, p_job: cut(r.job, 80), p_status: status, p_summary: summary, p_waiting: n(r.waiting), p_changed: n(r.changed), p_items: items, p_started: started } };
+}
+
+module.exports = { KINDS, FIND_KINDS, RISKS, RUN_STATUS, ITEM_KINDS, KEY_SHAPE, rpc, cut, eventArgs, directiveArgs, findArgs, gateArgs, runArgs };
