@@ -6,6 +6,7 @@
     v2  2026-12-15  §5 the frame budget; §7 team columns, rugs and the plaque; §10 light.
     v3  2026-12-15  §11 signs, the minimap, name tags and the walk marker; seasonal touches.
     v4  2026-12-15  §3 the blink pose; §12 talk, menu, speech bubbles and the run board.
+    v5  2026-12-15  §12 the wall ticker and the cone; signs clear themselves under reduced motion.
 -->
 # The World: art and animation standard
 
@@ -208,3 +209,13 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
 - **Run board** (board-room screen): today's runs as 2 x 2 squares in time
   order, green done, amber due (blinking), red failed or missed, dark red
   not seen, grey to come.
+- **Ticker** (corridor wall, 120 x 7 px inside an ink frame): one line of
+  up to 29 characters in the 3x5 font, centred, a new line every 5 seconds
+  with no scrolling. Amber for the name and what waits, blue for the next
+  run and the day's count, red for urgent items and bots that need a look.
+  Under reduced motion it shows MKC OFFICE. It is drawn after the light
+  layer, so it glows at night.
+- **Cone**: a 5 x 5 orange cone with a white band on the desk of a bot that
+  is still being built.
+- Under reduced motion a sign clears itself after 2.5 s and a speech bubble
+  after 5 s, each with one redraw.

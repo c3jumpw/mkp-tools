@@ -30,6 +30,7 @@
     v27 2026-12-15  World: lighting by the hour, team rugs, the plaque, filing drawers, the Hanger's lamp; lighter drawing.
     v28 2026-12-15  World: room signs, the minimap (Map button), names over walkers, the walk marker, a typing text box.
     v29 2026-12-15  World: a talk with each bot, the Start menu, My look, live speech bubbles, the run board screen.
+    v30 2026-12-15  World: the wall ticker, run counts in a talk, the tool shelf, cones on desks being built, MK's spot kept.
 -->
 # Office MKP
 
@@ -100,7 +101,14 @@ Three layouts, switched at the top and remembered on each device:
   starts, finishes, drafts or fails, it says so in a pixel bubble for a
   few seconds; a sign slides in when something new needs MK. The
   board-room screen shows today's run board, one square per run, and its
-  text box counts what is done, due, to come and missed. Seated bots blink. A hidden list gives keyboard
+  text box counts what is done, due, to come and missed. Seated bots blink.
+  The ticker on the corridor wall turns every 5 seconds through what waits
+  on MK, the next run, today's runs done and bots that need a look. A talk
+  also says where the bot runs and its runs today and this week. The team
+  chart gives the head count, the server rack the week's runs, and the tool
+  shelf in Pia's office the tools the team uses. A desk still being built
+  carries a cone. MK starts where he last stood on the device; a sign marks
+  the day every run is done. A hidden list gives keyboard
   and screen-reader users every person and place. The world moves only
   while it is on screen and the tab is visible; under reduced motion it
   draws still frames and moves are instant. It draws about 30 frames a

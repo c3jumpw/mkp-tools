@@ -159,6 +159,7 @@
  *   v32 2026-12-15  World batch 2: the map icon for its minimap button.
  *   v33 2026-12-15  World batch 3: worldApi() adds runs() (today's and tomorrow's run board) and talk()
  *                   (a bot's Claude channel, else a written conversation here).
+ *   v34 2026-12-15  World batch 4: worldApi().team() adds each bot's platform.
  * =========================================================================
  */
 (function () {
@@ -4343,7 +4344,7 @@
         return Object.keys(WHO).map(function (k) {
           var m = WHO[k];
           return { code: k, name: m.name, title: m.title, color: m.color || 0, voice: m.builtin ? 'female' : (m.voice || ''), tools: m.tools || [],
-            lead: m.builtin ? '' : (m.reportsTo === 'pa' ? 'pa' : 'ea'), status: m.status || 'active', sprite: (m.row && m.row.sprite) || null };
+            lead: m.builtin ? '' : (m.reportsTo === 'pa' ? 'pa' : 'ea'), status: m.status || 'active', sprite: (m.row && m.row.sprite) || null, platform: (m.row && PLATFORM[m.row.platform]) || '' };
         });
       },
       health: function () { try { return botHealth(); } catch (e) { return []; } },
