@@ -3,6 +3,8 @@
   VERSION HISTORY
     v1  2026-12-15  Created with world.js v1: grid, palette, outline, poses, frames, timing,
                     emotes, the sprite spec, the map legend and how outside art may come in.
+    v2  2026-12-15  §5 the frame budget; §7 team columns, rugs and the plaque; §10 light.
+    v3  2026-12-15  §11 signs, the minimap, name tags and the walk marker; seasonal touches.
 -->
 # The World: art and animation standard
 
@@ -90,7 +92,7 @@ Every person is drawn from a short spec; nobody needs new art.
 | Walk frames | every 8 px walked |
 | Typing | every 260 ms |
 | Emote dots, rack lights, a failing desk's light | every 380–500 ms |
-| Drawing | about 30 frames a second, only while the World is on screen and the tab is visible |
+| Drawing | about 30 frames a second while anyone walks, about 8 otherwise; none when the World is scrolled away, hidden or not the layout |
 | A bot's errand | stays 2–4 s at the cabinet, phone, rack, screen or lead's desk |
 | A board-room meeting | 26–38 s, for a directive less than 30 minutes old |
 | Ambient errands | one every 9–23 s at most, two bots away at a time, 45 s apart per bot |
@@ -119,11 +121,13 @@ day, dusk, night), `d` doorway with a mat, `p` / `e` / `b` the carpets of
 Pia's office, Sloane's office and the board room, `r` the records room's
 floor, `H` the Hanger's bay door, `.` wood floor.
 
-Rows: the three offices (rows 1–7), a wall with three doors (row 8), the
-open floor with a row of eight desks for every eight bots (seat, desk,
-aisle), then the records room, MK's desk and the bay door, and the outer
-wall. The floor grows by three rows for every eight more bots, and there is
-always at least one spare desk (Help wanted).
+Rows: the three offices (rows 1–7), a wall with three doors and the
+MKC OFFICE plaque (row 8), the open floor of eight desk columns (each desk
+row is seat, desk, aisle), then the records room, MK's desk and the bay
+door, and the outer wall. Each team keeps its own columns, Pia's on the
+left, on a rug in its office's carpet colours with "TEAM <lead>" on it. The
+floor adds a desk row whenever both teams, plus one spare desk (Help
+wanted), no longer fit in eight columns.
 
 Objects are listed in `relayout()`: each has a tile box, whether it blocks
 walking, the view it opens (`open`), a label and a hint for the text box.
@@ -153,3 +157,32 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
   random for its own sake.
 - **A room**: change `buildMap()` and keep every door and aisle reachable;
   the browser checks walk MK to each area.
+
+## 10. Light
+
+- The hour is Eastern time. Day (7 am to 5 pm) has no light layer. Dusk is
+  a light veil, night a deeper one, and quiet hours (midnight to 6 am) the
+  deepest, with the ceiling lamps off.
+- Lights cut stepped, pixel-edged pools out of the veil, three rings each,
+  with a faint tint: warm for lamps and MK's desk, blue for working
+  monitors (small for standby), red for a failing desk, green for Mission
+  Control and the rack, amber for the Hanger while asks wait.
+- The veil is one cached canvas, redrawn only when the hour band, the
+  scheme or the list of lights changes; each frame draws it once. Emotes
+  sit above it so they stay readable at night.
+
+## 11. Signs, minimap and labels
+
+- **Room signs**: a dark plate with a light border and the room's name in
+  the 3x5 font slides down from the top left when MK enters a room, stays
+  about 1.5 s and slides back. Names come from `roomOf()`.
+- **Minimap**: 2 x 2 pixels per tile in the bottom right, rooms in their
+  floor colours, desks and objects in dark wood, an amber frame for the
+  view. Dots: red failing, amber waiting on MK, blue working, grey asleep or
+  being built, white otherwise; MK blinks white. Its base is cached with
+  the background; the dots are drawn each frame.
+- **Name tags**: walking bots carry their name (3x5 font, light on a dark
+  plate) above the head, or above the bubble. Seated bots have nameplates.
+- **Walk marker**: four amber corners on the tile MK is walking to.
+- **Seasons** (Eastern date): a holiday tree replaces the floor plant in
+  December; December to February puts snow on the window sills.

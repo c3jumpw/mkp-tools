@@ -156,6 +156,7 @@
  *   v31 2026-12-15  World: a third layout, a top-down pixel office drawn by world.js (WORLD.md). worldApi()
  *                   hands it read-only views of the team, bot health, Needs you, hub events and directives,
  *                   and openView(); live hub events reach it too. Icons chevU, chevD and world.
+ *   v32 2026-12-15  World batch 2: the map icon for its minimap button.
  * =========================================================================
  */
 (function () {
@@ -248,6 +249,7 @@
     chevR: '<path d="M9 5l7 7-7 7"/>',
     chevU: '<path d="M5 15l7-7 7 7"/>',
     chevD: '<path d="M5 9l7 7 7-7"/>',
+    map: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
     world: '<rect x="5.5" y="2.5" width="13" height="19" rx="2.5"/><rect x="8" y="5" width="8" height="6.5" rx="1"/><path d="M9.5 15.5v3M8 17h3"/><circle cx="15" cy="16" r="1"/><circle cx="13.5" cy="18.5" r="1"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V4H4v11.5h4.5"/>',
     play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
