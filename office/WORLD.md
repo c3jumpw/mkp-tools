@@ -5,6 +5,8 @@
                     emotes, the sprite spec, the map legend and how outside art may come in.
     v2  2026-12-15  §5 the frame budget; §7 team columns, rugs and the plaque; §10 light.
     v3  2026-12-15  §11 signs, the minimap, name tags and the walk marker; seasonal touches.
+    v4  2026-12-15  §3 the blink pose; §12 talk, menu, speech bubbles and the run board.
+    v5  2026-12-15  §12 the wall ticker and the cone; signs clear themselves under reduced motion.
 -->
 # The World: art and animation standard
 
@@ -55,13 +57,15 @@ A person is one 16 x 16 frame on this grid (columns and rows from 0):
 - **Directions**: down, up, left; right is left mirrored. A sheet has one
   row per direction in that order (down, up, left, right).
 - **Poses** (one column each, in this order): `stand`, `walk1`, `walk2`,
-  `sit1`, `sit2`, `sleep`, `carry0`, `carry1`, `carry2`.
+  `sit1`, `sit2`, `sleep`, `carry0`, `carry1`, `carry2`, `blink`.
   - Walking cycles `walk1, stand, walk2, stand`, one frame every 8 pixels
     walked. Arms swing against the legs.
   - Sitting is drawn 5 pixels lower so the desk in front hides the legs;
     `sit1` and `sit2` alternate the hands on the keyboard (typing).
   - `sleep` drops the head a pixel and closes the eyes.
   - Carrying holds a paper folder in front (to and from the filing cabinets).
+  - `blink` is `sit1` with the eyes shut, shown for 150 ms every few
+    seconds on a seated bot that is not typing.
 - A shadow (two rows, `shadow` colour) sits under anyone standing or walking.
 - Someone still being built is drawn at half opacity.
 
@@ -186,3 +190,32 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
 - **Walk marker**: four amber corners on the tile MK is walking to.
 - **Seasons** (Eastern date): a holiday tree replaces the floor plant in
   December; December to February puts snow on the window sills.
+
+## 12. Talk, menu, speech and the run board
+
+- **Talk**: the text box shows the bot's name, then title, state, what
+  waits on MK and the next run (Eastern time), its last line in quotes, and
+  up to three choice buttons; the first is dark and A presses it, B closes.
+- **Menu**: a pixel box over the screen's right side (paper, a 3 px ink
+  border with an inner line), one icon per row from `ICONS`. Pages: the
+  main list, Go to, My look. Escape or B closes it.
+- **My look**: each choice steps through a fixed list (`LOOKS`): five
+  skins, eight hair colours, four styles, nine shirts. The choice is kept
+  in the device's storage (`mkc-world-me`) and overrides `ME`.
+- **Speech**: one word or two in the 3x5 font on a paper bubble with an ink
+  border and tail, 5 seconds, above the emote: STARTED, WORKING, DRAFT FOR
+  YOU, DONE (green), FAILED or FLAGGED (red). It replaces the name tag
+  while it shows.
+- **Run board** (board-room screen): today's runs as 2 x 2 squares in time
+  order, green done, amber due (blinking), red failed or missed, dark red
+  not seen, grey to come.
+- **Ticker** (corridor wall, 120 x 7 px inside an ink frame): one line of
+  up to 29 characters in the 3x5 font, centred, a new line every 5 seconds
+  with no scrolling. Amber for the name and what waits, blue for the next
+  run and the day's count, red for urgent items and bots that need a look.
+  Under reduced motion it shows MKC OFFICE. It is drawn after the light
+  layer, so it glows at night.
+- **Cone**: a 5 x 5 orange cone with a white band on the desk of a bot that
+  is still being built.
+- Under reduced motion a sign clears itself after 2.5 s and a speech bubble
+  after 5 s, each with one redraw.

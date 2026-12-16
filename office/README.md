@@ -29,6 +29,8 @@
     v26 2026-12-15  World: a third layout, a top-down pixel office (world.js) with the asset standard in WORLD.md.
     v27 2026-12-15  World: lighting by the hour, team rugs, the plaque, filing drawers, the Hanger's lamp; lighter drawing.
     v28 2026-12-15  World: room signs, the minimap (Map button), names over walkers, the walk marker, a typing text box.
+    v29 2026-12-15  World: a talk with each bot, the Start menu, My look, live speech bubbles, the run board screen.
+    v30 2026-12-15  World: the wall ticker, run counts in a talk, the tool shelf, cones on desks being built, MK's spot kept.
 -->
 # Office MKP
 
@@ -90,7 +92,23 @@ Three layouts, switched at the top and remembered on each device:
   their names. The Map button (top right of the screen, remembered on the
   device) shows the whole floor in the corner with everyone's state; tap it
   to walk there. Sloane walks to the board-room screen when a sync starts.
-  December brings a holiday tree; winter puts snow on the windows. A hidden list gives keyboard
+  December brings a holiday tree; winter puts snow on the windows.
+  A (or a tap) on a bot opens a little talk in the text box: its state,
+  last line, what waits on MK and its next run, with Open desk, Chat (its
+  Claude channel, or a written conversation here) and Close. Start (or M)
+  opens the menu: Needs you, Go to a person, every list, My look (MK's
+  skin, hair, style and shirt, kept on the device) and the map. When a bot
+  starts, finishes, drafts or fails, it says so in a pixel bubble for a
+  few seconds; a sign slides in when something new needs MK. The
+  board-room screen shows today's run board, one square per run, and its
+  text box counts what is done, due, to come and missed. Seated bots blink.
+  The ticker on the corridor wall turns every 5 seconds through what waits
+  on MK, the next run, today's runs done and bots that need a look. A talk
+  also says where the bot runs and its runs today and this week. The team
+  chart gives the head count, the server rack the week's runs, and the tool
+  shelf in Pia's office the tools the team uses. A desk still being built
+  carries a cone. MK starts where he last stood on the device; a sign marks
+  the day every run is done. A hidden list gives keyboard
   and screen-reader users every person and place. The world moves only
   while it is on screen and the tab is visible; under reduced motion it
   draws still frames and moves are instant. It draws about 30 frames a

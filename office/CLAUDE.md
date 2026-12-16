@@ -16,6 +16,7 @@
     v13 2026-12-15  Rule 2c: the contract on MKC Core (coreContract()), no ClickUp Run Log.
     v14 2026-12-15  Rule 6: the World layout's exception (MK's ask); rule 7: the World's art standard.
     v15 2026-12-15  Rule 6: the World draws fast only while someone walks and stops out of view.
+    v16 2026-12-15  Rule 7: the one thing the World can start is a chat, through worldApi().talk().
 -->
 
 # Working on MKC office
@@ -222,7 +223,10 @@ environment variable, redeploy.
 ## 7. The World (world.js)
 
 - `world.js` reads only what `worldApi()` in `app.js` hands it and never
-  writes. A new kind of thing it shows comes through that api.
+  writes. The one thing it can start is a chat with a bot, through
+  `worldApi().talk()` (the bot's Claude channel, or a written conversation
+  here, as the popup's Talk does). A new kind of thing it shows or does
+  comes through that api.
 - Every person, tile and object follows `WORLD.md`: the 16-pixel grid, the
   palette, the outline, the poses and frames, the timing and the emotes.
   Art is drawn in code from a spec, so a new bot needs no new art. Art made
