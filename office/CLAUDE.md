@@ -15,6 +15,7 @@
     v12 2026-12-15  Rule 2d: the rule book (office_rules) and rulesLines().
     v13 2026-12-15  Rule 2c: the contract on MKC Core (coreContract()), no ClickUp Run Log.
     v14 2026-12-15  Rule 6: the World layout's exception (MK's ask); rule 7: the World's art standard.
+    v15 2026-12-15  Rule 6: the World draws fast only while someone walks and stops out of view.
 -->
 
 # Working on MKC office
@@ -207,8 +208,11 @@ environment variable, redeploy.
   Two exceptions: the hub's single pulse on a bot's frame when a live event
   arrives (`ping()` in `app.js`), because that pulse is the news; and the
   World layout (`world.js`, MK's ask of 2026-12-15), an animated office by
-  design. The World moves only while it is the layout on screen and the tab
-  is visible, caps itself near 30 frames a second, and stops otherwise.
+  design. The World moves only while it is the layout on screen, in view and
+  the tab is visible: about 30 frames a second while someone walks, about 8
+  otherwise, and none when it is scrolled away, hidden or another layout.
+  Keep it that way: a new effect is a cached layer or a few pixels a frame,
+  never a full-screen redraw of its own.
   Both are off under reduced motion: the pulse does not play and the World
   draws still frames, with instant moves.
 - Mission Control: the tile matches Mission Control's Today screen; a

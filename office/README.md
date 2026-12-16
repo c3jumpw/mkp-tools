@@ -27,6 +27,7 @@
     v24 2026-12-15  The team contract on MKC Core: routing map and office_log_run, no ClickUp Run Log.
     v25 2026-12-15  Needs you: one inbox for every question and approval; an item's activity; answers in sync with Claude Duet (office_needs_you, MKC Core sql/025).
     v26 2026-12-15  World: a third layout, a top-down pixel office (world.js) with the asset standard in WORLD.md.
+    v27 2026-12-15  World: lighting by the hour, team rugs, the plaque, filing drawers, the Hanger's lamp; lighter drawing.
 -->
 # Office MKP
 
@@ -65,15 +66,19 @@ Three layouts, switched at the top and remembered on each device:
 - **World**: a top-down pixel office in the style of an old handheld game,
   drawn in code by `world.js` (original art; the standard is `WORLD.md`).
   Pia's office, Sloane's office and the board room sit along the top; the
-  open floor has a desk with a nameplate for every bot, in rows of eight,
-  Pia's team first, and a spare desk (Help wanted, the hiring desk); the
+  open floor has a desk with a nameplate for every bot, each team in its
+  own columns on a rug with its lead's name (Pia's on the left), and a
+  spare desk (Help wanted, the hiring desk); the
   records room (email accounts filing cabinets and the phones), MK's desk
   with the Needs you tray and the Hanger's bay door are along the bottom.
   Each bot's pose comes from live data: typing when it reported in the
   last 15 minutes, a red x when it is failing or missed a run, an amber !
   when something of its own waits on MK, asleep when paused and during
-  quiet hours (midnight to 6 am Eastern, when the floor dims), see-through
-  while it is still being built. Bots get up for the work their tools
+  quiet hours (midnight to 6 am Eastern), see-through while it is still
+  being built. Light follows the Eastern hour: daylight, then dusk and night
+  lit by the ceiling lamps, working monitors, screens and MK's desk lamp;
+  in quiet hours the lamps go off. The Hanger's lamp blinks while asks wait
+  at the gate, and a filing drawer slides out while a bot files. Bots get up for the work their tools
   imply (the filing cabinets for Gmail, the phones for Quo, the server rack
   for the technical assistant, the board-room screen for Fathom, Mission Control for Pia's
   team), report to their lead's desk when a run finishes, take a draft to
@@ -82,8 +87,9 @@ Three layouts, switched at the top and remembered on each device:
   opens whatever MK faces, B shows Needs you. A hidden list gives keyboard
   and screen-reader users every person and place. The world moves only
   while it is on screen and the tab is visible; under reduced motion it
-  draws still frames and moves are instant. On a wide screen it sits beside
-  the open sheet.
+  draws still frames and moves are instant. It draws about 30 frames a
+  second while someone walks, about 8 otherwise, and none when scrolled out
+  of view. On a wide screen it sits beside the open sheet.
 
 The **Org chart** hangs on the wall and is also a tile in the Team layout.
 It draws MK on top, the three leads side by side on one row under him, then
