@@ -14,6 +14,7 @@
     v11 2026-12-15  Rule 2d: log_run (office_bridge_run) and the Grok kit; the desk paragraph back in place.
     v12 2026-12-15  Rule 2d: the rule book (office_rules) and rulesLines().
     v13 2026-12-15  Rule 2c: the contract on MKC Core (coreContract()), no ClickUp Run Log.
+    v14 2026-12-15  Rule 6: the World layout's exception (MK's ask); rule 7: the World's art standard.
 -->
 
 # Working on MKC office
@@ -203,9 +204,29 @@ environment variable, redeploy.
   bring in an existing assistant by pasting a profile block; edit a profile.
 - Animations only on the user's action (a new view, a tab, opening a menu, a
   new message), never on a background redraw, and none under reduced motion.
-  One exception: the hub's single pulse on a bot's frame when a live event
-  arrives (`ping()` in `app.js`), because that pulse is the news. It too is
-  off under reduced motion.
+  Two exceptions: the hub's single pulse on a bot's frame when a live event
+  arrives (`ping()` in `app.js`), because that pulse is the news; and the
+  World layout (`world.js`, MK's ask of 2026-12-15), an animated office by
+  design. The World moves only while it is the layout on screen and the tab
+  is visible, caps itself near 30 frames a second, and stops otherwise.
+  Both are off under reduced motion: the pulse does not play and the World
+  draws still frames, with instant moves.
 - Mission Control: the tile matches Mission Control's Today screen; a
   check-in with Pia is stamped as answered on Claude; with Pia switched to
   Gemini a new conversation says the plan is withheld.
+
+## 7. The World (world.js)
+
+- `world.js` reads only what `worldApi()` in `app.js` hands it and never
+  writes. A new kind of thing it shows comes through that api.
+- Every person, tile and object follows `WORLD.md`: the 16-pixel grid, the
+  palette, the outline, the poses and frames, the timing and the emotes.
+  Art is drawn in code from a spec, so a new bot needs no new art. Art made
+  elsewhere (Canva, Flow or any image tool) comes in only as a sprite sheet
+  that meets `WORLD.md` §8, and only if it is original: nothing from any
+  game, show or brand.
+- Moods come from live data (`botHealth()`, `needsYou()`, the hub's events
+  and directives), never invented. Errands are drawn from a bot's tools and
+  role. Check the World at 390px and desktop, light and dark, and with
+  reduced motion (browser checks: the canvas paints, A opens
+  what MK faces, the list opens a bot, no sideways scroll, no page errors).

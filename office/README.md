@@ -26,6 +26,7 @@
     v23 2026-12-15  The rule book in the Hanger (office_rules): everyone's, each team's and each bot's rules.
     v24 2026-12-15  The team contract on MKC Core: routing map and office_log_run, no ClickUp Run Log.
     v25 2026-12-15  Needs you: one inbox for every question and approval; an item's activity; answers in sync with Claude Duet (office_needs_you, MKC Core sql/025).
+    v26 2026-12-15  World: a third layout, a top-down pixel office (world.js) with the asset standard in WORLD.md.
 -->
 # Office MKP
 
@@ -45,7 +46,7 @@ kept in Supabase so the team remembers it.
 
 ## Layout
 
-Two layouts, switched at the top and remembered on each device:
+Three layouts, switched at the top and remembered on each device:
 
 - **Office**: an illustrated room. The front row holds the leads side by
   side: Pia and Sloane (Operations Director; Rowan, the chief of staff, was
@@ -61,6 +62,28 @@ Two layouts, switched at the top and remembered on each device:
   On a wide screen the room and the open sheet sit side by side.
 - **Team**: cards for the three leads, the team strip (grouped by lead) and
   the list tiles.
+- **World**: a top-down pixel office in the style of an old handheld game,
+  drawn in code by `world.js` (original art; the standard is `WORLD.md`).
+  Pia's office, Sloane's office and the board room sit along the top; the
+  open floor has a desk with a nameplate for every bot, in rows of eight,
+  Pia's team first, and a spare desk (Help wanted, the hiring desk); the
+  records room (email accounts filing cabinets and the phones), MK's desk
+  with the Needs you tray and the Hanger's bay door are along the bottom.
+  Each bot's pose comes from live data: typing when it reported in the
+  last 15 minutes, a red x when it is failing or missed a run, an amber !
+  when something of its own waits on MK, asleep when paused and during
+  quiet hours (midnight to 6 am Eastern, when the floor dims), see-through
+  while it is still being built. Bots get up for the work their tools
+  imply (the filing cabinets for Gmail, the phones for Quo, the server rack
+  for the technical assistant, the board-room screen for Fathom, Mission Control for Pia's
+  team), report to their lead's desk when a run finishes, take a draft to
+  MK's tray, and meet at the board-room table when one sends the other a
+  directive. MK walks with a tap, the pad or the arrow keys; A (or Enter)
+  opens whatever MK faces, B shows Needs you. A hidden list gives keyboard
+  and screen-reader users every person and place. The world moves only
+  while it is on screen and the tab is visible; under reduced motion it
+  draws still frames and moves are instant. On a wide screen it sits beside
+  the open sheet.
 
 The **Org chart** hangs on the wall and is also a tile in the Team layout.
 It draws MK on top, the three leads side by side on one row under him, then
@@ -122,6 +145,8 @@ After adding or changing one, redeploy the project.
 | `index.html` | Shell: sign-in gate, people, team, lists, the sheet |
 | `app.css` | All styles, light and dark |
 | `app.js` | Everything the browser does: sign-in, conversations, voice, recap deck, hiring desk |
+| `world.js` | The World layout: map, code-drawn people and objects, live moods, the pad; reads only what `app.js` hands it |
+| `WORLD.md` | The standard for the World's art: grid, palette, poses, frames, timing, emotes and the sprite spec |
 | `api/_lib.js` | Sign-in check, JSON replies, Gemini and Claude behind one interface |
 | `api/config.js` | What is switched on (models, voice, ClickUp); never returns a key |
 | `api/health.js` | Whether each provider accepts its key, checked when the office opens |
@@ -558,6 +583,11 @@ built on Claude and for bots built on outside tools. The hiring desk writes
 this contract into the build prompt it produces.
 
 ## Known limits
+
+- The World draws each bot from its code, colour and voice. A bot's own look
+  (`sprite` in its profile: skin, hair, style, shirt, accessory) needs an
+  `office_staff.sprite` column, which is not made yet (WORLD.md §4). Email
+  accounts have no drawers of their own until their list exists.
 
 - Needs you needs MKC Core's sql/025 and, for Duet's side of the gate, the
   `office_needs_you` migration. Before sql/025 the inbox lists only the items

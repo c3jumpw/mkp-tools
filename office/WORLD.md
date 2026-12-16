@@ -1,0 +1,155 @@
+<!--
+  WORLD.md — the standard for the World layout's art and animation
+  VERSION HISTORY
+    v1  2026-12-15  Created with world.js v1: grid, palette, outline, poses, frames, timing,
+                    emotes, the sprite spec, the map legend and how outside art may come in.
+-->
+# The World: art and animation standard
+
+The World layout (`world.js`) draws MKC office as a top-down pixel office in
+the spirit of an old handheld game. Every person, tile and object follows the
+rules below, so anything added later looks like it was always there. All of
+it is original: no characters, tiles, fonts or sounds from any game, show or
+brand.
+
+## 1. Grid and scale
+
+- One tile is **16 x 16 art pixels**. People are one tile. Objects are whole
+  tiles wide; they may rise above their first tile (a plant, a desk's
+  monitor) and say so in `ART` (`[width, height, offset above]`).
+- The screen shows whole tiles at a **whole-number scale** (2x on a phone,
+  2x or 3x on a desktop), drawn with `image-rendering: pixelated`. Never
+  scale by a fraction and never smooth.
+- Light falls from the top left: highlights on top and left edges, shade on
+  the bottom and right.
+
+## 2. Colour
+
+- Each scheme (light, dark) has one palette in `PAL`: floors, carpets, walls,
+  wood, metal, screens, plants, paper, the outline and the status colours
+  (good, amber, bad).
+- A ramp is a base colour plus at most one highlight and one shade, made with
+  `shade()` (a fraction lighter or darker). Do not add new hues for one
+  object; reuse the palette.
+- Shirts take the member's colour (`--c1` to `--c6`, `--pa`, `--ea` from
+  `app.css`), so a bot looks the same in the World as on its card.
+- Every sprite and object gets a **one-pixel outline** in the palette's
+  `line` colour (`outline()`), added after drawing. Floors and walls do not.
+
+## 3. People
+
+A person is one 16 x 16 frame on this grid (columns and rows from 0):
+
+| Rows | Part |
+|---|---|
+| 0 | outline |
+| 1–2 | top of the hair (or cap) |
+| 2–7 | head (skin), eyes on row 5 |
+| 8–11 | body (shirt), arms at columns 4 and 11, collar at 7–8 |
+| 12–13 | legs (columns 5–6 and 9–10) |
+| 14 | shoes |
+| 15 | outline over the shadow |
+
+- **Directions**: down, up, left; right is left mirrored. A sheet has one
+  row per direction in that order (down, up, left, right).
+- **Poses** (one column each, in this order): `stand`, `walk1`, `walk2`,
+  `sit1`, `sit2`, `sleep`, `carry0`, `carry1`, `carry2`.
+  - Walking cycles `walk1, stand, walk2, stand`, one frame every 8 pixels
+    walked. Arms swing against the legs.
+  - Sitting is drawn 5 pixels lower so the desk in front hides the legs;
+    `sit1` and `sit2` alternate the hands on the keyboard (typing).
+  - `sleep` drops the head a pixel and closes the eyes.
+  - Carrying holds a paper folder in front (to and from the filing cabinets).
+- A shadow (two rows, `shadow` colour) sits under anyone standing or walking.
+- Someone still being built is drawn at half opacity.
+
+## 4. The sprite spec
+
+Every person is drawn from a short spec; nobody needs new art.
+
+```json
+{ "skin": "#b97c55", "hair": "#231912", "style": "short | long | tail | cap",
+  "shirt": "#5b5bd6", "pants": "#3b4256", "acc": "glasses | headset | tie | " }
+```
+
+- A bot's spec is worked out from its code (skin, hair), its voice (style)
+  and its colour (shirt), with a few fixed looks by seat (`STYLE`, `ACC` in
+  `world.js`): Pia long hair, Sloane a ponytail, the technical and planning
+  assistants glasses, the calls assistant a headset.
+- A bot may carry its own spec as `sprite` in its profile. This needs an
+  `office_staff.sprite` column (jsonb), made by a named migration when MK
+  wants it; the hiring desk would then offer the look as part of creating a
+  bot. Until then `world.js` reads it if present and otherwise works it out.
+- MK, the player, is the `ME` spec at the top of `world.js`. Change it there.
+
+## 5. Timing and motion
+
+| What | Rate |
+|---|---|
+| Walking | one tile in 250 ms (64 px a second) |
+| Walk frames | every 8 px walked |
+| Typing | every 260 ms |
+| Emote dots, rack lights, a failing desk's light | every 380–500 ms |
+| Drawing | about 30 frames a second, only while the World is on screen and the tab is visible |
+| A bot's errand | stays 2–4 s at the cabinet, phone, rack, screen or lead's desk |
+| A board-room meeting | 26–38 s, for a directive less than 30 minutes old |
+| Ambient errands | one every 9–23 s at most, two bots away at a time, 45 s apart per bot |
+
+Under reduced motion nothing animates: still frames, no errands, and MK's
+moves are instant (office/CLAUDE.md rule 6).
+
+## 6. Emotes
+
+A 9 x 8 speech bubble above the head with a 5 x 5 sign:
+
+| Sign | Colour | Means |
+|---|---|---|
+| `!` | amber | something of this bot's waits on MK (Needs you) |
+| `x` | red | failing, missed a run or gone quiet |
+| `…` | ink | working (reported in the last 15 minutes), talking with MK, or in a meeting |
+| `z` | grey | paused, or quiet hours (midnight to 6 am Eastern) |
+
+A live failure or flag shows its sign for 8 seconds even if the state has
+not caught up yet.
+
+## 7. The map
+
+Tiles in `buildMap()`: `X` wall top, `w` wall face (windows by the hour:
+day, dusk, night), `d` doorway with a mat, `p` / `e` / `b` the carpets of
+Pia's office, Sloane's office and the board room, `r` the records room's
+floor, `H` the Hanger's bay door, `.` wood floor.
+
+Rows: the three offices (rows 1–7), a wall with three doors (row 8), the
+open floor with a row of eight desks for every eight bots (seat, desk,
+aisle), then the records room, MK's desk and the bay door, and the outer
+wall. The floor grows by three rows for every eight more bots, and there is
+always at least one spare desk (Help wanted).
+
+Objects are listed in `relayout()`: each has a tile box, whether it blocks
+walking, the view it opens (`open`), a label and a hint for the text box.
+Wall objects (`wall: true`) sit on the wall face and are used from the tile
+below.
+
+## 8. Art made elsewhere
+
+Code-drawn art keeps every angle and pose consistent, so it is the default.
+If art is ever made in Canva, Flow or another tool, it comes in only as:
+
+- a PNG sprite sheet, transparent background, no anti-aliasing or blur;
+- 16 x 16 per frame, rows down, up, left, right, columns in the pose order
+  of §3 (nine frames), one-pixel `line` outline, palette colours only;
+- original work the owner may use, with nothing from any game, show or
+  brand, and no likeness of a real person without their say;
+- saved as `world/sprites/<code>.png` and wired in `sheetFor()` behind the
+  same spec, so the rest of the World does not change.
+
+## 9. Adding something
+
+- **A bot**: nothing to do. Its desk, nameplate and look come from
+  `office_staff`.
+- **An object**: add its drawing to `DRAW` and its box to `ART`, place it in
+  `relayout()` with a label, a hint and the view it opens, and outline it.
+- **An errand**: add it to `errandsFor()`, tied to a tool or role, never
+  random for its own sake.
+- **A room**: change `buildMap()` and keep every door and aisle reachable;
+  the browser checks walk MK to each area.

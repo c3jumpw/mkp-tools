@@ -10,6 +10,7 @@
                     a tools slot in the sheet head for the settings menu.
     v3  2026-12-12  Named Office MKP, with MKP set small; preconnects to the font files
                     and to Supabase so the first requests start sooner.
+    v4  2026-12-15  World: a third layout button and world.js (the pixel office), loaded before app.js.
 -->
 <html lang="en">
 <head>
@@ -50,6 +51,7 @@
       <div class="hctl">
         <div class="seg" id="seg" role="group" aria-label="How the office is shown">
           <button type="button" data-layout="office" aria-pressed="false">Office</button>
+          <button type="button" data-layout="world" aria-pressed="false">World</button>
           <button type="button" data-layout="cards" aria-pressed="true">Team</button>
         </div>
         <span class="pill" id="live">Opening</span>
@@ -69,6 +71,7 @@
   </div>
 </main>
 <script src="vendor/supabase-2.119.2.js"></script>
+<script src="world.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
