@@ -157,6 +157,8 @@
  *                   hands it read-only views of the team, bot health, Needs you, hub events and directives,
  *                   and openView(); live hub events reach it too. Icons chevU, chevD and world.
  *   v32 2026-12-15  World batch 2: the map icon for its minimap button.
+ *   v33 2026-12-15  World batch 3: worldApi() adds runs() (today's and tomorrow's run board) and talk()
+ *                   (a bot's Claude channel, else a written conversation here).
  * =========================================================================
  */
 (function () {
@@ -4351,6 +4353,17 @@
       talking: function (k) { return !!CONV[k]; },
       stateLabel: function (s) { return (BOTST[s] || [''])[0]; },
       open: function (v) { openView(v); },
+      /** Today's and tomorrow's run board, for the board-room screen and each bot's next run. */
+      runs: function () { try { return { today: boardFor(0), tomorrow: boardFor(1) }; } catch (e) { return { today: [], tomorrow: [] }; } },
+      /** Chat with a bot: its Claude channel when it has one (a click opens it), else a written conversation here. */
+      talk: function (w) {
+        var cl = claudeLink(w); if (cl) { window.open(cl, '_blank', 'noopener'); return; }
+        openView(w);
+        (async function () {
+          try { if (busy && !CONV[w]) return; if (!CONV[w]) { await startConv(w, 'write'); render(); } var h = $('conv'), inp = h && h.querySelector('input'); if (inp) inp.focus(); }
+          catch (e) { notice(e.message || 'The conversation could not be started.'); }
+        })();
+      },
       label: setLabel
     };
   }

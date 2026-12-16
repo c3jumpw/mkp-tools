@@ -32,6 +32,12 @@
                     the text box types out (instant under reduced motion); Sloane walks
                     to the board-room screen when a sync starts; a holiday tree in
                     December and snow on the windows in winter.
+    v4  2026-12-15  Batch 3: A on a bot opens a little talk (state, last line, next run)
+                    with Open desk, Chat and Close; a Start menu (Needs you, Go to a
+                    person, every list, My look, Map); MK's look picked in My look and
+                    kept on the device; bots say what just happened in a pixel bubble;
+                    a sign when something new needs MK; the board-room screen shows
+                    today's run board; seated bots blink.
 */
 (function () {
   'use strict';
@@ -39,12 +45,14 @@
   /* ---------- the standard (WORLD.md) ---------- */
   var T = 16;                       // one tile, in art pixels
   var SPEED = 64 / 1000;            // art pixels per ms: one tile in 250 ms
-  var POSES = ['stand', 'walk1', 'walk2', 'sit1', 'sit2', 'sleep', 'carry0', 'carry1', 'carry2'];
+  var POSES = ['stand', 'walk1', 'walk2', 'sit1', 'sit2', 'sleep', 'carry0', 'carry1', 'carry2', 'blink'];
   var DX = [0, 0, -1, 1], DY = [1, -1, 0, 0]; // directions: 0 down, 1 up, 2 left, 3 right
   var SKIN = ['#f3cfb0', '#dfab84', '#b97c55', '#8a573a', '#5e3b27'];
   var HAIR = ['#231912', '#4a2f1d', '#7a4a26', '#b98a3e', '#8e8e96', '#2d2440', '#6b2a1f', '#d9c27a'];
   // MK, the player. Change this spec to change how MK looks (WORLD.md §4).
   var ME = { skin: '#8a573a', hair: '#17110d', style: 'short', shirt: '#2b3757', pants: '#1d2333', acc: '' };
+  var LOOKS = { skin: SKIN, hair: HAIR, style: ['short', 'long', 'tail', 'cap'], shirt: ['#2b3757', '#5b5bd6', '#0b8580', '#c93a72', '#3a7d2c', '#b0660b', '#8a5a2b', '#3a3a44', '#8b2a2a'] };
+  var SPEAK = { start: 'STARTED', step: 'WORKING', draft: 'DRAFT FOR YOU', done: 'DONE', fail: 'FAILED', flag: 'FLAGGED' };
   var STYLE = { pa: 'long', ea: 'tail', maker: 'cap' };            // fixed looks for a few seats
   var ACC = { tech: 'glasses', plan: 'glasses', calls: 'headset', reports: 'tie' };
   var PAL = {
@@ -99,7 +107,7 @@
   /** One 16x16 frame, facing down (0), up (1) or left (2), without its outline. */
   function drawPerson(c, s, dir, pose, P) {
     var walk = (pose === 'walk1' || pose === 'carry1') ? 1 : (pose === 'walk2' || pose === 'carry2') ? 2 : 0;
-    var carry = pose.slice(0, 5) === 'carry', sit = pose === 'sit1' || pose === 'sit2' || pose === 'sleep';
+    var carry = pose.slice(0, 5) === 'carry', sit = pose === 'sit1' || pose === 'sit2' || pose === 'sleep' || pose === 'blink', shut = pose === 'sleep' || pose === 'blink';
     var sh = shade(s.shirt, -0.22), dk = P.line, y0 = pose === 'sleep' ? 1 : 0, H = s.hair, st = s.style, cap = st === 'cap' ? shade(s.shirt, -0.12) : null;
     // legs and shoes (a desk hides them when sitting)
     if (dir === 2) {
@@ -138,7 +146,7 @@
       else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 1); r(c, H, 4, 3 + y0, 1, 2); r(c, H, 11, 3 + y0, 1, 2); r(c, H, 5, 3 + y0, 3, 1); }
       if (st === 'long') { r(c, H, 3, 3 + y0, 1, 6); r(c, H, 12, 3 + y0, 1, 6); r(c, H, 4, 5 + y0, 1, 4); r(c, H, 11, 5 + y0, 1, 4); }
       if (st === 'tail') r(c, H, 12, 3 + y0, 1, 4);
-      if (pose === 'sleep') { r(c, dk, 5, 5 + y0, 2, 1); r(c, dk, 9, 5 + y0, 2, 1); }
+      if (shut) { r(c, dk, 5, 5 + y0, 2, 1); r(c, dk, 9, 5 + y0, 2, 1); }
       else { r(c, dk, 6, 5 + y0, 1, 1); r(c, dk, 9, 5 + y0, 1, 1); }
       if (s.acc === 'glasses') { r(c, dk, 5, 5 + y0, 1, 1); r(c, dk, 7, 5 + y0, 2, 1); r(c, dk, 10, 5 + y0, 1, 1); }
       if (s.acc === 'headset') { r(c, dk, 3, 4 + y0, 1, 2); r(c, dk, 12, 4 + y0, 1, 2); r(c, dk, 4, 6 + y0, 1, 1); r(c, dk, 5, 7 + y0, 1, 1); }
@@ -154,7 +162,7 @@
       if (st === 'long') { r(c, H, 9, 7 + y0, 4, 3); r(c, H, 12, 3 + y0, 1, 4); }
       if (st === 'tail') { r(c, H, 12, 3 + y0, 1, 1); r(c, H, 13, 4 + y0, 1, 3); }
       r(c, shade(s.skin, -0.12), 9, 5 + y0, 1, 1); r(c, s.skin, 3, 5 + y0, 1, 1);
-      if (pose === 'sleep') r(c, dk, 4, 5 + y0, 2, 1); else r(c, dk, 5, 5 + y0, 1, 1);
+      if (shut) r(c, dk, 4, 5 + y0, 2, 1); else r(c, dk, 5, 5 + y0, 1, 1);
       if (s.acc === 'glasses') { r(c, dk, 4, 5 + y0, 1, 1); r(c, dk, 6, 5 + y0, 2, 1); }
       if (s.acc === 'headset') { r(c, dk, 9, 4 + y0, 1, 2); r(c, dk, 6, 7 + y0, 3, 1); }
     }
@@ -339,12 +347,14 @@
       W.byCode[t.code] = a; W.bots.push(a);
     });
     if (!W.me) { W.me = { code: 'me', name: 'MK', px: 13 * T, py: (ry + 1) * T, tx: 13, ty: ry + 1, dir: 0, path: [], moved: 0 }; }
-    W.me.sheet = sheetFor(ME, W.P);
+    W.me.sheet = sheetFor(meSpec(), W.P);
     if (!walkable(W.me.tx, W.me.ty)) { W.me.tx = 13; W.me.ty = ry + 1; W.me.px = 13 * T; W.me.py = (ry + 1) * T; W.me.path = []; }
     W.lightKey = '';
     drawBackground();
     buildNav();
   }
+  /** MK's look: the ME spec with any choices made in My look on this device. */
+  function meSpec() { var o = {}; try { o = JSON.parse(localStorage.getItem('mkc-world-me') || '{}') || {}; } catch (e) { o = {}; } return Object.assign({}, ME, o); }
   function home(a) { a.job = null; a.path = []; a.tx = a.home.x; a.ty = a.home.y; a.px = a.tx * T; a.py = a.ty * T; a.seated = true; a.ox = a.home.ox; a.sitDir = 0; a.dir = 0; a.carry = false; a.moved = 0; }
 
   /** The name of the room a tile is in, for the sign that slides in when MK enters it. */
@@ -464,6 +474,9 @@
     needs.forEach(function (n) { if (n.bot) per[n.bot] = (per[n.bot] || 0) + 1; });
     W.needN = needs.length; W.needUrgent = needs.some(function (n) { return n.urgent; });
     W.gateN = needs.filter(function (n) { return n.src === 'gate'; }).length;
+    if (W.lastNeedN != null && W.needN > W.lastNeedN && performance.now() - W.born > 8000) W.banner = { text: 'NEW FOR YOU +' + (W.needN - W.lastNeedN), at: performance.now() };
+    W.lastNeedN = W.needN;
+    var runs = W.api.runs ? W.api.runs() : { today: [], tomorrow: [] }; W.today = runs.today || []; W.soon = (runs.today || []).concat(runs.tomorrow || []);
     var events = W.api.events() || [], now = Date.now(), hr = nyHour();
     W.quiet = hr < 6; W.hour = hr;
     W.bots.forEach(function (a) {
@@ -473,6 +486,8 @@
       a.mood = st === 'paused' ? 'sleep' : /^(failing|missing|silent)$/.test(st) ? 'alert' : st === 'building' ? 'build' : W.api.talking(a.code) ? 'talk' : W.quiet ? 'sleep' : fresh ? 'work' : 'idle';
       a.needs = per[a.code] || 0;
       a.emote = a.mood === 'alert' ? 'x' : a.needs ? '!' : (a.mood === 'work' || a.mood === 'talk') ? '.' : a.mood === 'sleep' ? 'z' : '';
+      var nx = W.soon.filter(function (x) { return x.bot === a.code && x.due > now; })[0];
+      a.next = nx ? nx.due : 0;
       a.state = W.api.stateLabel(st) || ''; a.said = h && h.said ? String(h.said) : (last ? String(last.what || '') : '');
       if ((a.mood === 'sleep' || a.mood === 'build') && a.job && a.job.phase !== 'back') { freeMeetSeat(a); goHome(a); }
     });
@@ -488,13 +503,14 @@
     }
     var dk = W.P.scheme + '|' + skyOf(hr); if (dk !== W.bgKey) drawBackground();
     lights();
-    updateNav(); showFacing(true);
+    updateNav(); if (!W.dialog) showFacing(true);
     if (W.quick) draw(performance.now());
   }
   /** A live event from the hub: a bot that finished reports to its lead; a draft goes to MK's tray; a failure flashes. */
   function event(row) {
     if (!W || !row) return;
     var a = W.byCode[row.bot]; if (!a) return;
+    if (SPEAK[row.kind]) a.speech = { text: SPEAK[row.kind], until: Date.now() + 5000 };
     if (row.kind === 'fail' || row.kind === 'flag') a.flash = { emote: row.kind === 'fail' ? 'x' : '!', until: Date.now() + 8000 };
     if (W.quick || !W.on || a.job || a.mood === 'sleep') return;
     if (row.kind === 'done') { var lead = W.byCode[a.t.lead]; if (lead) errand(a, tilesOf(lead.home.desk), 2400, { emote: '.' }); }
@@ -596,9 +612,10 @@
     } else if (ob.kind === 'term') {
       var g = P.good; r(c, g, X + 4, Y + 7, 2, 2); r(c, g, X + 7, Y + 5, 2, 4); r(c, g, X + 10, Y + 3, 2, 6); if (blink) r(c, P.glow, X + 3, Y + 2, 2, 1);
     } else if (ob.kind === 'tv') {
-      var ev = (W.api.events() || []).slice(0, 6);
-      ev.forEach(function (e, k) { var col = e.kind === 'fail' ? P.bad : e.kind === 'done' ? P.good : e.kind === 'draft' ? P.amber : P.glow; r(c, col, X + 4, Y + 3 + k * 1.6 | 0, 6 + (hash(e.id || k) % 16), 1); });
-      if (!ev.length) r(c, P.glow, X + 4, Y + 6, 4, 1);
+      // today's run board: one square per run, in time order
+      var runs = W.today || [], pitch = runs.length > 27 ? 2 : 3, per = Math.floor(27 / pitch) + 1;
+      runs.slice(-per * 3).forEach(function (x, k) { r(c, runColor(x.state, now), X + 3 + (k % per) * pitch, Y + 3 + Math.floor(k / per) * 3, 2, 2); });
+      if (!runs.length) r(c, P.glow, X + 4, Y + 6, 4, 1);
     } else if (ob.kind === 'clock') {
       var d = new Date(), hh = (W.hour == null ? d.getHours() : W.hour) % 12, mm = d.getMinutes(), cx = X + 8, cy = Y + 7;
       var ha = (hh + mm / 60) / 12 * Math.PI * 2, ma = mm / 60 * Math.PI * 2, k;
@@ -607,8 +624,21 @@
       r(c, P.bad, cx, cy, 1, 1);
     }
   }
+  function runColor(st, now) {
+    var P = W.P;
+    if (/^(ok|nothing|reported)$/.test(st)) return P.good;
+    if (/^(running|due)$/.test(st)) return W.quick || Math.floor(now / 500) % 2 ? P.amber : shade(P.amber, -0.4);
+    if (/^(failed|stalled|missed)$/.test(st)) return P.bad;
+    if (st === 'unseen') return shade(P.bad, -0.35);
+    return P.metalD;
+  }
   function poseOf(a, now) {
-    if (a.seated) return a.mood === 'sleep' ? 'sleep' : (a.mood === 'work' || a.mood === 'talk') && !W.quick ? (Math.floor(now / 260 + a.seed) % 2 ? 'sit1' : 'sit2') : 'sit1';
+    if (a.seated) {
+      if (a.mood === 'sleep') return 'sleep';
+      if (W.quick) return 'sit1';
+      if (a.mood === 'work' || a.mood === 'talk') return Math.floor(now / 260 + a.seed) % 2 ? 'sit1' : 'sit2';
+      return (now + a.seed * 977) % 5200 < 150 ? 'blink' : 'sit1';
+    }
     if (a.path && a.path.length && !W.quick) { var ph = Math.floor(a.moved / 8) % 4, k = ph === 0 ? 1 : ph === 2 ? 2 : 0; return (a.carry ? 'carry' : k ? 'walk' : 'stand') + (a.carry ? k : k ? k : ''); }
     return a.carry ? 'carry0' : 'stand';
   }
@@ -642,7 +672,7 @@
     c.save(); c.translate(-cam.x, -cam.y);
     list.forEach(function (it) { if (it.ob) drawObj(c, it.ob, now); else drawActor(c, it.a, now); });
     if (W.shade) c.drawImage(W.shade, cam.x, cam.y, vw, vh, cam.x, cam.y, vw, vh);
-    W.bots.forEach(function (a) { drawEmote(c, a, now); if (!a.seated) drawTag(c, a); });
+    W.bots.forEach(function (a) { drawEmote(c, a, now); if (a.speech && a.speech.until > Date.now()) drawSpeech(c, a); else if (!a.seated) drawTag(c, a); });
     if (W.target && W.me.path.length) { var tx0 = W.target[0] * T, ty0 = W.target[1] * T, o = W.quick ? 0 : Math.floor(now / 250) % 2; [[0, 0], [12, 0], [0, 12], [12, 12]].forEach(function (q) { r(c, W.P.amber, tx0 + q[0] + (q[0] ? -o : o), ty0 + q[1] + (q[1] ? 3 - o : o), 4, 1); r(c, W.P.amber, tx0 + q[0] + (q[0] ? 3 - o : o), ty0 + q[1] + (q[1] ? -o : o), 1, 4); }); }
     // a small marker on the tile MK faces when something can be opened there
     var f = facing(); if (f && !W.me.path.length) { var mx = (W.me.tx + DX[W.me.dir]) * T, my = (W.me.ty + DY[W.me.dir]) * T; r(c, W.P.amber, mx + 6, my - 2 + (W.quick ? 0 : Math.floor(now / 300) % 2), 4, 2); r(c, W.P.amber, mx + 7, my + (W.quick ? 2 : 2 + Math.floor(now / 300) % 2), 2, 1); }
@@ -653,6 +683,12 @@
       if (age > 1900 && !W.quick) W.banner = null;
       else { var bt = W.banner.text, bw = bt.length * 4 + 7, sl = W.quick ? 0 : Math.max(0, 12 - Math.floor(age / 12)) + (age > 1700 ? Math.floor((age - 1700) / 12) : 0); r(c, W.P.line, 3, 3 - sl, bw + 2, 12); r(c, W.P.paper, 4, 4 - sl, bw, 10); r(c, W.P.line, 5, 5 - sl, bw - 2, 8); text(c, bt, 8, 7 - sl, W.P.paper); }
     }
+  }
+  /** What a bot just did, in a pixel speech bubble over its head (over its emote when it has one). */
+  function drawSpeech(c, a) {
+    var s = a.speech.text, P = W.P, p = posOf(a), w = s.length * 4 + 3, x = Math.max(W.cam.x + 1, Math.min(W.cam.x + W.cols * T - w - 2, p.x + 8 - Math.round(w / 2))), y = p.y - ((a.bubble || a.emote) ? 20 : 11);
+    r(c, P.line, x - 1, y - 1, w + 2, 9); r(c, P.paper, x, y, w, 7); r(c, P.line, p.x + 7, y + 8, 2, 1); r(c, P.paper, p.x + 7, y + 7, 2, 1);
+    text(c, s, x + 2, y + 1, s === 'FAILED' || s === 'FLAGGED' ? P.bad : s === 'DONE' ? shade(P.good, -0.2) : P.line);
   }
   /** A walking bot's name above its head (above its bubble when it has one). */
   function drawTag(c, a) {
@@ -722,6 +758,10 @@
     if (ob.owner && W.byCode[ob.owner]) return thingOfBot(W.byCode[ob.owner]);
     var tiles = ob.id === 'cabinet' || ob.id === 'tray' ? [].concat.apply([], objectById(ob.id).map(tilesOf)) : tilesOf(ob);
     var sub = ob.hint, said = '';
+    if (ob.id === 'hub' && W.today && W.today.length) {
+      var t = W.today, cnt = function (re) { return t.filter(function (x) { return re.test(x.state); }).length; };
+      sub = 'Today: ' + cnt(/^(ok|nothing|reported)$/) + ' done, ' + cnt(/^(running|due)$/) + ' due, ' + cnt(/^upcoming$/) + ' to come' + (cnt(/^(failed|stalled|missed|unseen)$/) ? ', ' + cnt(/^(failed|stalled|missed|unseen)$/) + ' missed or failed' : '') + '. A opens Live activity.';
+    }
     if (ob.id === 'hanger' && W.gateN) sub = W.gateN + (W.gateN === 1 ? ' ask waits' : ' asks wait') + ' at the gate. A opens the Hanger.';
     if (ob.id === 'tray') sub = W.needN ? W.needN + ' waiting' + (W.needUrgent ? ', some urgent' : '') + '. A opens Needs you.' : 'Nothing waits on you. A opens Needs you.';
     if (ob.id === 'cabinet' || ob.id === 'phones') {
@@ -740,9 +780,31 @@
   function facing() { return thingAt(W.me.tx + DX[W.me.dir], W.me.ty + DY[W.me.dir]); }
   function use(th) {
     if (!th) return;
+    if (th.bot) { talkTo(th.bot); return; }
     say(th.label, th.sub, th.said);
-    if (th.bot) W.api.open(th.bot.code); else if (th.ob && th.ob.open) W.api.open(th.ob.open);
+    if (th.ob && th.ob.open) W.api.open(th.ob.open);
     if (W.quick) draw(performance.now());
+  }
+  function etTime(ms) {
+    var d = new Date(ms), o = { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }, day = new Intl.DateTimeFormat('en-US', { day: 'numeric', timeZone: 'America/New_York' });
+    var t = d.toLocaleTimeString('en-US', o); return day.format(d) === day.format(new Date()) ? t : d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' }) + ' ' + t;
+  }
+  /** A little talk with a bot: who, how it is, its last line and next run, then Open desk, Chat or Close. */
+  function talkTo(a) {
+    var sub = [a.title, a.state, a.needs ? a.needs + ' waiting on you' : '', a.next ? 'next run ' + etTime(a.next) : ''].filter(Boolean).join(' · ');
+    say(a.name, sub, a.said);
+    W.dialog = a.code;
+    choices([
+      { label: 'Open desk', icon: 'external', fn: function () { endTalk(); W.api.open(a.code); } },
+      { label: 'Chat', icon: 'chat', fn: function () { endTalk(); W.api.talk(a.code); } },
+      { label: 'Close', icon: 'x', fn: function () { endTalk(); showFacing(); } }
+    ]);
+    if (W.quick) draw(performance.now());
+  }
+  function endTalk() { W.dialog = null; choices([]); }
+  function choices(list) {
+    var box = W.box.c; box.textContent = ''; box.hidden = !list.length;
+    list.forEach(function (o, i) { var b = document.createElement('button'); b.type = 'button'; b.className = i ? 'wch' : 'wch first'; W.api.label(b, o.icon, o.label); b.addEventListener('click', o.fn); box.appendChild(b); });
   }
   /** Walk MK next to a thing, then open it. */
   function goUse(th) {
@@ -755,11 +817,13 @@
   }
   function walkMe(p) {
     var me = W.me;
+    if (W.dialog) endTalk();
     if (W.quick) { if (p.length) { var last = p[p.length - 1]; me.tx = last[0]; me.ty = last[1]; me.px = me.tx * T; me.py = me.ty * T; if (p.length > 1) { var pr = p[p.length - 2]; me.dir = last[0] > pr[0] ? 3 : last[0] < pr[0] ? 2 : last[1] < pr[1] ? 1 : 0; } } me.path = []; arrive(me); draw(performance.now()); return; }
     me.path = p; me.moved = 0; W.target = p.length > 1 ? p[p.length - 1] : null; if (!p.length) arrive(me); kick();
   }
   function tryStep(d) {
     var me = W.me, nx = me.tx + DX[d], ny = me.ty + DY[d];
+    if (W.dialog) endTalk();
     me.dir = d;
     if (!walkable(nx, ny) || botAt(nx, ny)) { showFacing(); if (W.quick) draw(performance.now()); return false; }
     W.pending = null; walkMe([[nx, ny]]); return true;
@@ -770,8 +834,15 @@
     if (me.dir !== d) { me.dir = d; showFacing(); if (W.quick) draw(performance.now()); return; }
     tryStep(d);
   }
-  function pressA() { var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press A.', ''); }
-  function pressB() { W.api.open('tray'); say('Needs you', W.needN ? W.needN + ' waiting.' : 'Nothing waits on you.', ''); }
+  function pressA() {
+    if (W.dialog) { var f = W.box.c.querySelector('button'); if (f) f.click(); return; }
+    var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press A.', '');
+  }
+  function pressB() {
+    if (W.menuOn) { menu(false); return; }
+    if (W.dialog) { endTalk(); showFacing(); return; }
+    W.api.open('tray'); say('Needs you', W.needN ? W.needN + ' waiting.' : 'Nothing waits on you.', '');
+  }
   /** The text box: what MK faces. A quiet call (a data refresh) only refreshes the box if it still shows that thing. */
   function showFacing(quietly) {
     var th = facing();
@@ -859,6 +930,49 @@
     W.bots.forEach(function (a) { var b = W.navBots[a.code]; if (b) b.textContent = a.name + ', ' + [a.title, a.state, a.needs ? a.needs + ' waiting on you' : ''].filter(Boolean).join(', '); });
     if (W.navNeeds) W.navNeeds.textContent = 'Needs you' + (W.needN ? ', ' + W.needN + ' waiting' : '');
   }
+  /** The Start menu: Needs you, Go to a person, every list, My look and the map, as a pixel box over the screen. */
+  function menu(on, page) {
+    W.menuOn = !!on; W.menu.hidden = !on; W.startBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (!on) { W.cv.focus({ preventScroll: true }); return; }
+    var m = W.menu, add = function (icon, label, fn, cls) { var b = document.createElement('button'); b.type = 'button'; if (cls) b.className = cls; W.api.label(b, icon, label); b.addEventListener('click', fn); m.appendChild(b); return b; };
+    m.textContent = '';
+    if (page === 'go') {
+      m.appendChild(Object.assign(document.createElement('strong'), { textContent: 'Go to' }));
+      W.bots.forEach(function (a) { add(a.needs ? 'inbox' : 'chevR', a.name + (a.needs ? ' (' + a.needs + ')' : ''), function () { menu(false); goUse(thingOfBot(a)); }); });
+      add('chevL', 'Back', function () { menu(true); }, 'wback');
+    } else if (page === 'look') {
+      m.appendChild(Object.assign(document.createElement('strong'), { textContent: 'My look' }));
+      var cur = meSpec();
+      [['skin', 'Skin'], ['hair', 'Hair'], ['style', 'Style'], ['shirt', 'Shirt']].forEach(function (k) {
+        var row = document.createElement('div'), list = LOOKS[k[0]], i = Math.max(0, list.indexOf(cur[k[0]])); row.className = 'wlook';
+        var lab = document.createElement('span'); lab.textContent = k[1]; row.appendChild(lab);
+        var sw = document.createElement('span'); sw.className = 'wsw'; if (k[0] === 'style') sw.textContent = cur.style; else sw.style.background = cur[k[0]]; row.appendChild(sw);
+        [[-1, 'chevL', 'previous'], [1, 'chevR', 'next']].forEach(function (d) {
+          var b = document.createElement('button'); b.type = 'button'; W.api.label(b, d[1], ''); b.setAttribute('aria-label', k[1] + ', ' + d[2]);
+          b.addEventListener('click', function () {
+            var o = {}; try { o = JSON.parse(localStorage.getItem('mkc-world-me') || '{}') || {}; } catch (e) { o = {}; }
+            o[k[0]] = list[(i + d[0] + list.length) % list.length];
+            try { localStorage.setItem('mkc-world-me', JSON.stringify(o)); } catch (e) { /* this device only */ }
+            W.me.sheet = sheetFor(meSpec(), W.P); draw(performance.now()); menu(true, 'look');
+            var again = W.menu.querySelector('[aria-label="' + k[1] + ', ' + d[2] + '"]'); if (again) again.focus();
+          });
+          row.appendChild(b);
+        });
+        m.appendChild(row);
+      });
+      add('chevL', 'Back', function () { menu(true); }, 'wback');
+    } else {
+      add('inbox', 'Needs you' + (W.needN ? ' (' + W.needN + ')' : ''), function () { menu(false); W.api.open('tray'); });
+      add('chevR', 'Go to…', function () { menu(true, 'go'); });
+      [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board']].forEach(function (x) {
+        add(x[0], x[2], function () { menu(false); W.api.open(x[1]); });
+      });
+      add('sliders', 'My look', function () { menu(true, 'look'); });
+      add('map', W.mini ? 'Hide the map' : 'Show the map', function () { W.mapBtn.click(); menu(true); });
+      add('x', 'Close', function () { menu(false); }, 'wback');
+    }
+    var first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
+  }
   function padButton(api, cls, icon, label, d) {
     var b = document.createElement('button'); b.type = 'button'; b.className = cls; api.label(b, icon, ''); b.setAttribute('aria-label', label);
     b.addEventListener('pointerdown', function (ev) {
@@ -876,7 +990,7 @@
   function mount(api) {
     if (W) return W.face;
     var host = api.host, P = palette();
-    W = { api: api, host: host, P: P, art: {}, met: {}, on: false, quick: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) };
+    W = { api: api, host: host, P: P, art: {}, met: {}, on: false, born: performance.now(), today: [], soon: [], quick: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) };
     host.textContent = '';
     W.screen = document.createElement('div'); W.screen.className = 'wscreen';
     W.cv = document.createElement('canvas'); W.cv.tabIndex = 0; W.cv.setAttribute('role', 'img');
@@ -885,12 +999,13 @@
     var box = document.createElement('div'); box.className = 'wbox';
     W.box = { h: document.createElement('strong'), s: document.createElement('span'), q: document.createElement('em'), sr: document.createElement('p') };
     W.box.sr.className = 'wsr'; W.box.sr.setAttribute('aria-live', 'polite');
-    [W.box.h, W.box.s, W.box.q].forEach(function (n) { n.setAttribute('aria-hidden', 'true'); box.appendChild(n); }); box.appendChild(W.box.sr); host.appendChild(box);
+    [W.box.h, W.box.s, W.box.q].forEach(function (n) { n.setAttribute('aria-hidden', 'true'); box.appendChild(n); }); box.appendChild(W.box.sr);
+    W.box.c = document.createElement('div'); W.box.c.className = 'wchoices'; W.box.c.hidden = true; box.appendChild(W.box.c); host.appendChild(box);
     // the Map button over the screen's corner; the choice is kept on this device
     try { W.mini = localStorage.getItem('mkc-world-map') === '1'; } catch (e) { W.mini = false; }
     var mapBtn = document.createElement('button'); mapBtn.type = 'button'; mapBtn.className = 'wmap'; api.label(mapBtn, 'map', ''); mapBtn.setAttribute('aria-label', 'Show the whole floor'); mapBtn.setAttribute('aria-pressed', W.mini ? 'true' : 'false');
     mapBtn.addEventListener('click', function () { W.mini = !W.mini; mapBtn.setAttribute('aria-pressed', W.mini ? 'true' : 'false'); try { localStorage.setItem('mkc-world-map', W.mini ? '1' : '0'); } catch (e) { /* this device only */ } draw(performance.now()); });
-    W.screen.appendChild(mapBtn);
+    W.screen.appendChild(mapBtn); W.mapBtn = mapBtn;
     var pad = document.createElement('div'); pad.className = 'wpad';
     var dp = document.createElement('div'); dp.className = 'dpad';
     [['up', 'chevU', 'Walk up', 1], ['left', 'chevL', 'Walk left', 2], ['right', 'chevR', 'Walk right', 3], ['down', 'chevD', 'Walk down', 0]].forEach(function (x) { dp.appendChild(padButton(api, 'dp-' + x[0], x[1], x[2], x[3])); });
@@ -903,6 +1018,15 @@
       w.appendChild(b); w.appendChild(cap); ab.appendChild(w);
     });
     pad.appendChild(ab); host.appendChild(pad);
+    var sys = document.createElement('div'); sys.className = 'wsys';
+    var startBtn = document.createElement('button'); startBtn.type = 'button'; startBtn.className = 'wstart'; api.label(startBtn, 'more', 'Start'); startBtn.setAttribute('aria-label', 'Menu (Start)'); startBtn.setAttribute('aria-expanded', 'false');
+    startBtn.addEventListener('click', function () { menu(!W.menuOn); }); sys.appendChild(startBtn); host.appendChild(sys); W.startBtn = startBtn;
+    W.menu = document.createElement('div'); W.menu.className = 'wmenu'; W.menu.hidden = true; W.menu.setAttribute('role', 'dialog'); W.menu.setAttribute('aria-label', 'World menu'); W.screen.appendChild(W.menu);
+    W.menu.addEventListener('keydown', function (ev) {
+      var bs = Array.prototype.slice.call(W.menu.querySelectorAll('button')), i = bs.indexOf(document.activeElement);
+      if (ev.key === 'Escape') { ev.preventDefault(); menu(false); }
+      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); var n = bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]; if (n) n.focus(); }
+    });
     W.nav = document.createElement('nav'); W.nav.className = 'wnav'; W.nav.setAttribute('aria-label', 'People and places in the office world'); host.appendChild(W.nav);
     // input
     W.cv.addEventListener('click', function (ev) {
@@ -925,7 +1049,7 @@
     });
     W.cv.addEventListener('keydown', function (ev) {
       var d = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3 }[ev.key];
-      if (d != null) { ev.preventDefault(); stepMe(d); } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pressA(); } else if (ev.key === 'b' || ev.key === 'B') { ev.preventDefault(); pressB(); }
+      if (d != null) { ev.preventDefault(); stepMe(d); } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pressA(); } else if (ev.key === 'b' || ev.key === 'B' || ev.key === 'Escape') { ev.preventDefault(); pressB(); } else if (ev.key === 'm' || ev.key === 'M') { ev.preventDefault(); menu(true); }
     });
     document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else if (W.on) { sync(); kick(); } });
     // Off screen (scrolled down to the sheet on a phone) the world stops too.
