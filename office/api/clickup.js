@@ -56,6 +56,8 @@
  *                   team and create. A uuid id is an item in MKC Core's Work space. On MKC Core
  *                   nothing falls back to ClickUp: if Core can't answer, the office says so.
  *   v7.1 2026-12-14 On MKC Core, a team answer without waiting[] means none, not a ClickUp read.
+ *   v8  2026-12-15 needs and answer: the Needs you inbox and MK's answers, through MKC Core's door
+ *                   (sql/025). The office always sends them on MKC Core; ClickUp never answers them.
  */
 const { send, member, body, secret } = require('./_lib');
 const CRM = require('./_crm');
@@ -119,7 +121,7 @@ function read(token, path) { return cu(token, 'GET', path); }
 function dayOf(ms) { const n = Number(ms); return n ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(n)) : ''; }
 
 /** MKC Core's office door. On only when OFFICE_CORE_KEY is set. */
-const CORE_OPS = ['team', 'task', 'comments', 'update', 'comment', 'create'];
+const CORE_OPS = ['team', 'task', 'comments', 'update', 'comment', 'create', 'needs', 'answer'];
 function coreKey() { const k = secret('OFFICE_CORE_KEY'); return k.length >= 32 ? k : ''; }
 function coreUrl() { return (secret('MKC_CORE_URL') || 'https://frontrow-manager.mkcworkspace.com').replace(/\/+$/, '') + '/api/core-office'; }
 
@@ -170,6 +172,18 @@ async function viaCore(op, b, me) {
     if (op === 'task') return { status: 200, body: { linked: true, source: 'mkc-core', item: r.data.item } };
     const list = Array.isArray(r.data.item.comments) ? r.data.item.comments.slice().reverse() : [];
     return { status: 200, body: { linked: true, source: 'mkc-core', comments: list.slice(0, 50).map((x) => ({ text: String(x.body || '').slice(0, 2000), date: Date.parse(x.at) || null, by: String(x.author || '') })) } };
+  }
+  // Needs you (MKC Core sql/025): every open question and approval, and MK's answers to them.
+  if (op === 'needs') {
+    const r = await core({ op: 'needs' });
+    if (!r.ok || !r.data || !Array.isArray(r.data.items)) return { status: r.status && r.status !== 200 ? r.status : 502, body: { message: (r.data && r.data.message) || 'MKC Core did not return what needs you. It will be tried again.' } };
+    return { status: 200, body: { linked: true, source: 'mkc-core', ready: Boolean(r.data.ready), items: r.data.items.slice(0, 300) } };
+  }
+  if (op === 'answer') {
+    if (!isCoreId(b.id)) return { status: 400, body: { message: 'That isn’t a question in MKC Core.' } };
+    const r = await core({ op: 'answer', id: String(b.id), action: String(b.action || 'answer').slice(0, 12), text: String(b.text || '').slice(0, 4000), actor });
+    if (r.status === 0) return { status: 502, body: { message: 'MKC Core did not answer, so it is not known whether your answer was saved. Check the item before trying again.' } };
+    return { status: r.status, body: Object.assign({ source: 'mkc-core' }, r.data || { message: 'MKC Core gave no answer.' }) };
   }
   // update, comment, create
   const payload = op === 'update' ? { op, id: String(b.id || ''), change: String(b.change || ''), value: String(b.value || ''), actor }

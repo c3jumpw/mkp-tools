@@ -25,6 +25,7 @@
     v22 2026-12-15  The Grok kit on each bot's page; log_run through the Hanger (office_bridge_run).
     v23 2026-12-15  The rule book in the Hanger (office_rules): everyone's, each team's and each bot's rules.
     v24 2026-12-15  The team contract on MKC Core: routing map and office_log_run, no ClickUp Run Log.
+    v25 2026-12-15  Needs you: one inbox for every question and approval; an item's activity; answers in sync with Claude Duet (office_needs_you, MKC Core sql/025).
 -->
 # Office MKP
 
@@ -139,7 +140,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, and (once approved) `office_bridge_run` and `office_rules`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, and (once approved) `office_needs_you`. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -157,6 +158,7 @@ review before it is applied.
 | `office_finds` | The Hanger's finds (after `office_hanger`): something a scout bot thinks is worth MK's look (`kind` lead, idea, issue, opportunity, content or other), a title, a summary, an https `source` and a `score`. `state` new, picked or dismissed; a pick names the `worker` and the `directive_id` of its brief. Picking goes through `office_find_pick()`, so a find and its brief never part |
 | `office_gates` | The approval gate (after `office_hanger`): a bot's ask before an action that changes the world outside the office: the `action`, where (`target`), what will change (`detail`), an https `proof` link and the `risk` of undoing it. `state` waiting, approved, denied, expired or used. A trigger refuses a rewrite of the ask, a decision on an expired ask and any jump in state; a yes is used once. Each ask expires after three days |
 | `office_rules` | The rule book (after `office_rules`): one row per rule, for `all`, a lead's team (`team:pa`, `team:ea`) or one bot's code, with a `topic` (work, usage, safety, team, role), a title, the rule, its `sort` and `active`. Bots read the active rules that apply to them at the start of every run; `read_my_desk` returns them as `rules` |
+| `office_inbox_gates` | A view (after `office_needs_you`): the asks still waiting at the gate, soonest to expire first, urgent within 24 hours of expiring. Claude Duet reads it; `office_gate_answer(id, approve\|deny, note, source)` records MK's yes or no from Duet (`office_gates.answer_source`), and a decided ask answers `already` |
 | `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
@@ -277,6 +279,38 @@ holds the working parts:
   every run in one call, as Claude bots' `office_log_run()` does, so the
   Activity hub counts Hanger runs as done, failed or missed. Its runs carry
   routine `hanger`.
+
+## Needs you
+
+Since MKC Core's sql/025 an item's updates are its **activity**: each bot
+finding is its own comment (`core.office_post`) with a bold one-line headline
+that names the person or company, up to three bullets, and a tag when it needs
+MK: **Question**, **Approval** or **FYI**. An item's description stays at three
+lines: what it is, who owns it, when it is due.
+
+**Needs you** (the tile, and MK's desk in the room) is the one inbox: every
+open question and approval in MKC Core, the asks waiting at the Hanger's gate,
+and what MK's chats left for him, urgent first (red **Overdue** past 48 hours,
+**Urgent** with a deadline in the next 72; a gate ask within 24 hours of
+expiring), then by deadline, then oldest. Each card shows who asked, how long
+ago, the headline, the bullets, who or what it is about, the item it came from
+and its deadline, with **Answer**, **Approve**, **Skip** and **Resolve** right
+on it (the gate keeps its own **Approve** and **Deny**; a hard-to-undo ask takes
+a second tap). An answer goes through MKC Core's `core.office_answer` with
+source `office`; Claude Duet answers through the same function with source
+`duet`, so a question answered in one place leaves the other. Items still
+marked waiting on MK from before the feed sit in their own fold.
+
+Tap where a card came from to open the **item**: its short description, owner,
+due date and state, then its activity newest first. An answered question folds
+to one line (who, when, where, what) and opens to the original. Duty items
+(a bot's recurring runs) show when they run, or **Run missed** once their run
+is two hours late; MKC Core archives one still open after 24 hours, and
+Sloane's morning brief lists every Needs you item older than 24 hours and every
+missed run (the `brief` row of `core.office_open('ea')`). A bot reads MK's
+answers in `core.office_open` (rows with `"type": "answer"`), acts within its
+rules, and marks each with `core.office_ack_answer`. An answer is never the
+gate: anything that sends, pays, signs or deletes still asks there.
 
 ## The rule book
 
@@ -524,6 +558,11 @@ built on Claude and for bots built on outside tools. The hiring desk writes
 this contract into the build prompt it produces.
 
 ## Known limits
+
+- Needs you needs MKC Core's sql/025 and, for Duet's side of the gate, the
+  `office_needs_you` migration. Before sql/025 the inbox lists only the items
+  marked waiting on MK. Run drafts and flags stay on each bot's Activity tab;
+  bots post what needs MK as questions and approvals.
 
 - The team's work lives in MKC Core. Without `OFFICE_CORE_KEY` the office
   cannot read it, and the team's lists stay empty. `CLICKUP_TOKEN` is still

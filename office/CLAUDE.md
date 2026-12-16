@@ -94,6 +94,10 @@ prompt line that tells a bot where to file a request, so a move to MKC Core
 stays a change to the table and that one adapter. `allWaiting()` is the one
 list of what waits on MK; add a new source there (in `waitingOn()` and
 `pendingFor()`) and keep its dedupe by ClickUp id and by `normText()`.
+On MKC Core that one list is `needsYou()` (Needs you): MKC Core's questions
+and approvals (`core.office_inbox_sync`), the gate and the chats. A new source
+goes there. Answers go through `core.office_answer` (source `office`), the
+same function Claude Duet calls (source `duet`), so neither place asks twice.
 
 A conversation held in a Claude chat enters the office only through the
 office-log prompt (`logPrompt()` in `app.js`): it writes rows marked
