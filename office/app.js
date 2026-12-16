@@ -146,6 +146,12 @@
  *                   team and for each bot, kept by MK, started from the plan's rules. Every bot reads the rules
  *                   that apply to it at the start of a run (rulesLines() for Claude bots; read_my_desk for the
  *                   rest), and where the rule book and a prompt differ, the rule book wins.
+ *   v30 2026-12-15  Needs you (MKC Core sql/025): one inbox for every question and approval (Core's asks,
+ *                   the gate, the chats), urgent first, with Answer, Approve, Skip and Resolve on the card;
+ *                   answers go through MKC Core's office_answer, the same place Claude Duet answers. An item
+ *                   opens to its activity, newest first, answered asks folded. Duty items show when they run
+ *                   or Run missed. The contract asks for one finding per comment (core.office_post) and for
+ *                   acting on MK's answers (core.office_ack_answer).
  * =========================================================================
  */
 (function () {
@@ -393,6 +399,7 @@
       CU = { state: CU.state === 'live' ? 'live' : 'error', tasks: CU.tasks, todos: CU.todos, staff: CU.staff, reports: CU.reports, reportsList: CU.reportsList, waiting: CU.waiting, more: CU.more, msg: e.message || '' };
     }
     digest();
+    await loadNeeds();
   }
   function stateOf(w) {
     var p = S.per[w], now = Date.now();
@@ -926,7 +933,10 @@
       var rm = el('div', 'rm');
       if (!who && t.list && t.list.name) rm.appendChild(el('span', 'tag', String(t.list.name).slice(0, 22)));
       var due = num(t.due_date), late = due && due < Date.now();
-      rm.appendChild(el('span', 'st' + (late ? ' bad' : isGoing(t.status) ? ' go' : ''), due ? (late ? 'was due ' : 'due ') + fmtDay(due) : String(t.status || '')));
+      // A duty item is the run's own (MKC Core sql/025): it shows when it runs, or that the run missed it.
+      if (t.duty) rm.appendChild(el('span', 'st' + (t.run_missed ? ' bad' : ''), t.run_missed ? 'Run missed' : due ? 'runs ' + fmt(due) : 'scheduled'));
+      else rm.appendChild(el('span', 'st' + (late ? ' bad' : isGoing(t.status) ? ' go' : ''), due ? (late ? 'was due ' : 'due ') + fmtDay(due) : String(t.status || '')));
+      if (t.source === 'core' && t.id) { var ob = ibtn('askbtn', 'activity', 'Activity'); ob.setAttribute('aria-label', 'Open the activity of ' + String(t.name || '').slice(0, 60)); ob.addEventListener('click', function () { openItem(t.id); }); rm.appendChild(ob); }
       var ab = ibtn('askbtn', 'chat', 'Ask / comment');
       ab.setAttribute('aria-label', 'Ask ' + WHO[owner].name + ' about this item or comment on it');
       ab.addEventListener('click', function () { askAbout(owner, t); });
@@ -1300,7 +1310,18 @@
   /** The Requests tab: what waits on MK from this member (answerable in place), then what MK asked of it. */
   function requestsInto(panel, w) {
     var m = WHO[w], wo = waitingOn(w), p = S.per[w];
-    panel.appendChild(el('h3', null, 'Waiting on you'));
+    if (taskSystem() === 'core') {
+      // On MKC Core this member's questions and approvals are its share of Needs you, answered the same way.
+      var mine = needsYou().filter(function (c) { return c.bot === w; });
+      panel.appendChild(el('h3', null, 'Needs you'));
+      if (!mine.length) panel.appendChild(el('p', 'empty', 'Nothing from ' + m.name + ' needs you.'));
+      else { var nu = el('ul', 'needs'); mine.forEach(function (c) { nu.appendChild(needCard(c)); }); panel.appendChild(nu); }
+      panel.appendChild(el('h3', null, 'Asked of ' + m.name));
+      if (needClickUp(panel)) return;
+      panel.appendChild(rowsOf(p.requests.filter(function (t) { return !isDone(t); }), 'Nothing asked of ' + m.name + ' right now. Tasks you approve from a recap land here.', w));
+      return;
+    }
+    panel.appendChild(el('h3', null, 'Needs you'));
     if (!wo.count) panel.appendChild(el('p', 'empty', 'Nothing from ' + m.name + ' is waiting on you.'));
     wo.approvals.forEach(function (x) {
       var box = el('div', 'card waitcard'); box.appendChild(setLabel(el('b'), 'check', x.list.length + (x.list.length === 1 ? ' change' : ' changes') + ' to approve'));
@@ -1365,7 +1386,16 @@
     var acts = el('div', 'rm'), ask = ibtn('askbtn', 'chat', 'Discuss with ' + WHO[owner].name); ask.addEventListener('click', function () { askAbout(owner, t); }); acts.appendChild(ask);
     if (/^https:\/\//.test(String(t.url || ''))) { var op = setLabel(el('a', 'open'), 'external', 'Open in ClickUp'); op.href = t.url; op.target = '_blank'; op.rel = 'noopener'; acts.appendChild(op); }
     host.appendChild(acts);
-    try { var d = await api('/api/clickup', { op: 'task', id: t.id }); doc.textContent = ''; mdInto(doc, (d.item && d.item.description) || 'This report has no text yet.'); }
+    try {
+      var d = await api('/api/clickup', { op: 'task', id: t.id }), it2 = d.item || {}, feed = it2.feed || [];
+      // Since MKC Core sql/025 a long report's text is its first comment, and each finding a comment of its own.
+      var full = feed.filter(function (e) { return /^Full text/.test(e.headline || '') && e.text; })[0];
+      var finds = feed.filter(function (e) { return e.headline && !/^Full text/.test(e.headline) && e.kind !== 'system'; }).reverse();
+      var md = full ? full.text : (it2.description || '');
+      if (finds.length) md += '\n\n## Updates\n' + finds.map(function (e) { return '- **' + e.headline + '**' + (e.bullets || []).map(function (b) { return ' · ' + b; }).join(''); }).join('\n');
+      doc.textContent = ''; mdInto(doc, md.trim() || 'This report has no text yet.');
+      if (feed.length && it2.id) { var fa = ibtn('askbtn', 'activity', 'Open the activity'); fa.addEventListener('click', function () { openItem(it2.id); }); acts.appendChild(fa); }
+    }
     catch (e) { doc.textContent = ''; doc.appendChild(el('p', 'empty', e.message || 'The report could not be opened.')); }
   }
   /** What a team member can affect: what it reads, what it may change on its own, what waits for MK, and what it never does. */
@@ -1387,7 +1417,7 @@
     function open(list) { return list.filter(function (t) { return !isDone(t); }); }
     var live = CU.state === 'live', tabs = [], team = isManager(w) ? Object.keys(WHO).filter(function (k) { return k !== w && !WHO[k].builtin && WHO[k].boss === w && WHO[k].reportsTo !== 'mk'; }) : [];
     if (!m.builtin) tabs.push(['setup', 'Setup', 'sliders', m.status === 'building' ? 1 : 0]);
-    tabs.push(['requests', 'Requests', 'inbox', waitingOn(w).count + (live ? open(p.requests).length : 0)]);
+    tabs.push(['requests', 'Requests', 'inbox', (taskSystem() === 'core' ? pendingCount(w) : waitingOn(w).count) + (live ? open(p.requests).length : 0)]);
     tabs.push(['projects', 'Projects', 'folder', live ? open(p.projects).length : 0]);
     tabs.push(['reports', 'Reports', 'slides', live ? p.reports.length : 0]);
     if (isManager(w)) tabs.push(['team', 'Team', 'todos', team.reduce(function (n, k) { return n + WHO[k].checklist.filter(function (c) { return WHO[k].status === 'active' && dutyState(k, c).level === 'bad'; }).length; }, 0)]);
@@ -1506,8 +1536,9 @@
 
   /** Everything waiting on MK, from the whole team and the task system, each item once. */
   function viewTray(body) {
+    if (taskSystem() === 'core') { viewNeeds(body); return; }
     var n = waitingTotal();
-    $('sheetTitle').textContent = 'Waiting on you'; $('sheetStamp').textContent = n ? n + ' open' : 'all clear';
+    $('sheetTitle').textContent = 'Needs you'; $('sheetStamp').textContent = n ? n + ' open' : 'all clear';
     body.appendChild(waitList(0));
     hangerDoor(body);
     if (CU.state !== 'live') { body.appendChild(el('h3', null, 'From ClickUp')); needClickUp(body); }
@@ -1737,7 +1768,7 @@
     });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
-    if (view !== 'tray' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && view !== 'hanger' && !WHO[view]) view = 'pa';
+    if (view !== 'tray' && view !== 'item' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && view !== 'hanger' && !WHO[view]) view = 'pa';
   }
   /** A bot's name for a log line: the team member, a retired member's old name, or its code. */
   function botName(c) { return (WHO[c] && WHO[c].name) || (RETIRED[c] ? RETIRED[c] + ' (retired)' : String(c || '').toUpperCase()); }
@@ -1817,7 +1848,9 @@
       '- Start of a session: read the routing map and the rule book (below), then your open items: select core.office_open(\'' + code + '\'); Act on requests and directives first.',
       '- While working: write only to your home project, the digital team\'s places in the routing map, and places MK names. Anything else (someone else\'s items, MK\'s own work) is a proposal: a line on today\'s Daily Sync with route proposal, acted on only after MK says yes.',
       '- End of a session: update your items with the call route bot-project names, close finished requests with a note saying what was done, then log the run with office_log_run (THE TEAM HUB below), and with route run-log if your code is registered in MKC Core. That log is how MK sees you working; the Activity hub flags a run that was due and never logged.',
-      '- Reports: anything you produce for MK to review is filed with route report, named "' + CODE + ' · Report · <title>", with the full report in its details and links to the work.',
+      '- Reports: anything you produce for MK to review is filed with route report, named "' + CODE + ' · Report · <title>", with a description of three lines at most (what it is, who owns it, when it is due) and the report as comments.',
+      '- Updates are activity, not description: post each finding as its own comment, one finding per comment, newest on top: select core.office_post(\'<item id>\', \'' + code + '\', \'<update|fyi|question|approval>\', $q$<one-line headline naming the person or company, e.g. Jovel: texted 9:17 AM, waiting since Dec 7>$q$, array[$q$<bullet>$q$], $q$<who or what it is about>$q$, \'<deadline YYYY-MM-DD or null>\'); At most 3 bullets, each under about 15 words. Use question or approval only when MK must answer, fyi when he must know.',
+      '- MK\'s answers: core.office_open lists them as rows with "type": "answer", from the office or Claude Duet. Act on each within these rules (an answer is never the gate: anything that sends, pays, signs or deletes still asks at the gate), then: select core.office_ack_answer(\'<question id>\', \'' + code + '\', $q$<what you did>$q$);',
       '- Checklist: your manager keeps a checklist of your duties, each with a key. Use the key as the job when you log a run, so the office can tick it off.',
       '- Client work: record every activity for a client on its CRM account with route client-activity, in the CRM\'s own format: "[LOG] <what you did> — ' + name + ' (AI assistant) | <date and time>". One call per session can list several activities, one per line.',
       '- Stay current with the office: read https://github.com/c3jumpw/mkp-tools/blob/main/office/README.md once a week, and whenever MK says the office changed.',
@@ -2603,7 +2636,7 @@
     '<g class="obj" data-open="tray" role="button" tabindex="0" aria-label="In-tray: waiting on you">' +
       '<path d="M200 402l6-20h84l6 20z" fill="var(--metal)"/><rect x="212" y="376" width="72" height="8" fill="var(--card)" stroke="var(--ink)"/><rect x="216" y="370" width="64" height="8" fill="var(--card)" stroke="var(--ink)"/>' +
       '<circle class="bd" id="sc-trayb" cx="298" cy="370" r="12" fill="var(--warn)"/><text class="bdt" id="sc-trayt" x="298" y="374" text-anchor="middle"></text>' +
-      '<rect class="hl" x="194" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="198" y="346" width="100" height="16" rx="8"/><text class="tagtxt" x="248" y="358" text-anchor="middle">Waiting on you</text></g>' +
+      '<rect class="hl" x="194" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="198" y="346" width="100" height="16" rx="8"/><text class="tagtxt" x="248" y="358" text-anchor="middle">Needs you</text></g>' +
     '</g></svg>';
   /* ---------- the org chart ---------- */
   var ORG_PLACE = { claude_scheduled: 'Claude, scheduled', claude_chat: 'Claude chat', office_app: 'Office app', outside_tool: 'Outside tool', grok: 'Grok' };
@@ -2847,6 +2880,13 @@
     return map;
   }
   function pendingFor(w, withSkipped) {
+    // On MKC Core: this member's share of Needs you. Its drafts and flags stay on its Activity tab.
+    if (taskSystem() === 'core') {
+      return needsYou(withSkipped).filter(function (c) { return c.bot === w; }).map(function (c) {
+        return { key: c.key, kind: 'need', icon: c.kind === 'approval' ? 'check' : 'info', n: 1, card: c, text: c.head,
+          meta: (ASK_LABEL[c.kind] || 'Question') + (c.from ? ' · ' + c.from : '') + (c.at ? ', ' + ago(c.at) : '') };
+      });
+    }
     var out = [], wo = waitingOn(w);
     wo.approvals.forEach(function (x) { out.push({ key: 'ap:' + x.id + ':' + x.list.length, kind: 'approve', icon: 'check', n: x.list.length, x: x,
       text: x.list.length + (x.list.length === 1 ? ' change' : ' changes') + ' to approve: ' + x.list.map(function (a) { return a.summary; }).slice(0, 2).join(' · '),
@@ -2854,7 +2894,7 @@
     wo.qs.forEach(function (q) { out.push({ key: 'q:' + q.conv.id + ':' + q.i, kind: 'question', icon: 'info', n: 1, q: q, text: q.cx.q,
       meta: 'A question from "' + (q.conv.title || 'a conversation') + '", ' + fmt(Date.parse(q.conv.ended_at || q.conv.started_at)) }); });
     wo.sync.forEach(function (t) { out.push({ key: 'sync:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'On the Daily Sync' }); });
-    wo.marked.forEach(function (t) { out.push({ key: 'cu:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'Waiting on you in ClickUp' + (t.list && t.list.name ? ', ' + t.list.name : '') }); });
+    wo.marked.forEach(function (t) { out.push({ key: 'cu:' + t.id, kind: 'sync', icon: 'inbox', n: 1, t: t, text: strip(t.name) || String(t.name || ''), meta: 'Waiting on you in ' + (t.source === 'core' ? 'MKC Core' : 'ClickUp') + (t.list && t.list.name ? ', ' + t.list.name : '') }); });
     wo.lines.forEach(function (l) { out.push({ key: 'rw:' + l.conv.id + ':' + l.i, kind: 'line', icon: 'info', n: 1, l: l, text: l.text, meta: 'From the chat "' + (l.conv.title || 'a chat') + '", ' + fmt(Date.parse(l.conv.ended_at || l.conv.started_at)) }); });
     // Asks at the gate (migration office_hanger): the bot is held until MK answers.
     HANGER.gates.forEach(function (g) {
@@ -2961,6 +3001,7 @@
     if (m.waitsOn) bubble('waits', (m.status === 'building' ? 'To finish setting me up, I need: ' : 'I run in full once you add: ') + m.waitsOn, m.status === 'building' ? 'Being built' : '');
     items.forEach(function (it) {
       var li = bubble('it', it.text, it.meta), acts = el('div', 'bact');
+      if (it.kind === 'need') { li.appendChild(needActions(it.card, li, function () { dropBubble(li, w); })); return; }
       if (it.kind === 'approve') {
         var ob = ibtn('askbtn', 'slides', it.x.conv ? 'Open the recap' : 'Open the desk');
         ob.addEventListener('click', function () { closePop(function () { openView(w); if (it.x.conv) openPast(w, it.x.conv); }); }); acts.appendChild(ob);
@@ -3610,8 +3651,262 @@
   function hubIssues() { return botHealth().filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length; }
   var HUBDAYS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3];
   /** The Activity hub: today at a glance, what waits on MK, each bot's health, the run board and the live feed. */
+  /* ---------- Needs you (MKC Core sql/025): one inbox for every question and approval, and an item's activity ---------- */
+  var NEEDS = { state: 'off', ready: false, items: [], at: 0, msg: '', done: {} };
+  var ITEMV = { id: null, item: null, state: 'idle', back: 'tray', msg: '' };
+  var ASK_LABEL = { question: 'Question', approval: 'Approval', fyi: 'FYI', waiting: 'Waiting' };
+  var ANSWERED = { answered: 'Answered', approved: 'Approved', denied: 'Denied', skipped: 'Skipped', resolved: 'Resolved' };
+  var VIA = { office: 'the office', duet: 'Claude Duet', core: 'MKC Core' };
+  var NEED_SOON = 72 * 3600e3, NEED_OLD = 48 * 3600e3;
+  /** Every open question and approval in MKC Core, once the office is on MKC Core. */
+  async function loadNeeds() {
+    if (!conf.clickup || taskSystem() !== 'core') { NEEDS.state = 'off'; NEEDS.items = []; return; }
+    try {
+      var d = await api('/api/clickup', { op: 'needs', system: 'core' });
+      NEEDS.items = Array.isArray(d.items) ? d.items : []; NEEDS.ready = Boolean(d.ready); NEEDS.state = 'live'; NEEDS.at = Date.now(); NEEDS.msg = '';
+    } catch (e) { NEEDS.state = NEEDS.state === 'live' ? 'live' : 'error'; NEEDS.msg = (e && e.message) || ''; }
+    // An answer stays on screen as sent for ten minutes, then only in the item's activity.
+    Object.keys(NEEDS.done).forEach(function (k) { if (Date.now() - NEEDS.done[k].at > 10 * 60e3) delete NEEDS.done[k]; });
+  }
+  /**
+   * Everything that needs MK, once each: MKC Core's questions and approvals (and the older items still
+   * marked waiting on him), the asks at the Hanger's gate, and what his chats left for him. Urgent first
+   * (older than 48 hours, or due within 72; a gate ask within 24 of expiring), then by deadline, then oldest.
+   */
+  function needsYou(withSkipped) {
+    var out = [], now = Date.now();
+    function add(c) { c.bullets = (c.bullets || []).filter(Boolean).map(function (b) { return String(b).slice(0, 220); }).slice(0, 3); out.push(c); }
+    if (NEEDS.state === 'live') NEEDS.items.forEach(function (x) {
+      if (NEEDS.done[x.id]) return;
+      add({ key: 'n:' + x.id, src: 'core', kind: ASK_LABEL[x.kind] ? x.kind : 'question', bot: x.bot || '', head: String(x.question || x.item || ''), about: x.about || '',
+        bullets: x.bullets, from: x.kind === 'waiting' ? '' : (x.item || ''), itemId: x.item_id, at: Date.parse(x.created_at) || 0, due: x.deadline ? Date.parse(x.deadline) || 0 : 0, x: x });
+    });
+    HANGER.gates.forEach(function (g) {
+      if (gateState(g) !== 'waiting') return;
+      add({ key: 'gate:' + g.id, src: 'gate', kind: 'approval', bot: g.bot, head: String(g.action || '').slice(0, 200), about: g.target || '',
+        bullets: [g.detail ? String(g.detail).replace(/\s+/g, ' ').slice(0, 200) : '', g.risk === 'high' ? 'Hard to undo' : ''],
+        from: 'The Hanger’s gate', at: Date.parse(g.created_at) || 0, due: g.expires_at ? Date.parse(g.expires_at) || 0 : 0, soon: 24 * 3600e3, g: g });
+    });
+    Object.keys(WHO).forEach(function (w) {
+      var wo = waitingOn(w);
+      wo.approvals.forEach(function (x) {
+        add({ key: 'ap:' + x.id + ':' + x.list.length, src: 'chat', kind: 'approval', bot: w, head: x.list.length + (x.list.length === 1 ? ' change' : ' changes') + ' to approve from a chat',
+          bullets: x.list.map(function (a) { return a.summary; }), from: x.conv ? x.conv.title || 'A chat' : 'A chat', at: Date.parse((x.list[0] || {}).created_at) || 0, due: 0, x: x });
+      });
+      wo.qs.forEach(function (q) { add({ key: 'q:' + q.conv.id + ':' + q.i, src: 'chat', kind: 'question', bot: w, head: q.cx.q, from: q.conv.title || 'A chat', at: Date.parse(q.conv.ended_at || q.conv.started_at) || 0, due: 0, q: q }); });
+      wo.lines.forEach(function (l) { add({ key: 'rw:' + l.conv.id + ':' + l.i, src: 'chat', kind: 'question', bot: w, head: l.text, from: l.conv.title || 'A chat', at: Date.parse(l.conv.ended_at || l.conv.started_at) || 0, due: 0, l: l }); });
+    });
+    out.forEach(function (c) {
+      c.overdue = (c.at > 0 && now - c.at > NEED_OLD) || (c.due > 0 && c.due < now);
+      c.urgent = c.overdue || (c.due > 0 && c.due - now < (c.soon || NEED_SOON));
+    });
+    if (!withSkipped) out = out.filter(function (c) { return !SKIP[c.key]; });
+    return out.sort(function (a, b) { return (b.urgent - a.urgent) || ((a.due || Infinity) - (b.due || Infinity)) || (a.at - b.at); });
+  }
+  /** A small round face: a team member's, or initials (MK, MKC Core, a retired code). */
+  function avatarOf(code, label) {
+    if (code && WHO[code]) { var f = faceOf(code); if (!WHO[code].builtin) tint(f, code); else f.classList.add('who-' + code); f.classList.add('av'); return f; }
+    var g = el('div', 'face av'); g.appendChild(el('span', 'initials', label || (code ? initialsOf(botName(code)) : 'MK'))); return g;
+  }
+  /** The head of a card: face, name, how long ago, and the tags. */
+  function cardTop(code, name, at, kind, red) {
+    var top = el('div', 'ntop'); top.appendChild(avatarOf(code, code ? '' : name === 'MKC Core' ? 'C' : initialsOf(name)));
+    var who = el('div', 'nwho'); who.appendChild(el('strong', null, name)); if (at) who.appendChild(el('small', null, ago(at))); top.appendChild(who);
+    var tags = el('div', 'ntags');
+    if (ASK_LABEL[kind]) tags.appendChild(el('span', 'ntag t-' + kind, ASK_LABEL[kind]));
+    if (red) tags.appendChild(el('span', 'ntag t-red', red));
+    top.appendChild(tags);
+    return top;
+  }
+  function bulletsOf(list) { var ul = el('ul', 'nbul'); list.forEach(function (b) { ul.appendChild(el('li', null, b)); }); return ul; }
+  /** One card in Needs you: who, how old, the tag, the bold headline, up to 3 bullets, where it came from, and the buttons. */
+  function needCard(c, onDone) {
+    var li = el('li', 'need' + (c.urgent ? ' urgent' : '') + ' k-' + c.kind);
+    li.appendChild(cardTop(c.bot, c.bot ? botName(c.bot) : 'The office', c.at, c.kind, c.urgent ? (c.overdue ? 'Overdue' : 'Urgent') : ''));
+    li.appendChild(el('p', 'nhead', c.head));
+    if (c.bullets.length) li.appendChild(bulletsOf(c.bullets));
+    var meta = el('div', 'nmeta');
+    if (c.about) meta.appendChild(el('span', null, 'About ' + c.about));
+    if (c.itemId && c.src === 'core') {
+      var fb = setLabel(el('button', 'nlink'), 'chevR', c.from ? 'From ' + c.from : 'Open the item'); fb.type = 'button';
+      fb.addEventListener('click', function () { openItem(c.itemId); }); meta.appendChild(fb);
+    } else if (c.from) meta.appendChild(el('span', null, 'From ' + c.from));
+    if (c.due) meta.appendChild(el('span', c.due < Date.now() ? 'bad' : '', (c.src === 'gate' ? 'Expires ' : 'Due ') + fmt(c.due)));
+    if (meta.childNodes.length) li.appendChild(meta);
+    li.appendChild(needActions(c, li, onDone));
+    return li;
+  }
+  /** The buttons on a card. Core asks: Answer, Approve, Skip, Resolve. Gate asks: Approve, Deny. Chats: as on the desk. */
+  function needActions(c, li, onDone) {
+    var acts = el('div', 'nacts'), msg = el('p', 'nmsg'); msg.setAttribute('role', 'status');
+    var box = el('div'); box.appendChild(acts); box.appendChild(msg);
+    function btn(icon, text, primary, fn) { var b = ibtn(primary ? 'btn primary sm' : 'btn sm', icon, text); b.addEventListener('click', fn); acts.appendChild(b); return b; }
+    function answerForm(send) {
+      var f = el('form', 'nform'), ta = el('textarea'), ok = setLabel(el('button', 'btn primary sm'), 'check', 'Send'), no = ibtn('linkbtn', 'x', 'Cancel');
+      ta.rows = 3; ta.maxLength = 4000; ta.placeholder = 'Your answer'; ta.setAttribute('aria-label', 'Your answer: ' + String(c.head || '').slice(0, 80)); ok.type = 'submit';
+      var row = el('div', 'nformrow'); row.appendChild(ok); row.appendChild(no); f.appendChild(ta); f.appendChild(row);
+      f.addEventListener('submit', function (ev) { ev.preventDefault(); var t = ta.value.trim(); if (!t) { ta.focus(); return; } send(t, f); });
+      no.addEventListener('click', function () { f.remove(); acts.hidden = false; });
+      acts.hidden = true; box.insertBefore(f, msg); ta.focus();
+    }
+    if (c.src === 'core') {
+      var go = async function (action, text, form) {
+        Array.prototype.forEach.call(box.querySelectorAll('button,textarea'), function (b) { b.disabled = true; });
+        msg.textContent = 'Sending…';
+        try {
+          var d = await api('/api/clickup', { op: 'answer', system: 'core', id: c.x.id, action: action, text: text || '' });
+          NEEDS.done[c.x.id] = { at: Date.now(), c: c, action: action, text: text || '', already: Boolean(d.already), state: d.state || '', source: d.source || 'office' };
+          if (onDone) onDone(); else render();
+          loadNeeds().then(function () { var a = document.activeElement; if (!(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'))) render(); });
+        } catch (e) {
+          Array.prototype.forEach.call(box.querySelectorAll('button,textarea'), function (b) { b.disabled = false; });
+          msg.textContent = (e && e.message) || 'That did not go through. Try again.';
+        }
+      };
+      if (c.kind === 'approval') btn('check', 'Approve', true, function () { go('approve'); });
+      btn('pencil', 'Answer', c.kind !== 'approval', function () { answerForm(function (t) { go('answer', t); }); });
+      btn('', 'Skip', false, function () { go('skip'); }).classList.add('quiet');
+      btn('', 'Resolve', false, function () { go('resolve'); }).classList.add('quiet');
+    } else if (c.src === 'gate') {
+      var g = c.g, high = g.risk === 'high';
+      btn('check', HANGER.sure[g.id] ? 'Tap again to approve' : 'Approve', true, async function () {
+        if (high && !HANGER.sure[g.id]) { HANGER.sure[g.id] = true; msg.textContent = 'This one is hard to undo. Tap Approve again to say yes.'; this.textContent = 'Tap again to approve'; return; }
+        this.disabled = true; await decideGate(g, 'approved', '', msg);
+      });
+      btn('x', 'Deny', false, async function () { this.disabled = true; await decideGate(g, 'denied', '', msg); });
+      btn('hanger', 'Open the Hanger', false, function () { openView('hanger'); });
+    } else if (c.q) {
+      btn('pencil', 'Answer', true, function () {
+        answerForm(async function (t, f) {
+          c.q.cx.a = t; c.q.cx.saved = true;
+          var r = await sb.from('office_conversations').update({ recap: c.q.conv.recap, updated_at: new Date().toISOString() }).eq('id', c.q.conv.id);
+          if (r.error) { c.q.cx.saved = false; msg.textContent = 'Your answer was not saved. Check your connection.'; return; }
+          f.remove(); render();
+        });
+      });
+    } else if (c.l) {
+      btn('check', 'Mark done', true, async function () { this.disabled = true; if (await lineDone(c.l)) render(); else this.disabled = false; });
+    } else if (c.x && c.x.conv !== undefined) {
+      btn('slides', 'Review', true, function () { openView(c.bot); if (c.x.conv) openPast(c.bot, c.x.conv); });
+    }
+    if (c.src !== 'core') {
+      var sk = ibtn('linkbtn', 'skip', 'Skip'); sk.setAttribute('aria-label', 'Skip on this device: ' + String(c.head || '').slice(0, 60));
+      sk.addEventListener('click', function () { SKIP[c.key] = Date.now(); saveSkips(); render(); }); acts.appendChild(sk);
+    }
+    return box;
+  }
+  /** Needs you: the one screen for everything that waits on MK. */
+  function viewNeeds(body) {
+    var all = needsYou(), urgent = all.filter(function (c) { return c.urgent; }).length;
+    $('sheetTitle').textContent = 'Needs you';
+    $('sheetStamp').textContent = all.length ? all.length + ' open' + (urgent ? ' · ' + urgent + ' urgent' : '') : 'all clear';
+    if (NEEDS.state === 'error') body.appendChild(el('p', 'empty', 'MKC Core did not answer: ' + (NEEDS.msg || 'it will be tried again shortly') + '. The gate and your chats are below.'));
+    if (NEEDS.state === 'off' && taskSystem() !== 'core') body.appendChild(el('p', 'stamp', 'Questions and approvals from MKC Core show here once the routing map is on MKC Core.'));
+    var now = all.filter(function (c) { return c.kind !== 'waiting'; }), older = all.filter(function (c) { return c.kind === 'waiting'; });
+    var ul = el('ul', 'needs');
+    if (!now.length) ul.appendChild(el('li', 'empty', older.length ? 'No questions or approvals right now.' : 'Nothing needs you right now.'));
+    now.forEach(function (c) { ul.appendChild(needCard(c)); });
+    body.appendChild(ul);
+    if (older.length) {
+      var dt = el('details', 'needold'); dt.appendChild(el('summary', null, 'Marked waiting on you before the feed (' + older.length + ')'));
+      dt.appendChild(el('p', 'stamp', 'Items a bot marked as waiting on you, from before questions and approvals had their own place. Answer or resolve each; Resolve closes a Daily Sync check-in.'));
+      var ol = el('ul', 'needs'); older.forEach(function (c) { ol.appendChild(needCard(c)); }); dt.appendChild(ol);
+      body.appendChild(dt);
+    }
+    var sent = Object.keys(NEEDS.done).map(function (k) { return NEEDS.done[k]; }).sort(function (a, b) { return b.at - a.at; });
+    if (sent.length) {
+      var sd = el('details', 'needsent'); sd.appendChild(el('summary', null, 'Answered just now (' + sent.length + ')'));
+      var su = el('ul', 'plain');
+      sent.forEach(function (s) {
+        var said = s.already ? 'Already ' + (ANSWERED[s.state] || 'answered').toLowerCase() + ' in ' + (VIA[s.source] || 'another place') : (ANSWERED[s.state] || 'Sent') + (s.text ? ': ' + s.text : '');
+        su.appendChild(el('li', null, (s.c.bot ? botName(s.c.bot) + ' · ' : '') + String(s.c.head || '').slice(0, 90) + ' — ' + said));
+      });
+      sd.appendChild(su); body.appendChild(sd);
+    }
+  }
+  /** Open one MKC Core item: its short description, owner, due date, state and its activity, newest first. */
+  function openItem(id) {
+    ITEMV = { id: id, item: null, state: 'loading', back: view === 'item' ? ITEMV.back : view, msg: '' };
+    openView('item'); loadItemFeed();
+  }
+  async function loadItemFeed() {
+    var id = ITEMV.id;
+    try {
+      var d = await api('/api/clickup', { op: 'task', id: id, system: 'core' });
+      if (ITEMV.id !== id) return;
+      ITEMV.item = d.item || null; ITEMV.state = d.item ? 'live' : 'error';
+    } catch (e) { if (ITEMV.id !== id) return; ITEMV.state = 'error'; ITEMV.msg = (e && e.message) || ''; }
+    if (view === 'item') render();
+  }
+  /** What a duty item is, to MK: scheduled, run missed, or done; anything else by its status. */
+  function itemState(it) { return it.run_missed ? 'Run missed' : it.closed ? (it.duty ? 'Ran' : 'Closed') : it.duty ? 'Scheduled' : String(it.status || ''); }
+  function viewItem(body) {
+    var it = ITEMV.item, back = ITEMV.back && ITEMV.back !== 'item' ? ITEMV.back : 'tray';
+    var bk = ibtn('linkbtn', 'chevL', back === 'tray' ? 'Needs you' : WHO[back] ? WHO[back].name : 'Back');
+    bk.addEventListener('click', function () { openView(back); });
+    $('sheetTitle').textContent = it ? strip(it.name) || it.name : 'Item';
+    $('sheetStamp').textContent = it ? itemState(it) : '';
+    body.appendChild(bk);
+    if (ITEMV.state === 'loading') { body.appendChild(el('p', 'empty', 'Loading the item…')); return; }
+    if (!it) { body.appendChild(el('p', 'empty', ITEMV.msg || 'That item did not load. Try again.')); return; }
+    var head = el('div', 'ihead');
+    if (it.description) {
+      var lines = String(it.description).split('\n').filter(function (l) { return l.trim(); });
+      var d = el('p', 'idesc', lines.join('\n')); head.appendChild(d);
+      if (lines.length > 3 || it.description.length > 260) {
+        d.classList.add('clamp'); var more = ibtn('linkbtn', 'chevR', 'Show the rest');
+        more.addEventListener('click', function () { d.classList.remove('clamp'); more.remove(); }); head.appendChild(more);
+      }
+    }
+    var chips = el('div', 'chips');
+    if (it.owner) { var oc = el('span', 'st owner', 'Owner: ' + botName(it.owner)); if (WHO[it.owner]) tint(oc, it.owner); chips.appendChild(oc); }
+    if (it.due_at) chips.appendChild(el('span', 'st', 'Due ' + fmt(Date.parse(it.due_at))));
+    chips.appendChild(el('span', 'st ' + (it.run_missed ? 'bad' : it.closed ? 'go' : ''), itemState(it)));
+    head.appendChild(chips);
+    if (it.duty) head.appendChild(el('p', 'nmeta', botName(it.owner) + '’s run closes this when it ends. It is never yours to tick off.'));
+    body.appendChild(head);
+    body.appendChild(el('h3', null, 'Activity'));
+    var feed = el('ul', 'feed'), list = it.feed || [];
+    if (!list.length) feed.appendChild(el('li', 'empty', 'No activity yet.'));
+    list.forEach(function (e) { feed.appendChild(feedCard(e)); });
+    body.appendChild(feed);
+    if (/^https:\/\//.test(String(it.url || ''))) { var lk = setLabel(el('a', 'askbtn'), 'external', 'Open in MKC Core'); lk.href = it.url; lk.target = '_blank'; lk.rel = 'noopener'; body.appendChild(lk); }
+  }
+  /** One entry in an item's activity. A question MK answered folds to one line that opens to the original. */
+  function feedCard(e) {
+    var asks = e.kind === 'question' || e.kind === 'approval', answered = asks && e.state && e.state !== 'open';
+    var li = el('li', 'fitem k-' + (e.kind || 'note') + (asks && !answered ? ' asking' : ''));
+    // A comment from before the feed names its bot only in the author line ("TECH (AI assistant)").
+    var ai = /\(AI assistant\)\s*$/i.test(e.author || ''), said = String(e.author || '').replace(/\s*\(AI assistant\)\s*$/i, '').trim();
+    var code = e.bot || (ai && WHO[said.toLowerCase()] ? said.toLowerCase() : '');
+    var name = code ? botName(code) : e.kind === 'system' ? 'MKC Core' : (said || 'MK');
+    var top = cardTop(e.kind === 'system' ? '' : code, name, Date.parse(e.at) || 0, e.kind, '');
+    var main = el('div', 'fbody');
+    if (e.headline) main.appendChild(el('p', 'nhead', e.headline));
+    if ((e.bullets || []).length) main.appendChild(bulletsOf(e.bullets.slice(0, 3)));
+    if (e.text) {
+      if (e.headline) { var ft = el('details', 'ffull'); ft.appendChild(el('summary', null, 'Full text')); ft.appendChild(el('p', 'pre', e.text)); main.appendChild(ft); }
+      else main.appendChild(el('p', 'pre ftext', e.text));
+    }
+    var meta = [e.about ? 'About ' + e.about : '', e.deadline ? 'Due ' + fmt(Date.parse(e.deadline)) : ''].filter(Boolean).join(' · ');
+    if (meta) main.appendChild(el('div', 'nmeta', meta));
+    if (answered) {
+      var det = el('details', 'fdone'), sm = el('summary');
+      sm.appendChild(el('span', 'fcheck', '✓'));
+      sm.appendChild(document.createTextNode(' ' + (ANSWERED[e.state] || 'Answered') + ' by ' + (e.answered_by || 'MK') + ' · ' + fmt(Date.parse(e.answered_at)) + ' · in ' + (VIA[e.source] || 'the office')));
+      if (e.answer && e.answer !== ANSWERED[e.state]) sm.appendChild(el('span', 'fans', e.answer));
+      det.appendChild(sm); det.appendChild(top); det.appendChild(main); li.appendChild(det);
+      return li;
+    }
+    li.appendChild(top); li.appendChild(main);
+    if (asks) li.appendChild(needActions({ src: 'core', kind: e.kind, x: { id: e.id }, bot: e.bot, head: e.headline || e.text }, li, function () { loadItemFeed(); }));
+    return li;
+  }
+
   /** Everything waiting on MK across the team, once each, in the order he would act: approvals, questions, the rest. */
   function allWaiting() {
+    // On MKC Core, Needs you is the one list (needsYou): Core's asks, the gate and the chats.
+    if (taskSystem() === 'core') return needsYou().map(function (c) { return { w: c.bot, it: { key: c.key, kind: 'need', n: 1, card: c, text: c.head } }; });
     var order = { gate: 0, approve: 1, question: 2, line: 3, sync: 4, event: 5 }, out = [];
     Object.keys(WHO).forEach(function (w) { pendingFor(w).forEach(function (it) { out.push({ w: w, it: it }); }); });
     return out.sort(function (a, b) { return (order[a.it.kind] || 9) - (order[b.it.kind] || 9); });
@@ -3619,6 +3914,7 @@
   function waitingTotal() { return allWaiting().reduce(function (n, x) { return n + x.it.n; }, 0); }
   /** One row of the combined list: who it is from, what it is, where it came from, a way to act on it and Skip. */
   function waitRow(x) {
+    if (x.it.kind === 'need') return needCard(x.it.card);
     var w = x.w, it = x.it, li = el('li', 'wrow'), m = WHO[w];
     var who = el('span', 'chip', m.name); tint(who, w); li.appendChild(who);
     var t = el('div', 'wtext'); t.appendChild(el('strong', null, it.text)); t.appendChild(el('small', null, it.meta)); li.appendChild(t);
@@ -3714,13 +4010,13 @@
     var quiet = today.filter(function (s) { return s.state === 'nothing'; }).length + extra.filter(function (r) { return r.status === 'nothing'; }).length;
     var miss = today.filter(function (s) { return RUNST[s.state] && RUNST[s.state][1] === 'bad'; }).length + extra.filter(function (r) { return r.status === 'failed'; }).length;
     var stats = el('div', 'hubstats'); stats.setAttribute('role', 'group'); stats.setAttribute('aria-label', 'Today');
-    [[done, 'Done today', 'go'], [quiet, 'Nothing needed', 'go'], [miss, 'Missed or failed', miss ? 'bad' : ''], [waiting, 'Waiting on you', waiting ? 'wait' : '']].forEach(function (s) {
+    [[done, 'Done today', 'go'], [quiet, 'Nothing needed', 'go'], [miss, 'Missed or failed', miss ? 'bad' : ''], [waiting, 'Needs you', waiting ? 'wait' : '']].forEach(function (s) {
       var c = el('div', 'hubstat ' + s[2]); c.appendChild(el('strong', null, String(s[0]))); c.appendChild(el('span', null, s[1])); stats.appendChild(c);
     });
     body.appendChild(stats);
     hangerDoor(body);
     if (waiting) {
-      var nw = el('div', 'chips needsyou'); nw.appendChild(el('span', 'stamp', 'Waiting on you:'));
+      var nw = el('div', 'chips needsyou'); nw.appendChild(el('span', 'stamp', 'Needs you:'));
       health.forEach(function (h) {
         if (!h.waiting || !WHO[h.bot]) return;
         var b = el('button', 'chip', h.name + ' · ' + h.waiting); b.type = 'button'; tint(b, h.bot);
@@ -3729,7 +4025,7 @@
       body.appendChild(nw);
     }
     // Everything waiting on MK, once each
-    body.appendChild(el('h3', null, 'Waiting on you'));
+    body.appendChild(el('h3', null, 'Needs you'));
     body.appendChild(waitList(8));
     // Each bot
     body.appendChild(el('h3', null, 'The team'));
@@ -3806,7 +4102,7 @@
     [['all', 'Everyone']].concat(bots.map(function (k) { return [k, (WHO[k] && WHO[k].name) || String(k).toUpperCase()]; })).forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; who.appendChild(op); });
     if (bots.indexOf(ACT.bot) < 0) ACT.bot = 'all';
     who.value = ACT.bot;
-    [['all', 'Everything'], ['wait', 'Waiting on you'], ['done', 'Done'], ['fail', 'Failed'], ['work', 'Started and working']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; kind.appendChild(op); });
+    [['all', 'Everything'], ['wait', 'Needs you'], ['done', 'Done'], ['fail', 'Failed'], ['work', 'Started and working']].forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; kind.appendChild(op); });
     kind.value = ACT.kind;
     var ranges = el('div', 'daychips'); ranges.setAttribute('role', 'group'); ranges.setAttribute('aria-label', 'How far back');
     bar.appendChild(who); bar.appendChild(kind); bar.appendChild(q);
@@ -3999,7 +4295,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Waiting on you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -4017,7 +4313,7 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else viewLog(body);
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {

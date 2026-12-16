@@ -24,6 +24,7 @@
     v16 2026-12-15  The Hanger: the six-step strip, gate and find cards, the trail filters.
     v17 2026-12-15  The Grok kit on a bot's page: numbered steps, the pilot comparison.
     v18 2026-12-15  The rule book in the Hanger: rule cards and the rule form.
+    v19 2026-12-15  Needs you: question and approval cards with their buttons; an item's activity feed.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -518,3 +519,53 @@ h4.orgteam{margin:16px 0 0;font-size:15px}
 .rcard .gacts{align-self:flex-start}.rcard .err:empty{display:none}
 .rulef input[type=text]{background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 12px;width:100%;min-width:0}
 
+
+/* v19: Needs you and an item's activity (MKC Core sql/025): one card per question or approval, phone first. */
+.needs,.feed{list-style:none;margin:0;padding:0;display:grid;gap:10px;min-width:0}
+.need,.fitem{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 10px;min-width:0}
+.need.urgent{border-color:var(--bad);box-shadow:inset 4px 0 0 var(--bad)}
+.fitem.asking{box-shadow:inset 4px 0 0 var(--ink)}
+.fitem.k-system{background:var(--paper)}
+.ntop{display:flex;align-items:center;gap:9px;min-width:0}
+.ntop .face.av{width:34px;height:34px;flex:none;border-radius:50%;background:var(--me-soft,var(--paper));overflow:hidden;display:grid;place-items:center;color:var(--me,var(--muted))}
+.ntop .face.av svg{width:80%;display:block}.ntop .face.av.drawn{place-items:end center}.ntop .face.av.drawn svg{width:100%}
+.ntop .initials{font-size:12px;color:var(--me,var(--muted))}
+.nwho{display:flex;flex-direction:column;min-width:0;flex:1}
+.nwho strong{font-size:14px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nwho small{font-size:12px;color:var(--muted)}
+.ntags{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:55%}
+.ntag{font-size:11px;font-weight:700;letter-spacing:.02em;border-radius:999px;padding:2px 8px;background:var(--paper);color:var(--muted);white-space:nowrap}
+.ntag.t-question{background:color-mix(in srgb,var(--amber) 22%,var(--card));color:var(--warn)}
+.ntag.t-approval{background:color-mix(in srgb,var(--c5) 20%,var(--card));color:var(--c5)}
+.ntag.t-red{background:var(--bad);color:#fff}
+.nhead{margin:8px 0 2px;font-weight:700;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.nbul{margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.4}
+.nbul li{margin:1px 0;overflow-wrap:anywhere}
+.nmeta{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--muted);min-width:0}
+.nmeta .bad{color:var(--bad);font-weight:600}
+.nlink{border:0;background:none;padding:0;color:var(--ink);text-decoration:underline;text-underline-offset:2px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:2px;text-align:left;overflow-wrap:anywhere}
+.nlink svg{width:13px;height:13px;flex:none}
+.nacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.nacts .btn.sm{padding:7px 12px;font-size:13px;min-height:36px;display:inline-flex;align-items:center;gap:5px}
+.nacts .linkbtn{min-height:36px}
+.nacts .btn.sm.quiet{padding:7px 10px;color:var(--muted)}
+.ihead .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ihead .st.owner{color:var(--me,var(--ink));border-color:var(--me,var(--line));background:var(--me-soft,transparent);font-weight:600}
+.nmsg{margin:6px 0 0;font-size:12px;color:var(--muted)}.nmsg:empty{display:none}
+.nform{margin-top:10px;display:grid;gap:6px}
+.nform textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--paper);color:var(--ink);resize:vertical}
+.nformrow{display:flex;gap:10px;align-items:center}
+.needold,.needsent{margin-top:16px}
+.needold>summary,.needsent>summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0}
+.needold .needs{margin-top:8px}
+.ihead{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0 4px;min-width:0}
+.idesc{margin:0 0 8px;white-space:pre-wrap;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.idesc.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.fdone>summary{cursor:pointer;list-style:none;font-size:13px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.fdone>summary::-webkit-details-marker{display:none}
+.fdone[open]>summary{margin-bottom:8px}
+.fcheck{color:var(--good);font-weight:800}
+.fans{display:block;color:var(--ink);font-size:14px;margin-top:2px}
+.ffull>summary{cursor:pointer;font-size:13px;color:var(--muted);margin-top:6px}
+.ftext{margin-top:8px}
+@media (prefers-reduced-motion:reduce){.need,.fitem{transition:none}}
