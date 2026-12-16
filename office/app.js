@@ -153,6 +153,9 @@
  *                   or Run missed. The contract asks for one finding per comment (core.office_post) and for
  *                   acting on MK's answers (core.office_ack_answer). Pia's duties add the review of MK's new and
  *                   updated Claude chats.
+ *   v31 2026-12-15  World: a third layout, a top-down pixel office drawn by world.js (WORLD.md). worldApi()
+ *                   hands it read-only views of the team, bot health, Needs you, hub events and directives,
+ *                   and openView(); live hub events reach it too. Icons chevU, chevD and world.
  * =========================================================================
  */
 (function () {
@@ -243,6 +246,9 @@
     bookmark: '<path d="M6 3.5h12V21l-6-4-6 4z"/>',
     chevL: '<path d="M15 5l-7 7 7 7"/>',
     chevR: '<path d="M9 5l7 7-7 7"/>',
+    chevU: '<path d="M5 15l7-7 7 7"/>',
+    chevD: '<path d="M5 9l7 7 7-7"/>',
+    world: '<rect x="5.5" y="2.5" width="13" height="19" rx="2.5"/><rect x="8" y="5" width="8" height="6.5" rx="1"/><path d="M9.5 15.5v3M8 17h3"/><circle cx="15" cy="16" r="1"/><circle cx="13.5" cy="18.5" r="1"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V4H4v11.5h4.5"/>',
     play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',
@@ -2555,14 +2561,15 @@
   }
 
   /* ---------- the office view ---------- */
-  // Office (the illustrated room) or Team (cards). Remembered on this device only, since a phone and a desktop may want different ones.
+  // Office (the illustrated room), World (the pixel office, world.js) or Team (cards). Remembered on this device only,
+  // since a phone and a desktop may want different ones.
   var LAYOUT = 'cards';
-  try { var savedLayout = localStorage.getItem('mkc-office-layout'); if (savedLayout === 'office' || savedLayout === 'cards') LAYOUT = savedLayout; } catch (e) { /* stays on cards */ }
+  try { var savedLayout = localStorage.getItem('mkc-office-layout'); if (savedLayout === 'office' || savedLayout === 'cards' || (savedLayout === 'world' && window.MKCWorld)) LAYOUT = savedLayout; } catch (e) { /* stays on cards */ }
   function setLayout(v) { LAYOUT = v; try { localStorage.setItem('mkc-office-layout', v); } catch (e) { /* this device only */ } render(); }
   /** Open a part of the office in the sheet and bring the sheet into view (unless it already sits beside the room). */
   function openView(v) {
     view = v; render();
-    var wide = LAYOUT === 'office' && window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
+    var wide = (LAYOUT === 'office' || LAYOUT === 'world') && window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
     if (!wide) $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   var AV_PA = '<rect x="0" y="150" width="320" height="40" fill="var(--wood)"/><rect x="186" y="62" width="96" height="66" rx="6" fill="var(--ink)"/><rect x="192" y="68" width="84" height="54" rx="3" fill="var(--card)"/>' +
@@ -3090,6 +3097,7 @@
         if (HUB.events.some(function (e) { return e.id === row.id; })) return;
         HUB.events.unshift(row); HUB.events.length = Math.min(HUB.events.length, 300);
         ping(row.bot);
+        if (WORLD) WORLD.event(row);
         var a = document.activeElement, calm = function () { return !busy && !REC && view !== 'hire' && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')); };
         // A hanger step (a find, an ask, a decision) changes the Hanger's lists too: read them again first.
         if (/^(find|gate)-/.test(String(row.link || ''))) { loadHanger().then(function () { if (calm()) render(); }); return; }
@@ -4303,11 +4311,12 @@
     var lv = $('live'), lvOk = conf.voice && CU.state === 'live', lvSay = !conf.voice ? 'Voice is not set up' : CU.state === 'live' ? 'Voice and ClickUp are ready' : CU.state === 'error' ? 'Voice is ready; ClickUp did not answer' : 'Voice is ready; ClickUp is not linked';
     lv.textContent = !conf.voice ? 'Voice off' : CU.state === 'live' ? 'Ready' : CU.state === 'error' ? 'ClickUp error' : 'ClickUp off';
     lv.className = 'pill ' + (lvOk ? 'ok' : 'warn'); lv.title = lvSay; lv.setAttribute('aria-label', lvSay);
-    var office = LAYOUT === 'office';
+    var office = LAYOUT === 'office', world = LAYOUT === 'world' && !!window.MKCWorld;
     document.body.setAttribute('data-layout', LAYOUT);
-    $('people').hidden = office; $('team').hidden = office; $('tiles').hidden = office; $('room').hidden = !office;
+    $('people').hidden = office || world; $('team').hidden = office || world; $('tiles').hidden = office || world; $('room').hidden = !office;
     Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-layout') === LAYOUT ? 'true' : 'false'); });
     if (office) paintScene();
+    showWorld(world);
     $('sheetTools').textContent = '';
     var sheet = $('sheet'), body = $('sheetBody'); body.textContent = '';
     // A new part of the office glides in; a redraw of the same one stays still.
@@ -4315,6 +4324,42 @@
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
     else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else viewLog(body);
+  }
+  /* ---------- the World layout (world.js, WORLD.md) ---------- */
+  var WORLD = null, worldOn = false;
+  /**
+   * The World's window onto the office: read-only views of what is already loaded, and openView(). world.js
+   * draws from these and nothing else; it never writes. A bot's lead is Pia or Sloane (the Chief of Staff's
+   * seat was merged into Sloane's).
+   */
+  function worldApi(host) {
+    return {
+      host: host,
+      team: function () {
+        return Object.keys(WHO).map(function (k) {
+          var m = WHO[k];
+          return { code: k, name: m.name, title: m.title, color: m.color || 0, voice: m.builtin ? 'female' : (m.voice || ''), tools: m.tools || [],
+            lead: m.builtin ? '' : (m.reportsTo === 'pa' ? 'pa' : 'ea'), status: m.status || 'active', sprite: (m.row && m.row.sprite) || null };
+        });
+      },
+      health: function () { try { return botHealth(); } catch (e) { return []; } },
+      needs: function () { try { return needsYou(); } catch (e) { return []; } },
+      events: function () { return HUB.events || []; },
+      directives: function () { return HUB.directives || []; },
+      talking: function (k) { return !!CONV[k]; },
+      stateLabel: function (s) { return (BOTST[s] || [''])[0]; },
+      open: function (v) { openView(v); },
+      label: setLabel
+    };
+  }
+  /** Show or hide the World; it is built the first time it is shown and only moves while on screen. */
+  function showWorld(on) {
+    var host = $('world');
+    if (!host) { if (!on) return; host = el('section', 'world'); host.id = 'world'; host.setAttribute('aria-label', 'The office world'); $('room').parentNode.insertBefore(host, $('room')); }
+    host.hidden = !on;
+    if (on && !WORLD) WORLD = window.MKCWorld.mount(worldApi(host));
+    if (!WORLD) return;
+    if (on !== worldOn) { worldOn = on; WORLD.show(on); } else if (on) WORLD.sync();
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
@@ -4367,7 +4412,8 @@
   $('signout').addEventListener('click', async function () { await sb.auth.signOut(); window.location.reload(); });
   setLabel($('signout'), 'logout', 'Sign out');
   Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) {
-    var k = b.getAttribute('data-layout'); setLabel(b, k === 'office' ? 'office' : 'grid', k === 'office' ? 'Office' : 'Team');
+    var k = b.getAttribute('data-layout'); setLabel(b, k === 'office' ? 'office' : k === 'world' ? 'world' : 'grid', k === 'office' ? 'Office' : k === 'world' ? 'World' : 'Team');
+    if (k === 'world' && !window.MKCWorld) b.hidden = true;
     b.addEventListener('click', function () { if (k !== LAYOUT) setLayout(k); });
   });
   sb.auth.getSession().then(function (s) {

@@ -1,0 +1,791 @@
+/*
+  world.js — the World layout of MKC office: a top-down pixel office, drawn in code
+  PURPOSE  Shows the digital team as small people in a Game Boy-style office. Each bot
+           sits at its desk and works, sleeps or waves for help as its live state says;
+           bots walk to the filing cabinets, the phones or the server rack for their
+           work, and two bots meet in the board room when one sends the other a
+           directive. MK walks the floor (tap or the pad) and opens any desk, room or
+           list with A. Every person and object is drawn here from a short spec on a
+           16-pixel grid, so new bots look like the rest without new art (WORLD.md).
+  DATA     app.js mounts it with an api: read-only views of what the office already
+           loaded (the team, bot health, Needs you, hub events and directives, open
+           chats) and openView() to open the sheet. world.js reads nothing else, writes
+           nothing, and sets every text from the database as text.
+  ASSUMES  A browser with canvas. The world moves only while it is on screen and the
+           tab is visible; under reduced motion it draws still frames and moves are
+           instant (office/CLAUDE.md rule 6 records this exception). Original art only:
+           no characters, tiles or sounds from any game.
+  VERSION HISTORY
+    v1  2026-12-15  Created: the map, code-drawn sprites and objects, moods from live
+                    data, errands by tool, board-room meetings from directives, the
+                    Needs you tray, taps, the pad and keys, nameplates, quiet hours.
+*/
+(function () {
+  'use strict';
+
+  /* ---------- the standard (WORLD.md) ---------- */
+  var T = 16;                       // one tile, in art pixels
+  var SPEED = 64 / 1000;            // art pixels per ms: one tile in 250 ms
+  var POSES = ['stand', 'walk1', 'walk2', 'sit1', 'sit2', 'sleep', 'carry0', 'carry1', 'carry2'];
+  var DX = [0, 0, -1, 1], DY = [1, -1, 0, 0]; // directions: 0 down, 1 up, 2 left, 3 right
+  var SKIN = ['#f3cfb0', '#dfab84', '#b97c55', '#8a573a', '#5e3b27'];
+  var HAIR = ['#231912', '#4a2f1d', '#7a4a26', '#b98a3e', '#8e8e96', '#2d2440', '#6b2a1f', '#d9c27a'];
+  // MK, the player. Change this spec to change how MK looks (WORLD.md §4).
+  var ME = { skin: '#8a573a', hair: '#17110d', style: 'short', shirt: '#2b3757', pants: '#1d2333', acc: '' };
+  var STYLE = { pa: 'long', ea: 'tail', maker: 'cap' };            // fixed looks for a few seats
+  var ACC = { tech: 'glasses', plan: 'glasses', calls: 'headset', reports: 'tie' };
+  var PAL = {
+    light: { floor: '#caa77a', floorD: '#b08b60', floorL: '#d8b98d', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3',
+      rec: '#dde1e9', recD: '#c9ced9', wallT: '#3a4560', wallTL: '#56627f', face: '#ece6d9', faceD: '#d6cdbb', base: '#8b7a62', mat: '#7d5a8c', wood: '#9a6a3e', woodL: '#bf8d5e',
+      woodD: '#6f4b2a', metal: '#9aa4b8', metalL: '#c8cfdc', metalD: '#687188', dark: '#2a3247', screen: '#1d2738', glow: '#8fe0ff', bad: '#e5483a', good: '#38b26a', amber: '#e89a12',
+      leaf: '#3f8f4a', leafL: '#66b86d', pot: '#b4643b', paper: '#fbfbf7', line: '#1b2133', shadow: 'rgba(20,25,40,.22)', dim: 'rgba(12,16,38,.42)', pants: '#3b4256' },
+    dark: { floor: '#6e5a44', floorD: '#5a4936', floorL: '#7d6750', cpa: '#4c3442', cpaD: '#3e2a36', cea: '#27423f', ceaD: '#1e3532', board: '#333b53', boardD: '#2a3146',
+      rec: '#3b4151', recD: '#323746', wallT: '#121826', wallTL: '#262f45', face: '#3f4458', faceD: '#353a4c', base: '#23262f', mat: '#5c4068', wood: '#6e4a2c', woodL: '#8c613b',
+      woodD: '#4b311c', metal: '#606a82', metalL: '#808aa3', metalD: '#434a5e', dark: '#151a26', screen: '#0d131d', glow: '#7fd6ff', bad: '#ff7464', good: '#5fdc8f', amber: '#ffc04d',
+      leaf: '#2f6e39', leafL: '#47924f', pot: '#87492a', paper: '#e1e1d9', line: '#0a0d16', shadow: 'rgba(0,0,0,.38)', dim: 'rgba(0,0,0,.4)', pants: '#2b3042' }
+  };
+  var FONT = { // 3x5 pixel letters, row by row
+    A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011',
+    H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '101111111111101',
+    O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111',
+    V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111', '0': '111101101101111', '1': '010110010010111',
+    '2': '110001010100111', '3': '110001010001110', '4': '101101111001001', '5': '111100110001110', '6': '011100111101111', '7': '111001010010010', '8': '111101111101111',
+    '9': '111101111001110', '+': '000010111010000', ' ': '000000000000000'
+  };
+  var EMO = { '!': '0010000100001000000000100', x: '1000101010001000101010001', z: '1111000010001000100011110', '?': '0111010001001100000000100' };
+
+  /* ---------- small helpers ---------- */
+  function r(c, col, x, y, w, h) { c.fillStyle = col; c.fillRect(x, y, w == null ? 1 : w, h == null ? 1 : h); }
+  function rgb(h) { h = String(h || '').trim(); if (h.charAt(0) !== '#') return [128, 128, 128]; if (h.length === 4) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3]; var n = parseInt(h.slice(1, 7), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  /** Lighter (f > 0) or darker (f < 0) by a fraction. */
+  function shade(h, f) { return '#' + rgb(h).map(function (v) { var o = Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f); return ('0' + Math.max(0, Math.min(255, o)).toString(16)).slice(-2); }).join(''); }
+  function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function cssVar(name, fallback) { var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback; }
+  function nyHour() { try { return Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }).format(new Date())); } catch (e) { return new Date().getHours(); } }
+  function plate(name) { return String(name || '').toUpperCase().replace(/[^A-Z0-9+ ]/g, '').trim().slice(0, 7); }
+  /** Text in the 3x5 font; returns the width drawn. */
+  function text(c, s, x, y, col) {
+    c.fillStyle = col;
+    for (var i = 0; i < s.length; i++) { var g = FONT[s[i]] || FONT[' ']; for (var k = 0; k < 15; k++) if (g[k] === '1') c.fillRect(x + i * 4 + k % 3, y + ((k / 3) | 0), 1, 1); }
+    return s.length * 4 - 1;
+  }
+  /** A one-pixel dark outline around everything drawn on a canvas, the look every sprite and object shares. */
+  function outline(cv, col) {
+    var c = cv.getContext('2d'), w = cv.width, h = cv.height, src = c.getImageData(0, 0, w, h), a = src.data, out = c.createImageData(w, h), o = out.data, k = rgb(col);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4;
+      if (a[i + 3] > 0) { o[i] = a[i]; o[i + 1] = a[i + 1]; o[i + 2] = a[i + 2]; o[i + 3] = a[i + 3]; continue; }
+      if ((x > 0 && a[i - 1] > 0) || (x < w - 1 && a[i + 7] > 0) || (y > 0 && a[i - w * 4 + 3] > 0) || (y < h - 1 && a[i + w * 4 + 3] > 0)) { o[i] = k[0]; o[i + 1] = k[1]; o[i + 2] = k[2]; o[i + 3] = 255; }
+    }
+    c.putImageData(out, 0, 0);
+  }
+
+  /* ---------- people: one sprite sheet per spec (WORLD.md §3) ---------- */
+  /** One 16x16 frame, facing down (0), up (1) or left (2), without its outline. */
+  function drawPerson(c, s, dir, pose, P) {
+    var walk = (pose === 'walk1' || pose === 'carry1') ? 1 : (pose === 'walk2' || pose === 'carry2') ? 2 : 0;
+    var carry = pose.slice(0, 5) === 'carry', sit = pose === 'sit1' || pose === 'sit2' || pose === 'sleep';
+    var sh = shade(s.shirt, -0.22), dk = P.line, y0 = pose === 'sleep' ? 1 : 0, H = s.hair, st = s.style, cap = st === 'cap' ? shade(s.shirt, -0.12) : null;
+    // legs and shoes (a desk hides them when sitting)
+    if (dir === 2) {
+      if (walk === 0) { r(c, s.pants, 6, 12, 4, 2); r(c, dk, 5, 14, 4, 1); }
+      else if (walk === 1) { r(c, s.pants, 5, 12, 2, 2); r(c, s.pants, 9, 12, 2, 2); r(c, dk, 4, 14, 3, 1); r(c, dk, 9, 14, 2, 1); }
+      else { r(c, s.pants, 6, 12, 4, 2); r(c, dk, 6, 14, 3, 1); }
+    } else {
+      r(c, s.pants, 5, 12, 2, walk === 2 ? 1 : 2); r(c, dk, 5, walk === 2 ? 13 : 14, 2, 1);
+      r(c, s.pants, 9, 12, 2, walk === 1 ? 1 : 2); r(c, dk, 9, walk === 1 ? 13 : 14, 2, 1);
+    }
+    // body
+    if (dir === 2) r(c, s.shirt, 6, 8, 4, 4); else { r(c, s.shirt, 5, 8, 6, 4); if (dir === 0) r(c, shade(s.shirt, 0.28), 7, 8, 2, 1); }
+    if (dir === 0 && s.acc === 'tie') r(c, shade(s.shirt, -0.5), 7, 9, 2, 2);
+    // arms
+    if (dir !== 2) {
+      if (sit) {
+        var a = pose === 'sit2' ? 1 : 0;
+        r(c, sh, 4, 8, 1, 3); r(c, sh, 11, 8, 1, 3); r(c, sh, 5, 10, 1, 1); r(c, sh, 10, 10, 1, 1);
+        r(c, s.skin, 6, 10 + a, 1, 1); r(c, s.skin, 9, 11 - a, 1, 1);
+      } else if (carry && dir === 0) {
+        r(c, sh, 4, 8, 1, 2); r(c, sh, 11, 8, 1, 2); r(c, P.paper, 5, 9, 6, 3); r(c, P.metalD, 6, 10, 4, 1); r(c, s.skin, 4, 10, 1, 1); r(c, s.skin, 11, 10, 1, 1);
+      } else {
+        var la = walk === 1 ? 1 : walk === 2 ? -1 : 0, ra = -la;
+        r(c, sh, 4, 8, 1, 3 + la); r(c, s.skin, 4, 11 + la, 1, 1);
+        r(c, sh, 11, 8, 1, 3 + ra); r(c, s.skin, 11, 11 + ra, 1, 1);
+      }
+    } else {
+      var sw = walk === 1 ? -1 : walk === 2 ? 1 : 0;
+      if (carry) { r(c, sh, 6, 9, 2, 2); r(c, P.paper, 3, 8, 3, 4); r(c, P.metalD, 3, 10, 3, 1); r(c, s.skin, 5, 10, 1, 1); }
+      else { r(c, sh, 7 + sw, 8, 2, 3); r(c, s.skin, 7 + sw, 11, 2, 1); }
+    }
+    // head
+    r(c, s.skin, 5, 2 + y0, 6, 1); r(c, s.skin, 4, 3 + y0, 8, 4); r(c, s.skin, 5, 7 + y0, 6, 1);
+    if (dir === 0) {
+      if (cap) { r(c, cap, 5, 1 + y0, 6, 1); r(c, cap, 4, 2 + y0, 8, 1); r(c, shade(cap, -0.32), 4, 3 + y0, 8, 1); r(c, H, 4, 4 + y0, 1, 1); r(c, H, 11, 4 + y0, 1, 1); }
+      else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 1); r(c, H, 4, 3 + y0, 1, 2); r(c, H, 11, 3 + y0, 1, 2); r(c, H, 5, 3 + y0, 3, 1); }
+      if (st === 'long') { r(c, H, 3, 3 + y0, 1, 6); r(c, H, 12, 3 + y0, 1, 6); r(c, H, 4, 5 + y0, 1, 4); r(c, H, 11, 5 + y0, 1, 4); }
+      if (st === 'tail') r(c, H, 12, 3 + y0, 1, 4);
+      if (pose === 'sleep') { r(c, dk, 5, 5 + y0, 2, 1); r(c, dk, 9, 5 + y0, 2, 1); }
+      else { r(c, dk, 6, 5 + y0, 1, 1); r(c, dk, 9, 5 + y0, 1, 1); }
+      if (s.acc === 'glasses') { r(c, dk, 5, 5 + y0, 1, 1); r(c, dk, 7, 5 + y0, 2, 1); r(c, dk, 10, 5 + y0, 1, 1); }
+      if (s.acc === 'headset') { r(c, dk, 3, 4 + y0, 1, 2); r(c, dk, 12, 4 + y0, 1, 2); r(c, dk, 4, 6 + y0, 1, 1); r(c, dk, 5, 7 + y0, 1, 1); }
+    } else if (dir === 1) {
+      if (cap) { r(c, cap, 5, 1 + y0, 6, 1); r(c, cap, 4, 2 + y0, 8, 2); r(c, H, 4, 4 + y0, 8, 3); r(c, H, 5, 7 + y0, 6, 1); }
+      else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 5); r(c, H, 5, 7 + y0, 6, 1); }
+      if (st === 'long') { r(c, H, 3, 3 + y0, 1, 6); r(c, H, 12, 3 + y0, 1, 6); r(c, H, 4, 8, 8, 2); }
+      if (st === 'tail') r(c, H, 7, 8, 2, 3);
+      if (s.acc === 'headset') { r(c, dk, 3, 4 + y0, 1, 2); r(c, dk, 12, 4 + y0, 1, 2); }
+    } else {
+      if (cap) { r(c, cap, 5, 1 + y0, 6, 1); r(c, cap, 4, 2 + y0, 8, 1); r(c, shade(cap, -0.32), 2, 3 + y0, 5, 1); r(c, H, 8, 3 + y0, 4, 3); }
+      else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 1); r(c, H, 8, 3 + y0, 4, 4); r(c, H, 4, 3 + y0, 3, 1); }
+      if (st === 'long') { r(c, H, 9, 7 + y0, 4, 3); r(c, H, 12, 3 + y0, 1, 4); }
+      if (st === 'tail') { r(c, H, 12, 3 + y0, 1, 1); r(c, H, 13, 4 + y0, 1, 3); }
+      r(c, shade(s.skin, -0.12), 9, 5 + y0, 1, 1); r(c, s.skin, 3, 5 + y0, 1, 1);
+      if (pose === 'sleep') r(c, dk, 4, 5 + y0, 2, 1); else r(c, dk, 5, 5 + y0, 1, 1);
+      if (s.acc === 'glasses') { r(c, dk, 4, 5 + y0, 1, 1); r(c, dk, 6, 5 + y0, 2, 1); }
+      if (s.acc === 'headset') { r(c, dk, 9, 4 + y0, 1, 2); r(c, dk, 6, 7 + y0, 3, 1); }
+    }
+  }
+  /** Every frame for one spec: a row per direction (down, up, left, right), a column per pose. Right is left mirrored. */
+  function sheetFor(s, P) {
+    var sh = canvas(T * POSES.length, T * 4), c = sh.getContext('2d'), f = canvas(T, T), fc = f.getContext('2d');
+    for (var d = 0; d < 3; d++) POSES.forEach(function (p, i) { fc.clearRect(0, 0, T, T); drawPerson(fc, s, d, p, P); c.drawImage(f, i * T, d * T); });
+    c.save(); c.translate(T * POSES.length, 0); c.scale(-1, 1);
+    POSES.forEach(function (p, i) { c.drawImage(sh, i * T, 2 * T, T, T, T * (POSES.length - 1 - i), 3 * T, T, T); });
+    c.restore();
+    outline(sh, P.line);
+    return sh;
+  }
+
+  /* ---------- objects: drawn once per palette, then reused ---------- */
+  var ART = { // w, h and the offset above the object's first tile, in art pixels
+    desk: [32, 24, -8], mkdesk: [32, 24, -8], chair: [16, 16, 0], plant: [16, 24, -8], shelf: [32, 24, -8], term: [16, 24, -8], sofa: [32, 16, 0],
+    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0]
+  };
+  var DRAW = {
+    desk: function (c, P) {
+      r(c, P.metalD, 1, 1, 9, 8); r(c, P.metal, 2, 2, 7, 6); r(c, P.metalD, 4, 9, 3, 2);
+      r(c, P.woodD, 0, 8, 32, 1); r(c, P.woodL, 0, 9, 32, 7); r(c, shade(P.woodL, 0.14), 0, 9, 32, 1);
+      r(c, P.metalL, 12, 12, 9, 2); r(c, P.metalD, 12, 14, 9, 1); r(c, P.paper, 23, 10, 5, 5); r(c, P.metalL, 24, 12, 3, 1); r(c, P.amber, 29, 10, 2, 3);
+      r(c, P.wood, 0, 16, 32, 7); r(c, P.woodD, 0, 16, 32, 1); r(c, P.woodD, 1, 23, 2, 1); r(c, P.woodD, 29, 23, 2, 1);
+    },
+    mkdesk: function (c, P) {
+      r(c, P.metalD, 21, 1, 10, 8); r(c, P.metal, 22, 2, 8, 6); r(c, P.metalD, 25, 9, 3, 2);
+      r(c, P.woodD, 0, 8, 32, 1); r(c, P.wood, 0, 9, 32, 7); r(c, shade(P.wood, 0.16), 0, 9, 32, 1);
+      r(c, P.metalD, 2, 9, 12, 6); r(c, P.metal, 3, 10, 10, 4);       // the tray; papers are drawn live
+      r(c, P.woodD, 0, 16, 32, 7); r(c, shade(P.woodD, 0.12), 0, 16, 32, 1); r(c, P.amber, 14, 18, 4, 3);
+    },
+    chair: function (c, P) { r(c, P.dark, 4, 2, 8, 7); r(c, shade(P.dark, 0.18), 5, 3, 6, 5); r(c, P.dark, 3, 9, 10, 3); r(c, P.metalD, 7, 12, 2, 2); r(c, P.metalD, 4, 14, 8, 1); },
+    plant: function (c, P) {
+      r(c, P.leaf, 4, 2, 8, 12); r(c, P.leaf, 2, 5, 12, 7); r(c, P.leafL, 5, 3, 3, 3); r(c, P.leafL, 9, 6, 3, 3); r(c, P.leafL, 3, 8, 2, 2); r(c, shade(P.leaf, -0.28), 7, 11, 2, 3);
+      r(c, P.pot, 4, 15, 8, 7); r(c, shade(P.pot, 0.22), 4, 15, 8, 1); r(c, shade(P.pot, -0.28), 5, 22, 6, 1);
+    },
+    shelf: function (c, P) {
+      r(c, P.woodD, 0, 0, 32, 24); r(c, P.wood, 1, 1, 30, 22);
+      var cols = [P.c1, P.c3, P.c2, P.c5, P.c4, P.c6, P.paper];
+      [1, 8, 15].forEach(function (y, i) { r(c, P.woodD, 1, y + 6, 30, 1); for (var x = 2, k = 0; x < 28; k++) { var w = 2 + ((k + i) % 2), tall = k % 3 ? 6 : 5; r(c, cols[(k + i * 3) % cols.length], x, y + 6 - tall, w, tall); x += w + 1; } });
+    },
+    term: function (c, P) { r(c, P.metalD, 1, 0, 14, 12); r(c, P.screen, 2, 1, 12, 9); r(c, P.metal, 1, 12, 14, 11); r(c, P.metalL, 2, 13, 12, 3); r(c, P.metalD, 3, 18, 10, 1); r(c, P.metalD, 3, 20, 10, 1); },
+    sofa: function (c, P) { var s = P.scheme === 'dark' ? '#7a4a62' : '#c7869f'; r(c, shade(s, -0.2), 0, 2, 32, 8); r(c, s, 1, 3, 30, 6); r(c, shade(s, -0.2), 0, 8, 4, 7); r(c, shade(s, -0.2), 28, 8, 4, 7); r(c, s, 4, 9, 24, 5); r(c, shade(s, 0.2), 4, 9, 24, 1); r(c, P.woodD, 1, 15, 2, 1); r(c, P.woodD, 29, 15, 2, 1); },
+    board: function (c, P) {
+      r(c, P.metalD, 1, 1, 30, 12); r(c, '#fbfdff', 2, 2, 28, 10);
+      r(c, P.c5, 4, 4, 10, 1); r(c, P.c3, 4, 6, 14, 1); r(c, P.c2, 4, 8, 7, 1); r(c, P.bad, 20, 4, 6, 1); r(c, P.c1, 20, 6, 8, 1); r(c, P.c4, 20, 8, 5, 1);
+      r(c, P.metal, 3, 13, 26, 2); r(c, P.bad, 6, 12, 3, 1); r(c, P.c5, 10, 12, 3, 1);
+    },
+    chart: function (c, P) { r(c, P.woodD, 2, 1, 12, 12); r(c, P.paper, 3, 2, 10, 10); r(c, P.ea, 6, 3, 4, 2); r(c, P.metalD, 7, 5, 2, 2); r(c, P.metalD, 4, 7, 8, 1); r(c, P.pa, 3, 8, 3, 2); r(c, P.c1, 7, 8, 2, 2); r(c, P.c3, 10, 8, 3, 2); },
+    tv: function (c, P) { r(c, P.dark, 0, 1, 32, 13); r(c, P.screen, 2, 2, 28, 10); r(c, P.metalD, 14, 14, 4, 2); },
+    clock: function (c, P) { r(c, P.dark, 4, 2, 8, 10); r(c, P.dark, 3, 3, 10, 8); r(c, P.paper, 4, 3, 8, 8); r(c, P.paper, 5, 3, 6, 8); },
+    table: function (c, P) { r(c, P.woodD, 0, 2, 64, 24); r(c, P.woodL, 1, 3, 62, 21); r(c, shade(P.woodL, 0.16), 1, 3, 62, 1); r(c, shade(P.woodL, -0.08), 6, 9, 52, 8); r(c, P.wood, 0, 24, 64, 4); r(c, P.woodD, 2, 28, 3, 3); r(c, P.woodD, 59, 28, 3, 3); },
+    rack: function (c, P) { r(c, P.dark, 1, 0, 14, 31); r(c, shade(P.dark, 0.14), 2, 1, 12, 29); for (var y = 3; y < 28; y += 5) r(c, P.metalD, 3, y, 10, 3); r(c, P.metalD, 2, 30, 12, 1); },
+    cooler: function (c, P) { r(c, '#7cc4f2', 4, 0, 8, 9); r(c, '#a8dcff', 5, 1, 2, 6); r(c, P.metalL, 3, 9, 10, 14); r(c, P.metal, 3, 9, 10, 2); r(c, P.bad, 5, 13, 2, 2); r(c, P.c5, 9, 13, 2, 2); r(c, P.metalD, 4, 18, 8, 3); },
+    cab: function (c, P) { r(c, P.metalD, 1, 0, 14, 23); r(c, P.metal, 2, 1, 12, 21); for (var i = 0; i < 3; i++) { r(c, P.metalD, 2, 7 + i * 7, 12, 1); r(c, P.metalL, 6, 3 + i * 7, 4, 1); r(c, P.paper, 4, 4 + i * 7, 8, 1); } },
+    phone: function (c, P) { r(c, P.woodD, 1, 4, 14, 9); r(c, P.wood, 2, 5, 12, 7); r(c, P.dark, 3, 5, 6, 4); r(c, P.metalD, 4, 6, 4, 2); r(c, P.paper, 10, 6, 3, 4); r(c, P.woodD, 2, 13, 2, 2); r(c, P.woodD, 12, 13, 2, 2); }
+  };
+
+  /* ---------- the map ---------- */
+  /**
+   * The floor plan for n bots: three offices across the top (Pia's, Sloane's, the board room), an open
+   * floor with a row of eight desks for every eight bots (one spare desk at least: Help wanted), and the
+   * records room, MK's desk and the Hanger's bay door along the bottom. X wall, w wall face, d door,
+   * p/e/b office carpets, r records floor, H bay door, . wood floor.
+   */
+  function buildMap(n) {
+    var R = Math.max(1, Math.ceil((n + 1) / 8)), w = 28, h = 15 + 3 * R, t = [], x, y;
+    for (y = 0; y < h; y++) { t.push([]); for (x = 0; x < w; x++) t[y].push(y === 0 || y === h - 1 || x === 0 || x === w - 1 ? 'X' : '.'); }
+    for (x = 1; x < w - 1; x++) t[1][x] = x === 9 || x === 18 ? 'X' : 'w';
+    for (y = 2; y <= 7; y++) for (x = 1; x < w - 1; x++) t[y][x] = x === 9 || x === 18 ? 'X' : x < 9 ? 'p' : x < 18 ? 'e' : 'b';
+    for (x = 1; x < w - 1; x++) t[8][x] = x === 5 || x === 14 || x === 22 ? 'd' : 'X';
+    var ry = 10 + 3 * R;
+    for (x = 1; x <= 9; x++) t[ry][x] = x === 4 ? 'd' : 'X';
+    for (y = ry + 1; y <= ry + 3; y++) { t[y][9] = 'X'; for (x = 1; x <= 8; x++) t[y][x] = 'r'; }
+    t[ry + 1][w - 1] = 'H'; t[ry + 2][w - 1] = 'H';
+    return { w: w, h: h, t: t, R: R, ry: ry, windows: [2, 6, 16, 20, 25] };
+  }
+
+  /* ---------- the world ---------- */
+  var W = null;
+
+  function palette() {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches, P = Object.assign({}, dark ? PAL.dark : PAL.light);
+    P.scheme = dark ? 'dark' : 'light';
+    for (var i = 1; i <= 6; i++) P['c' + i] = cssVar('--c' + i, '#888888');
+    P.pa = cssVar('--pa', '#c93a72'); P.ea = cssVar('--ea', '#0b8580'); // shirts; the offices' carpets are cpa and cea
+    return P;
+  }
+  /** A cached drawing of one object (and, for desks, its nameplate). */
+  function art(kind, extra) {
+    var key = kind + '|' + (extra || '') + '|' + W.P.scheme, cv = W.art[key];
+    if (cv) return cv;
+    var a = ART[kind]; cv = canvas(a[0], a[1]); var c = cv.getContext('2d');
+    DRAW[kind](c, W.P);
+    outline(cv, W.P.line);
+    if (extra && (kind === 'desk')) { var wv = extra.length * 4 + 1, x = Math.round(16 - wv / 2); r(c, W.P.paper, x - 1, 17, wv + 1, 6); r(c, W.P.line, x - 1, 23, wv + 1, 1); text(c, extra, x + 1, 18, W.P.line); }
+    W.art[key] = cv;
+    return cv;
+  }
+  function specFor(t) {
+    var h = hash(t.code), s = t.sprite || {}, voice = t.voice;
+    var styles = voice === 'female' ? ['long', 'tail', 'long', 'short'] : voice === 'male' ? ['short', 'short', 'cap'] : ['short', 'long', 'tail', 'short'];
+    var shirt = t.code === 'pa' ? W.P.pa : t.code === 'ea' ? W.P.ea : W.P['c' + (Number(t.color) || (1 + h % 6))] || W.P.c1;
+    return { skin: s.skin || SKIN[h % SKIN.length], hair: s.hair || HAIR[(h >>> 4) % HAIR.length], style: s.style || STYLE[t.code] || styles[(h >>> 8) % styles.length],
+      shirt: s.shirt || shirt, pants: s.pants || W.P.pants, acc: s.acc != null ? s.acc : (ACC[t.code] || '') };
+  }
+
+  /** Lay out the floor for the current team: seats, desks and the objects. Bots keep their sheets. */
+  function relayout(team) {
+    var leads = team.filter(function (t) { return t.code === 'pa' || t.code === 'ea'; });
+    var bots = team.filter(function (t) { return t.code !== 'pa' && t.code !== 'ea'; })
+      .sort(function (a, b) { return (a.lead === 'pa' ? 0 : 1) - (b.lead === 'pa' ? 0 : 1); });
+    var m = W.map = buildMap(bots.length), objs = W.objs = [], seats = {};
+    W.met = W.met || {};
+    function add(id, kind, x, y, w, h, o) { var ob = Object.assign({ id: id, kind: kind, x: x, y: y, w: w || 1, h: h || 1, solid: true }, o || {}); objs.push(ob); return ob; }
+    // Pia's office
+    add('shelf', 'shelf', 1, 2, 2, 1, { label: 'Bookshelf', hint: 'Notes and guides live in the sheet, not here.' });
+    add('plan', 'term', 7, 2, 1, 1, { open: 'plan', label: 'Mission Control', hint: "Pia's plan, habits and money. A opens it." });
+    add('plant-p', 'plant', 8, 2);
+    add('sofa', 'sofa', 1, 6, 2, 1, { label: 'Sofa', hint: 'Somewhere to think.' });
+    // Sloane's office
+    add('todos', 'board', 11, 1, 2, 1, { wall: true, open: 'todos', label: 'To-dos', hint: 'Your to-do list. A opens it.' });
+    add('clock', 'clock', 14, 1, 1, 1, { wall: true, label: 'Clock', hint: 'Eastern time.' });
+    add('org', 'chart', 16, 1, 1, 1, { wall: true, open: 'org', label: 'Team chart', hint: 'Who reports to whom. A opens it.' });
+    add('plant-e', 'plant', 17, 2);
+    // the board room
+    add('hub', 'tv', 22, 1, 2, 1, { wall: true, open: 'hub', label: 'Live activity', hint: "The team's feed and run board. A opens it." });
+    add('table', 'table', 21, 4, 4, 2, { open: 'hub', label: 'Board room', hint: 'Two bots meet here when one sends the other a directive.' });
+    add('plant-b1', 'plant', 19, 2); add('plant-b2', 'plant', 26, 2);
+    W.meet = [];
+    for (var i = 0; i < 4; i++) { W.meet.push({ x: 21 + i, y: 3, dir: 0, sit: true }); W.meet.push({ x: 21 + i, y: 6, dir: 1, sit: false }); }
+    W.meet.forEach(function (s, k) { s.chair = add('mchair' + k, 'chair', s.x, s.y, 1, 1, { solid: false, decor: true, seat: s }); });
+    // leads' desks
+    [['pa', 4, 4], ['ea', 13, 4]].forEach(function (d) {
+      var t = leads.filter(function (x) { return x.code === d[0]; })[0];
+      var desk = add('desk-' + d[0], 'desk', d[1], d[2], 2, 1, { owner: d[0], plate: t ? plate(t.name) : '' });
+      seats[d[0]] = { x: d[1], y: d[2] - 1, ox: 8, desk: desk };
+      add('chair-' + d[0], 'chair', d[1], d[2] - 1, 1, 1, { solid: false, decor: true });
+    });
+    // the open floor: desks in rows of eight, Pia's team first
+    var slots = [];
+    for (var col = 0; col < 8; col++) for (var row = 0; row < m.R; row++) slots.push({ x: 2 + col * 3, y: 11 + row * 3 });
+    slots.forEach(function (s, k) {
+      var t = bots[k];
+      var desk = add('desk-' + (t ? t.code : 'spare' + k), 'desk', s.x, s.y, 2, 1, t ? { owner: t.code, plate: plate(t.name) } : { open: 'hire', label: 'Help wanted', hint: 'A spare desk. A opens the hiring desk.', plate: 'HIRING' });
+      if (t) seats[t.code] = { x: s.x, y: s.y - 1, ox: 8, desk: desk };
+      add('chair-' + k, 'chair', s.x, s.y - 1, 1, 1, { solid: false, decor: true });
+    });
+    add('cooler', 'cooler', 26, 9, 1, 1, { label: 'Water cooler', hint: 'Bots take a break here between runs.' });
+    add('log', 'rack', 26, 11, 1, 2, { open: 'log', label: 'Server rack', hint: 'The Checks board: what did not land, who went quiet. A opens it.' });
+    add('plant-f', 'plant', 1, 9);
+    // the records room
+    var ry = m.ry;
+    [1, 2, 3, 5, 6, 7].forEach(function (x) { add('cabinet', 'cab', x, ry + 1, 1, 1, { label: 'Email accounts', hint: '' }); });
+    add('phones', 'phone', 8, ry + 3, 1, 1, { label: 'Phones (Quo)', hint: '' });
+    add('plant-r', 'plant', 1, ry + 3);
+    // MK's desk, the Hanger and a plant
+    add('tray', 'mkdesk', 13, ry + 2, 2, 1, { open: 'tray', label: 'Needs you', hint: '' });
+    add('mkchair', 'chair', 13, ry + 3, 1, 1, { solid: false, decor: true });
+    add('hanger', null, m.w - 1, ry + 1, 1, 2, { wall: true, solid: false, open: 'hanger', label: 'The Hanger', hint: 'The rule book, finds and the gate. A opens it.' });
+    add('plant-h', 'plant', m.w - 2, ry + 3);
+    W.block = {};
+    objs.forEach(function (ob) { if (!ob.solid || ob.wall) return; for (var yy = ob.y; yy < ob.y + ob.h; yy++) for (var xx = ob.x; xx < ob.x + ob.w; xx++) W.block[yy * m.w + xx] = ob; });
+    // people: keep sheets and positions for the ones who stay
+    var old = W.byCode || {}; W.byCode = {}; W.bots = [];
+    team.forEach(function (t) {
+      var s = seats[t.code]; if (!s) return;
+      var a = old[t.code] || { code: t.code, seed: hash(t.code) % 7 };
+      a.t = t; a.home = s; a.name = t.name; a.title = t.title; a.ox = s.ox; a.sitDir = 0;
+      if (!a.sheet || a.sheetKey !== JSON.stringify(specFor(t)) + W.P.scheme) { a.spec = specFor(t); a.sheetKey = JSON.stringify(a.spec) + W.P.scheme; a.sheet = sheetFor(a.spec, W.P); }
+      home(a); // a new floor plan sends everyone back to their desk
+      W.byCode[t.code] = a; W.bots.push(a);
+    });
+    if (!W.me) { W.me = { code: 'me', name: 'MK', px: 13 * T, py: (ry + 1) * T, tx: 13, ty: ry + 1, dir: 0, path: [], moved: 0 }; }
+    W.me.sheet = sheetFor(ME, W.P);
+    if (!walkable(W.me.tx, W.me.ty)) { W.me.tx = 13; W.me.ty = ry + 1; W.me.px = 13 * T; W.me.py = (ry + 1) * T; W.me.path = []; }
+    drawBackground();
+    buildNav();
+  }
+  function home(a) { a.job = null; a.path = []; a.tx = a.home.x; a.ty = a.home.y; a.px = a.tx * T; a.py = a.ty * T; a.seated = true; a.ox = a.home.ox; a.sitDir = 0; a.dir = 0; a.carry = false; a.moved = 0; }
+
+  function tileAt(x, y) { var m = W.map; return x < 0 || y < 0 || x >= m.w || y >= m.h ? 'X' : m.t[y][x]; }
+  function walkable(x, y) { var ch = tileAt(x, y); return ch !== 'X' && ch !== 'w' && ch !== 'H' && !W.block[y * W.map.w + x]; }
+  /** Shortest walk on the grid to any goal tile (an index map); the start is left out. */
+  function route(fx, fy, goals, avoid) {
+    var m = W.map, N = m.w * m.h, prev = new Int32Array(N).fill(-2), s = fy * m.w + fx, q = [s]; prev[s] = -1;
+    for (var qi = 0; qi < q.length; qi++) {
+      var cur = q[qi];
+      if (goals[cur]) { var out = []; while (cur !== s) { out.unshift([cur % m.w, (cur / m.w) | 0]); cur = prev[cur]; } return out; }
+      var cx = cur % m.w, cy = (cur / m.w) | 0;
+      for (var d = 0; d < 4; d++) {
+        var nx = cx + DX[d], ny = cy + DY[d], ni = ny * m.w + nx;
+        if (nx < 0 || ny < 0 || nx >= m.w || ny >= m.h || prev[ni] !== -2) continue;
+        if (!goals[ni] && (!walkable(nx, ny) || (avoid && avoid[ni]))) continue;
+        prev[ni] = cur; q.push(ni);
+      }
+    }
+    return null;
+  }
+  function goalMap(list) { var g = {}; list.forEach(function (p) { g[p[1] * W.map.w + p[0]] = true; }); return g; }
+  /** The tiles an object takes up, for facing it. */
+  function tilesOf(ob) { var out = []; for (var y = ob.y; y < ob.y + ob.h; y++) for (var x = ob.x; x < ob.x + ob.w; x++) out.push([x, y]); return out; }
+  /** Where to stand to use a thing: the open tiles next to it (below it, for things on the wall). */
+  function standFor(tiles, skip) {
+    var out = [], seen = {};
+    tiles.forEach(function (p) { for (var d = 0; d < 4; d++) { var x = p[0] + DX[d], y = p[1] + DY[d], k = y * W.map.w + x; if (seen[k] || !walkable(x, y) || (skip && skip[k])) continue; seen[k] = true; out.push([x, y]); } });
+    return out;
+  }
+  function faceToward(a, tiles) {
+    for (var d = 0; d < 4; d++) for (var i = 0; i < tiles.length; i++) if (tiles[i][0] === a.tx + DX[d] && tiles[i][1] === a.ty + DY[d]) { a.dir = d; return; }
+  }
+  function seatKeys() { var s = {}; W.bots.forEach(function (b) { s[b.home.y * W.map.w + b.home.x] = true; }); return s; }
+  function objectById(id) { return W.objs.filter(function (o) { return o.id === id; }); }
+
+  /* ---------- errands, meetings and events ---------- */
+  /** Send a bot somewhere and back: to a thing's tiles, stay a while, then home. */
+  function errand(a, tiles, stay, opt) {
+    if (!a || a.job || !tiles.length) return false;
+    var goals = standFor(tiles, seatKeys()); if (!goals.length) return false;
+    var p = route(a.tx, a.ty, goalMap(goals)); if (!p) return false;
+    a.job = Object.assign({ tiles: tiles, stay: stay, phase: 'go' }, opt || {});
+    a.seated = false; a.ox = 0; a.path = p; a.carry = false; a.moved = 0; a.lastJob = Date.now();
+    if (!p.length) arrive(a);
+    return true;
+  }
+  function arrive(a) {
+    var j = a.job;
+    if (a === W.me) { if (W.pending) { var th = W.pending; W.pending = null; faceToward(a, th.tiles); use(th); } else showFacing(); return; }
+    if (!j) return;
+    if (j.phase === 'go') {
+      j.phase = 'stay'; a.wait = j.stay; faceToward(a, j.tiles);
+      if (j.seat) { a.seated = !!j.seat.sit; a.sitDir = j.seat.dir; a.dir = j.seat.dir; a.ox = 0; }
+      if (j.emote) a.bubble = j.emote;
+    } else if (j.phase === 'back') { home(a); }
+  }
+  function goHome(a) {
+    var j = a.job; if (!j) return;
+    j.phase = 'back'; a.bubble = ''; a.seated = false; a.sitDir = 0; a.carry = !!j.carryBack; a.moved = 0;
+    a.path = route(a.tx, a.ty, goalMap([[a.home.x, a.home.y]])) || [];
+    if (!a.path.length) home(a);
+  }
+  function toolsHave(a, re) { return (a.t.tools || []).some(function (x) { return re.test(x); }); }
+  /** The errands a bot's tools give it; every bot may take a break at the cooler. */
+  function errandsFor(a) {
+    var out = [], O = function (id) { return [].concat.apply([], objectById(id).map(tilesOf)); };
+    if (toolsHave(a, /gmail|zoho|mail/i)) out.push([O('cabinet'), 2600, { carryBack: true }]);
+    if (toolsHave(a, /quo|phone|calls/i) || a.code === 'calls') out.push([O('phones'), 3600, { emote: '.' }]);
+    if (toolsHave(a, /vercel|github|wordfence|supabase/i) && a.code === 'tech') out.push([O('log'), 3000]);
+    if (toolsHave(a, /fathom/i)) out.push([O('hub'), 2800]);
+    if (toolsHave(a, /mission control/i) || a.code === 'pa') out.push([O('plan'), 2600]);
+    var lead = W.byCode[a.t.lead];
+    if (lead && lead.seated) out.push([tilesOf(lead.home.desk), 2400, { emote: '.' }]);
+    if (a.code === 'ea') { var team = W.bots.filter(function (b) { return b.t.lead === 'ea' && b.seated; }); if (team.length) { var b = team[Math.floor(Math.random() * team.length)]; out.push([tilesOf(b.home.desk), 2800, { emote: '.' }]); } }
+    out.push([O('cooler'), 2400]);
+    return out;
+  }
+  function ambient(now) {
+    var away = W.bots.filter(function (a) { return a.job; }).length; if (away >= 2) return;
+    var pool = W.bots.filter(function (a) { return !a.job && (a.mood === 'idle' || a.mood === 'work') && now - (a.lastJob || 0) > 45000; });
+    if (!pool.length) return;
+    var a = pool[Math.floor(Math.random() * pool.length)], opts = errandsFor(a), e = opts[Math.floor(Math.random() * opts.length)];
+    if (e) errand(a, e[0], e[1] + Math.random() * 1200, e[2]);
+  }
+  /** Two bots meet at the board-room table: one sits on the far side, the other stands across from them. */
+  function meet(A, B) {
+    var free = []; for (var i = 0; i < 4; i++) if (!W.meet[i * 2].used) free.push(i);
+    if (!free.length) return;
+    var i0 = free[0], top = W.meet[i0 * 2], bot = W.meet[i0 * 2 + 1], stay = 26000 + Math.random() * 12000;
+    [[A, top], [B, bot]].forEach(function (p) {
+      var a = p[0], s = p[1], g = goalMap([[s.x, s.y]]), path = route(a.tx, a.ty, g); if (!path) return;
+      s.used = a.code; a.job = { tiles: [[s.x, s.y + (s.dir === 0 ? 1 : -1)]], stay: stay, phase: 'go', seat: s, emote: '.' };
+      a.seated = false; a.ox = 0; a.path = path; a.moved = 0; a.lastJob = Date.now();
+    });
+  }
+  function freeMeetSeat(a) { W.meet.forEach(function (s) { if (s.used === a.code) s.used = null; }); }
+
+  /* ---------- live data ---------- */
+  function sync() {
+    if (!W) return;
+    var team = W.api.team() || [], sig = team.map(function (t) { return [t.code, t.name, t.lead, t.color, t.voice, t.status].join(':'); }).join('|') + W.P.scheme;
+    if (sig !== W.sig) { W.sig = sig; relayout(team); }
+    var health = {}; (W.api.health() || []).forEach(function (h) { health[h.bot] = h; });
+    var needs = W.api.needs() || [], per = {};
+    needs.forEach(function (n) { if (n.bot) per[n.bot] = (per[n.bot] || 0) + 1; });
+    W.needN = needs.length; W.needUrgent = needs.some(function (n) { return n.urgent; });
+    var events = W.api.events() || [], now = Date.now(), hr = nyHour();
+    W.quiet = hr < 6; W.hour = hr;
+    W.bots.forEach(function (a) {
+      var h = health[a.code], st = h ? h.state : (a.t.status === 'paused' ? 'paused' : a.t.status === 'building' ? 'building' : 'idle');
+      var last = events.filter(function (e) { return e.bot === a.code; })[0], at = last ? Date.parse(last.at) : 0;
+      var fresh = last && now - at < 15 * 60000 && (last.kind === 'start' || last.kind === 'step');
+      a.mood = st === 'paused' ? 'sleep' : /^(failing|missing|silent)$/.test(st) ? 'alert' : st === 'building' ? 'build' : W.api.talking(a.code) ? 'talk' : W.quiet ? 'sleep' : fresh ? 'work' : 'idle';
+      a.needs = per[a.code] || 0;
+      a.emote = a.mood === 'alert' ? 'x' : a.needs ? '!' : (a.mood === 'work' || a.mood === 'talk') ? '.' : a.mood === 'sleep' ? 'z' : '';
+      a.state = W.api.stateLabel(st) || ''; a.said = h && h.said ? String(h.said) : (last ? String(last.what || '') : '');
+      if ((a.mood === 'sleep' || a.mood === 'build') && a.job && a.job.phase !== 'back') { freeMeetSeat(a); goHome(a); }
+    });
+    if (!W.quick) {
+      (W.api.directives() || []).forEach(function (d) {
+        if (W.met[d.id]) return;
+        var age = now - Date.parse(d.created_at); if (!(age >= 0 && age < 30 * 60000)) return;
+        var A = W.byCode[d.from_who], B = W.byCode[d.audience];
+        W.met[d.id] = true;
+        if (!A || !B || A === B || A.job || B.job || /sleep|build/.test(A.mood + B.mood)) return;
+        meet(A, B);
+      });
+    }
+    var dk = W.P.scheme + '|' + skyOf(hr); if (dk !== W.bgKey) drawBackground();
+    updateNav(); showFacing(true);
+    if (W.quick) draw(performance.now());
+  }
+  /** A live event from the hub: a bot that finished reports to its lead; a draft goes to MK's tray; a failure flashes. */
+  function event(row) {
+    if (!W || !row) return;
+    var a = W.byCode[row.bot]; if (!a) return;
+    if (row.kind === 'fail' || row.kind === 'flag') a.flash = { emote: row.kind === 'fail' ? 'x' : '!', until: Date.now() + 8000 };
+    if (W.quick || !W.on || a.job || a.mood === 'sleep') return;
+    if (row.kind === 'done') { var lead = W.byCode[a.t.lead]; if (lead) errand(a, tilesOf(lead.home.desk), 2400, { emote: '.' }); }
+    else if (row.kind === 'draft') errand(a, [].concat.apply([], objectById('tray').map(tilesOf)), 2000, { emote: '!' });
+  }
+
+  /* ---------- drawing ---------- */
+  function skyOf(h) { return h >= 7 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : h >= 5 && h < 7 ? 'dusk' : 'night'; }
+  function drawBackground() {
+    var m = W.map, P = W.P, sky = skyOf(W.hour == null ? nyHour() : W.hour), cv = W.bg || (W.bg = canvas(1, 1));
+    cv.width = m.w * T; cv.height = m.h * T; var c = cv.getContext('2d');
+    var SKY = { day: '#9fd6ff', dusk: '#f2a77e', night: '#26305a' }[sky];
+    for (var y = 0; y < m.h; y++) for (var x = 0; x < m.w; x++) {
+      var ch = m.t[y][x], X = x * T, Y = y * T;
+      if (ch === '.' || ch === 'd') {
+        r(c, P.floor, X, Y, T, T);
+        for (var k = 0; k < 4; k++) { r(c, P.floorL, X, Y + k * 4, T, 1); r(c, P.floorD, X, Y + k * 4 + 3, T, 1); r(c, P.floorD, X + (k * 7 + x * 5 + y * 3) % 16, Y + k * 4 + 1, 1, 2); }
+        if (ch === 'd') { r(c, P.mat, X + 2, Y + 3, 12, 10); r(c, shade(P.mat, 0.18), X + 3, Y + 4, 10, 1); }
+      } else if (ch === 'p' || ch === 'e' || ch === 'b') {
+        var base = ch === 'p' ? P.cpa : ch === 'e' ? P.cea : P.board, dot = ch === 'p' ? P.cpaD : ch === 'e' ? P.ceaD : P.boardD;
+        r(c, base, X, Y, T, T); c.fillStyle = dot;
+        for (var j = 0; j < T; j += 4) for (var i = (j % 8 ? 2 : 0); i < T; i += 4) c.fillRect(X + i, Y + j, 1, 1);
+      } else if (ch === 'r') {
+        r(c, P.rec, X, Y, T, T); r(c, P.recD, X + ((x + y) % 2 ? 0 : 8), Y, 8, 8); r(c, P.recD, X + ((x + y) % 2 ? 8 : 0), Y + 8, 8, 8);
+      } else if (ch === 'w') {
+        r(c, P.face, X, Y, T, T); r(c, P.faceD, X, Y, T, 2); r(c, shade(P.faceD, -0.04), X + 15, Y + 2, 1, 11); r(c, P.base, X, Y + 13, T, 3); r(c, shade(P.base, 0.22), X, Y + 13, T, 1);
+        if (m.windows.indexOf(x) >= 0) {
+          r(c, P.paper, X + 2, Y + 2, 12, 10); r(c, SKY, X + 3, Y + 3, 10, 8); r(c, P.paper, X + 7, Y + 3, 2, 8); r(c, shade(P.paper, -0.1), X + 1, Y + 12, 14, 1);
+          if (sky === 'day') { r(c, '#ffffff', X + 4, Y + 5, 3, 1); r(c, '#ffffff', X + 10, Y + 7, 2, 1); }
+          if (sky === 'night') { r(c, '#ffffff', X + 5, Y + 4, 1, 1); r(c, '#ffe9a8', X + 11, Y + 6, 1, 1); }
+        }
+      } else if (ch === 'H') {
+        r(c, P.metalD, X, Y, T, T); for (var s = 1; s < T; s += 3) r(c, P.metal, X + 4, Y + s, 12, 2);
+        for (var q = 0; q < T; q += 4) { r(c, P.amber, X, Y + q, 3, 2); r(c, P.line, X, Y + q + 2, 3, 2); }
+      } else {
+        r(c, P.wallT, X, Y, T, T); r(c, P.wallTL, X, Y, T, 1);
+        var below = tileAt(x, y + 1);
+        if (below !== 'X' && below !== 'w' && below !== 'H' && y > 0) { r(c, P.wallTL, X, Y + 9, T, 1); r(c, P.faceD, X, Y + 10, T, 4); r(c, P.base, X, Y + 14, T, 2); }
+      }
+    }
+    // the Hanger's sign over its door
+    var hy = (m.ry + 1) * T; r(c, P.dark, m.w * T - 15, hy - 9, 14, 8); text(c, 'H', m.w * T - 9, hy - 8, P.amber);
+    W.bgKey = P.scheme + '|' + sky;
+  }
+  function camera() {
+    var m = W.map, vw = W.cols * T, vh = W.rows * T, me = W.me;
+    W.cam = { x: Math.max(0, Math.min(m.w * T - vw, Math.round(me.px + 8 - vw / 2))), y: Math.max(0, Math.min(m.h * T - vh, Math.round(me.py + 8 - vh / 2))) };
+    return W.cam;
+  }
+  /** A chair is drawn only while nobody sits on it. */
+  function seatEmpty(ob) {
+    return !W.bots.some(function (a) {
+      if (!a.seated) return false;
+      if (ob.seat) return a.job && a.job.seat === ob.seat;
+      return !a.job && a.home.x === ob.x && a.home.y === ob.y;
+    });
+  }
+  function drawObj(c, ob, now) {
+    var P = W.P;
+    if (!ob.kind) return;
+    if (ob.kind === 'chair' && !seatEmpty(ob)) return;
+    var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
+    c.drawImage(img, X, Y);
+    var blink = !W.quick && Math.floor(now / 500) % 2;
+    if (ob.kind === 'desk' && ob.owner) {
+      var b = W.byCode[ob.owner], col = !b ? null : b.mood === 'alert' ? P.bad : b.mood === 'work' || b.mood === 'talk' ? P.good : b.mood === 'idle' ? shade(P.good, -0.35) : null;
+      if (col && (b.mood !== 'alert' || blink || W.quick)) r(c, col, X + 3, Y + 7, 2, 1);
+    } else if (ob.kind === 'mkdesk') {
+      var n = Math.min(W.needN || 0, 8);
+      for (var i = 0; i < n; i++) r(c, i % 2 ? shade(P.paper, -0.06) : P.paper, X + 4, Y + 13 - i, 8, 1);
+      if (W.needN) { r(c, W.needUrgent ? P.bad : P.amber, X + 11, Y + 5 - Math.min(n, 4), 4, 3); r(c, P.line, X + 11, Y + 8 - Math.min(n, 4), 1, 5); }
+      if (W.needN) { var s = String(Math.min(W.needN, 99)), w = s.length * 4 + 1; r(c, P.line, X + 16 - Math.round(w / 2) - 1, Y + 17, w + 2, 7); text(c, s, X + 17 - Math.round(w / 2), Y + 18, W.needUrgent ? '#ff8a7a' : '#ffd27a'); }
+    } else if (ob.kind === 'rack') {
+      for (var yy = 3; yy < 28; yy += 5) for (var xx = 4; xx < 12; xx += 3) { var on = W.quick ? (xx + yy) % 2 : (hash(xx * 31 + yy + Math.floor(now / 400)) % 3); r(c, on ? P.good : shade(P.good, -0.6), X + xx, Y + yy + 1, 1, 1); }
+    } else if (ob.kind === 'term') {
+      var g = P.good; r(c, g, X + 4, Y + 7, 2, 2); r(c, g, X + 7, Y + 5, 2, 4); r(c, g, X + 10, Y + 3, 2, 6); if (blink) r(c, P.glow, X + 3, Y + 2, 2, 1);
+    } else if (ob.kind === 'tv') {
+      var ev = (W.api.events() || []).slice(0, 6);
+      ev.forEach(function (e, k) { var col = e.kind === 'fail' ? P.bad : e.kind === 'done' ? P.good : e.kind === 'draft' ? P.amber : P.glow; r(c, col, X + 4, Y + 3 + k * 1.6 | 0, 6 + (hash(e.id || k) % 16), 1); });
+      if (!ev.length) r(c, P.glow, X + 4, Y + 6, 4, 1);
+    } else if (ob.kind === 'clock') {
+      var d = new Date(), hh = (W.hour == null ? d.getHours() : W.hour) % 12, mm = d.getMinutes(), cx = X + 8, cy = Y + 7;
+      var ha = (hh + mm / 60) / 12 * Math.PI * 2, ma = mm / 60 * Math.PI * 2, k;
+      for (k = 1; k <= 3; k++) r(c, P.metalD, cx + Math.round(Math.sin(ma) * k), cy - Math.round(Math.cos(ma) * k), 1, 1);
+      for (k = 1; k <= 2; k++) r(c, P.line, cx + Math.round(Math.sin(ha) * k), cy - Math.round(Math.cos(ha) * k), 1, 1);
+      r(c, P.bad, cx, cy, 1, 1);
+    }
+  }
+  function poseOf(a, now) {
+    if (a.seated) return a.mood === 'sleep' ? 'sleep' : (a.mood === 'work' || a.mood === 'talk') && !W.quick ? (Math.floor(now / 260 + a.seed) % 2 ? 'sit1' : 'sit2') : 'sit1';
+    if (a.path && a.path.length && !W.quick) { var ph = Math.floor(a.moved / 8) % 4, k = ph === 0 ? 1 : ph === 2 ? 2 : 0; return (a.carry ? 'carry' : k ? 'walk' : 'stand') + (a.carry ? k : k ? k : ''); }
+    return a.carry ? 'carry0' : 'stand';
+  }
+  function posOf(a) { return { x: Math.round(a.px + (a.seated ? a.ox : 0)), y: Math.round(a.py + (a.seated ? 5 : 0)) }; }
+  function drawActor(c, a, now) {
+    var p = posOf(a), pose = poseOf(a, now), dir = a.seated ? a.sitDir : a.dir;
+    if (!a.seated) { r(c, W.P.shadow, p.x + 3, p.y + 14, 10, 2); }
+    if (a.mood === 'build') c.globalAlpha = 0.5;
+    c.drawImage(a.sheet, POSES.indexOf(pose) * T, dir * T, T, T, p.x, p.y, T, T);
+    c.globalAlpha = 1;
+  }
+  function drawEmote(c, a, now) {
+    var e = a.flash && a.flash.until > Date.now() ? a.flash.emote : (a.bubble || a.emote); if (!e) return;
+    var P = W.P, p = posOf(a), x = p.x + 4, y = p.y - 9;
+    r(c, P.line, x + 1, y, 7, 8); r(c, P.line, x, y + 1, 9, 6); r(c, P.paper, x + 1, y + 1, 7, 6); r(c, P.line, x + 3, y + 8, 2, 1); r(c, P.paper, x + 3, y + 7, 2, 1);
+    if (e === '.') { var k = W.quick ? 3 : 1 + Math.floor(now / 380 + a.seed) % 3; for (var i = 0; i < k; i++) r(c, P.line, x + 2 + i * 2, y + 5, 1, 1); return; }
+    var g = EMO[e] || EMO['?'], col = e === 'x' ? P.bad : e === '!' ? P.amber : P.metalD;
+    for (var j = 0; j < 25; j++) if (g[j] === '1') r(c, col, x + 2 + j % 5, y + 1 + ((j / 5) | 0), 1, 1);
+  }
+  function draw(now) {
+    if (!W || !W.ctx) return;
+    var c = W.ctx, cam = camera(), vw = W.cols * T, vh = W.rows * T, list = [];
+    c.clearRect(0, 0, vw, vh);
+    c.drawImage(W.bg, cam.x, cam.y, vw, vh, 0, 0, vw, vh);
+    W.objs.forEach(function (ob) {
+      if ((ob.x + ob.w) * T < cam.x - 16 || ob.x * T > cam.x + vw + 16 || (ob.y + ob.h) * T < cam.y - 16 || ob.y * T > cam.y + vh + 32) return;
+      list.push({ z: ob.wall ? -1 : (ob.y + ob.h) * T, ob: ob });
+    });
+    W.bots.concat([W.me]).forEach(function (a) { list.push({ z: a.py + T + (a.seated ? 5 : 0) + 0.5, a: a }); });
+    list.sort(function (p, q) { return p.z - q.z; });
+    c.save(); c.translate(-cam.x, -cam.y);
+    list.forEach(function (it) { if (it.ob) drawObj(c, it.ob, now); else drawActor(c, it.a, now); });
+    W.bots.forEach(function (a) { drawEmote(c, a, now); });
+    // a small marker on the tile MK faces when something can be opened there
+    var f = facing(); if (f && !W.me.path.length) { var mx = (W.me.tx + DX[W.me.dir]) * T, my = (W.me.ty + DY[W.me.dir]) * T; r(c, W.P.amber, mx + 6, my - 2 + (W.quick ? 0 : Math.floor(now / 300) % 2), 4, 2); r(c, W.P.amber, mx + 7, my + (W.quick ? 2 : 2 + Math.floor(now / 300) % 2), 2, 1); }
+    c.restore();
+    if (W.quiet) { c.fillStyle = W.P.dim; c.fillRect(0, 0, vw, vh); }
+  }
+
+  /* ---------- MK: walking, facing and opening ---------- */
+  function botAt(x, y) { return W.bots.filter(function (a) { return a.tx === x && a.ty === y; })[0] || null; }
+  function thingOfBot(a) {
+    var tiles = a.seated && !a.job ? tilesOf(a.home.desk).concat([[a.home.x, a.home.y]]) : [[a.tx, a.ty]];
+    return { bot: a, tiles: tiles, label: a.name, sub: [a.title, a.state].filter(Boolean).join(' · '), said: a.said };
+  }
+  function thingOfObj(ob) {
+    if (ob.decor) return null;
+    if (ob.owner && W.byCode[ob.owner]) return thingOfBot(W.byCode[ob.owner]);
+    var tiles = ob.id === 'cabinet' || ob.id === 'tray' ? [].concat.apply([], objectById(ob.id).map(tilesOf)) : tilesOf(ob);
+    var sub = ob.hint, said = '';
+    if (ob.id === 'tray') sub = W.needN ? W.needN + ' waiting' + (W.needUrgent ? ', some urgent' : '') + '. A opens Needs you.' : 'Nothing waits on you. A opens Needs you.';
+    if (ob.id === 'cabinet' || ob.id === 'phones') {
+      var re = ob.id === 'cabinet' ? /gmail|zoho|mail/i : /quo|phone|calls/i, who = W.bots.filter(function (b) { return toolsHave(b, re); });
+      sub = who.length ? 'Used by ' + who.map(function (b) { return b.name + (b.state ? ' (' + b.state + ')' : ''); }).join(', ') : 'No bot uses these yet.';
+      said = ob.id === 'cabinet' ? 'Each email account gets a drawer once its purpose and owner bot are set.' : 'Every org line rings MK for now.';
+    }
+    return { ob: ob, tiles: tiles, label: ob.label, sub: sub, said: said };
+  }
+  /** The person or thing on a tile, if any. */
+  function thingAt(x, y) {
+    var a = botAt(x, y); if (a && a !== W.me) return thingOfBot(a);
+    for (var i = 0; i < W.objs.length; i++) { var ob = W.objs[i]; if (x >= ob.x && x < ob.x + ob.w && y >= ob.y && y < ob.y + ob.h) { var t = thingOfObj(ob); if (t) return t; } }
+    return null;
+  }
+  function facing() { return thingAt(W.me.tx + DX[W.me.dir], W.me.ty + DY[W.me.dir]); }
+  function use(th) {
+    if (!th) return;
+    say(th.label, th.sub, th.said);
+    if (th.bot) W.api.open(th.bot.code); else if (th.ob && th.ob.open) W.api.open(th.ob.open);
+    if (W.quick) draw(performance.now());
+  }
+  /** Walk MK next to a thing, then open it. */
+  function goUse(th) {
+    var me = W.me, avoid = {}; W.bots.forEach(function (a) { avoid[a.ty * W.map.w + a.tx] = true; });
+    if (th.tiles.some(function (p) { return Math.abs(p[0] - me.tx) + Math.abs(p[1] - me.ty) === 1; }) && !me.path.length) { faceToward(me, th.tiles); use(th); return; }
+    var goals = standFor(th.tiles, avoid), p = goals.length ? route(me.tx, me.ty, goalMap(goals), avoid) : null;
+    if (!p) { say(th.label, th.sub, th.said); return; }
+    W.pending = th; say(th.label, 'Walking over…', '');
+    walkMe(p);
+  }
+  function walkMe(p) {
+    var me = W.me;
+    if (W.quick) { if (p.length) { var last = p[p.length - 1]; me.tx = last[0]; me.ty = last[1]; me.px = me.tx * T; me.py = me.ty * T; if (p.length > 1) { var pr = p[p.length - 2]; me.dir = last[0] > pr[0] ? 3 : last[0] < pr[0] ? 2 : last[1] < pr[1] ? 1 : 0; } } me.path = []; arrive(me); draw(performance.now()); return; }
+    me.path = p; me.moved = 0; if (!p.length) arrive(me); kick();
+  }
+  function tryStep(d) {
+    var me = W.me, nx = me.tx + DX[d], ny = me.ty + DY[d];
+    me.dir = d;
+    if (!walkable(nx, ny) || botAt(nx, ny)) { showFacing(); if (W.quick) draw(performance.now()); return false; }
+    W.pending = null; walkMe([[nx, ny]]); return true;
+  }
+  /** A press on the pad or an arrow key: the first press turns MK, the next ones walk. */
+  function stepMe(d) {
+    var me = W.me; if (me.path.length) { W.queued = d; return; }
+    if (me.dir !== d) { me.dir = d; showFacing(); if (W.quick) draw(performance.now()); return; }
+    tryStep(d);
+  }
+  function pressA() { var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press A.', ''); }
+  function pressB() { W.api.open('tray'); say('Needs you', W.needN ? W.needN + ' waiting.' : 'Nothing waits on you.', ''); }
+  /** The text box: what MK faces. A quiet call (a data refresh) only refreshes the box if it still shows that thing. */
+  function showFacing(quietly) {
+    var th = facing();
+    if (quietly && W.boxSet && (!th || th.label !== W.boxKey)) return;
+    if (th) say(th.label, th.sub, th.said);
+    else say('MK', 'Tap a desk or a sign, or walk with the pad. A opens; B shows Needs you' + (W.needN ? ' (' + W.needN + ')' : '') + '.', '');
+  }
+  function say(head, sub, said) {
+    W.boxSet = true; W.boxKey = head;
+    W.box.h.textContent = head || ''; W.box.s.textContent = sub || ''; W.box.q.textContent = said ? '“' + String(said).slice(0, 160) + '”' : ''; W.box.q.hidden = !said;
+  }
+
+  /* ---------- the loop ---------- */
+  function frame(now) {
+    W.raf = 0;
+    if (!W.on || document.hidden) return;
+    var dt = Math.min(100, now - (W.last || now)); W.last = now;
+    if (!W.quick && now > (W.nextAmbient || 0)) { if (W.nextAmbient) ambient(Date.now()); W.nextAmbient = now + 9000 + Math.random() * 14000; }
+    W.bots.concat([W.me]).forEach(function (a) { move(a, dt); });
+    var me = W.me;
+    if (!me.path.length) {
+      if (W.queued != null) { var q = W.queued; W.queued = null; if (me.dir === q) tryStep(q); else me.dir = q; }
+      else if (W.held) { if (me.dir !== W.held.d) { me.dir = W.held.d; W.held.since = now; showFacing(); } else if (W.held.moved || now - W.held.since > 140) { if (tryStep(W.held.d)) W.held.moved = true; } }
+    }
+    if (now - (W.drawn || 0) >= 33) { W.drawn = now; draw(now); }
+    W.raf = requestAnimationFrame(frame);
+  }
+  function move(a, dt) {
+    if (a.path && a.path.length) {
+      var nx = a.path[0][0] * T, ny = a.path[0][1] * T, dx = nx - a.px, dy = ny - a.py, step = SPEED * dt, dist = Math.abs(dx) + Math.abs(dy);
+      if (dx || dy) a.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
+      if (dist <= step) { a.px = nx; a.py = ny; a.tx = a.path[0][0]; a.ty = a.path[0][1]; a.path.shift(); a.moved += dist; if (!a.path.length) arrive(a); }
+      else { if (dx) a.px += (dx < 0 ? -1 : 1) * Math.min(step, Math.abs(dx)); else a.py += (dy < 0 ? -1 : 1) * Math.min(step, Math.abs(dy)); a.moved += step; }
+    } else if (a.job && a.job.phase === 'stay') {
+      a.wait -= dt; if (a.wait <= 0) { freeMeetSeat(a); goHome(a); }
+    }
+  }
+  function kick() { if (W && W.on && !W.quick && !W.raf && !document.hidden) { W.last = 0; W.raf = requestAnimationFrame(frame); } }
+  function stop() { if (W && W.raf) { cancelAnimationFrame(W.raf); W.raf = 0; } }
+
+  /* ---------- the page around the screen ---------- */
+  function fit() {
+    if (!W.map) return;
+    var avail = W.screen.clientWidth || 320, m = W.map, wide = window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
+    var S = Math.floor(avail / (m.w * T));
+    if (S >= 2) { W.cols = m.w; S = Math.min(S, 3); } else { S = avail >= 8 * T * 2 ? 2 : 1; W.cols = Math.max(8, Math.min(m.w, Math.floor(avail / (T * S)))); }
+    var maxH = Math.max(T * S * 8, Math.round(window.innerHeight * (wide ? 0.56 : 0.46)));
+    W.rows = Math.max(8, Math.min(m.h, Math.floor(maxH / (T * S))));
+    W.S = S; W.cv.width = W.cols * T; W.cv.height = W.rows * T;
+    W.cv.style.width = (W.cols * T * S) + 'px'; W.cv.style.height = (W.rows * T * S) + 'px';
+    W.ctx.imageSmoothingEnabled = false;
+    draw(performance.now());
+  }
+  function buildNav() {
+    var nav = W.nav; nav.textContent = '';
+    var add = function (label, fn) { var b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); nav.appendChild(b); return b; };
+    W.navBots = {};
+    W.bots.forEach(function (a) { W.navBots[a.code] = add(a.name, function () { use(thingOfBot(a)); }); });
+    W.navNeeds = add('Needs you', function () { use(thingOfObj(objectById('tray')[0])); });
+    W.objs.filter(function (o) { return o.open && o.open !== 'tray' && o.id !== 'table'; }).forEach(function (o, i, all) {
+      if (all.findIndex(function (x) { return x.open === o.open; }) !== i) return;
+      add(o.label, function () { use(thingOfObj(o)); });
+    });
+  }
+  function updateNav() {
+    if (!W.navBots) return;
+    W.bots.forEach(function (a) { var b = W.navBots[a.code]; if (b) b.textContent = a.name + ', ' + [a.title, a.state, a.needs ? a.needs + ' waiting on you' : ''].filter(Boolean).join(', '); });
+    if (W.navNeeds) W.navNeeds.textContent = 'Needs you' + (W.needN ? ', ' + W.needN + ' waiting' : '');
+  }
+  function padButton(api, cls, icon, label, d) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = cls; api.label(b, icon, ''); b.setAttribute('aria-label', label);
+    b.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault(); W.ptr = true;
+      var turned = W.me.dir !== d; stepMe(d);
+      W.held = W.quick ? null : { d: d, since: performance.now(), moved: !turned }; kick();
+    });
+    var up = function () { W.held = null; };
+    b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+    b.addEventListener('click', function () { if (W.ptr) { W.ptr = false; return; } stepMe(d); });
+    b.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    return b;
+  }
+
+  function mount(api) {
+    if (W) return W.face;
+    var host = api.host, P = palette();
+    W = { api: api, host: host, P: P, art: {}, met: {}, on: false, quick: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) };
+    host.textContent = '';
+    W.screen = document.createElement('div'); W.screen.className = 'wscreen';
+    W.cv = document.createElement('canvas'); W.cv.tabIndex = 0; W.cv.setAttribute('role', 'img');
+    W.cv.setAttribute('aria-label', 'The office world. Use the arrow keys to walk, Enter to open what you face, B for Needs you. The list below has every person and place.');
+    W.ctx = W.cv.getContext('2d'); W.screen.appendChild(W.cv); host.appendChild(W.screen);
+    var box = document.createElement('div'); box.className = 'wbox'; box.setAttribute('aria-live', 'polite');
+    W.box = { h: document.createElement('strong'), s: document.createElement('span'), q: document.createElement('em') };
+    box.appendChild(W.box.h); box.appendChild(W.box.s); box.appendChild(W.box.q); host.appendChild(box);
+    var pad = document.createElement('div'); pad.className = 'wpad';
+    var dp = document.createElement('div'); dp.className = 'dpad';
+    [['up', 'chevU', 'Walk up', 1], ['left', 'chevL', 'Walk left', 2], ['right', 'chevR', 'Walk right', 3], ['down', 'chevD', 'Walk down', 0]].forEach(function (x) { dp.appendChild(padButton(api, 'dp-' + x[0], x[1], x[2], x[3])); });
+    pad.appendChild(dp);
+    var ab = document.createElement('div'); ab.className = 'wab';
+    [['b', 'B', 'inbox', 'Needs you', pressB], ['a', 'A', 'check', 'Open', pressA]].forEach(function (x) {
+      var w = document.createElement('div'); w.className = 'wbtn';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ab-' + x[0]; b.textContent = x[1]; b.setAttribute('aria-label', x[3] + ' (' + x[1] + ')'); b.addEventListener('click', x[4]);
+      var cap = document.createElement('span'); cap.className = 'wcap'; api.label(cap, x[2], x[3]);
+      w.appendChild(b); w.appendChild(cap); ab.appendChild(w);
+    });
+    pad.appendChild(ab); host.appendChild(pad);
+    W.nav = document.createElement('nav'); W.nav.className = 'wnav'; W.nav.setAttribute('aria-label', 'People and places in the office world'); host.appendChild(W.nav);
+    // input
+    W.cv.addEventListener('click', function (ev) {
+      var rc = W.cv.getBoundingClientRect(); if (!rc.width) return;
+      var x = (ev.clientX - rc.left) / rc.width * W.cv.width + W.cam.x, y = (ev.clientY - rc.top) / rc.height * W.cv.height + W.cam.y;
+      var hit = null;
+      W.bots.forEach(function (a) { var p = posOf(a); if (x >= p.x + 2 && x < p.x + 14 && y >= p.y && y < p.y + 16) hit = thingOfBot(a); });
+      var tx = Math.floor(x / T), ty = Math.floor(y / T);
+      if (!hit) { hit = thingAt(tx, ty); if (!hit) { for (var i = 0; i < W.objs.length; i++) { var ob = W.objs[i], a = ART[ob.kind]; if (a && a[2] < 0 && tx >= ob.x && tx < ob.x + ob.w && ty === ob.y - 1 && y >= ob.y * T + a[2]) { hit = thingOfObj(ob); break; } } } }
+      if (hit) goUse(hit);
+      else if (walkable(tx, ty)) { var avoid = {}; W.bots.forEach(function (b) { avoid[b.ty * W.map.w + b.tx] = true; }); var p = route(W.me.tx, W.me.ty, goalMap([[tx, ty]]), avoid); if (p) { W.pending = null; walkMe(p); } }
+      W.cv.focus({ preventScroll: true });
+    });
+    W.cv.addEventListener('keydown', function (ev) {
+      var d = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3 }[ev.key];
+      if (d != null) { ev.preventDefault(); stepMe(d); } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pressA(); } else if (ev.key === 'b' || ev.key === 'B') { ev.preventDefault(); pressB(); }
+    });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else if (W.on) { sync(); kick(); } });
+    var t = 0; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { if (W.on) fit(); }, 150); });
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-reduced-motion: reduce)'), cs = window.matchMedia('(prefers-color-scheme: dark)');
+      var onMq = function () { W.quick = mq.matches; if (W.quick) { stop(); W.bots.forEach(function (a) { if (a.job) { freeMeetSeat(a); home(a); } }); draw(performance.now()); } else kick(); };
+      var onCs = function () { W.P = palette(); W.art = {}; W.sig = ''; sync(); };
+      if (mq.addEventListener) { mq.addEventListener('change', onMq); cs.addEventListener('change', onCs); }
+    }
+    W.face = {
+      show: function (on) { W.on = !!on; if (on) { sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else stop(); },
+      sync: function () { sync(); },
+      event: event
+    };
+    return W.face;
+  }
+
+  window.MKCWorld = { mount: mount };
+})();
