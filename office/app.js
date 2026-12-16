@@ -151,7 +151,8 @@
  *                   answers go through MKC Core's office_answer, the same place Claude Duet answers. An item
  *                   opens to its activity, newest first, answered asks folded. Duty items show when they run
  *                   or Run missed. The contract asks for one finding per comment (core.office_post) and for
- *                   acting on MK's answers (core.office_ack_answer).
+ *                   acting on MK's answers (core.office_ack_answer). Pia's duties add the review of MK's new and
+ *                   updated Claude chats.
  * =========================================================================
  */
 (function () {
@@ -161,7 +162,7 @@
   var SUPABASE_KEY = 'sb_publishable_4152AaKgN3Q_jrKcD-I4Tg_0_sUKNvr';
   var LISTS = { run: '1600400000011900', sync: '1600400000011899', proj: '1600400000011901', req: '1600400000011903' };
   var WHO = {
-    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders'],
+    pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders', 'Reviews your new and updated Claude chats so no objective is lost: each one stored in the right place, with its next action taken or filed'],
       schedule: 'Daily at 5:50 am for the morning kickoff; daily at 9:20 pm for the evening check-in; Sundays at 10:45 am for the weekly review; weekdays at 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap' },
     ea: { builtin: true, name: 'Sloane', title: 'Operations Director', code: 'EA', duties: ['The morning brief, the daily syncs and the evening wrap', 'Runs the digital team: dispatches work, keeps checklists, chases what waits, Friday scorecard', 'The 90-day plan, quests and the weekly review', 'Tasks, clients, calls, meeting notes and reports', 'Bot and usage review; proposes new bots and role changes'],
       schedule: 'Weekdays at 7:40 am for the morning brief; 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap; Fridays for the team scorecard' },
