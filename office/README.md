@@ -28,6 +28,7 @@
     v25 2026-12-15  Needs you: one inbox for every question and approval; an item's activity; answers in sync with Claude Duet (office_needs_you, MKC Core sql/025).
     v26 2026-12-15  World: a third layout, a top-down pixel office (world.js) with the asset standard in WORLD.md.
     v27 2026-12-15  World: lighting by the hour, team rugs, the plaque, filing drawers, the Hanger's lamp; lighter drawing.
+    v28 2026-12-15  World: room signs, the minimap (Map button), names over walkers, the walk marker, a typing text box.
 -->
 # Office MKP
 
@@ -84,7 +85,12 @@ Three layouts, switched at the top and remembered on each device:
   team), report to their lead's desk when a run finishes, take a draft to
   MK's tray, and meet at the board-room table when one sends the other a
   directive. MK walks with a tap, the pad or the arrow keys; A (or Enter)
-  opens whatever MK faces, B shows Needs you. A hidden list gives keyboard
+  opens whatever MK faces, B shows Needs you. A room's name slides in as
+  MK enters it, a marker shows where he is headed, and walking bots carry
+  their names. The Map button (top right of the screen, remembered on the
+  device) shows the whole floor in the corner with everyone's state; tap it
+  to walk there. Sloane walks to the board-room screen when a sync starts.
+  December brings a holiday tree; winter puts snow on the windows. A hidden list gives keyboard
   and screen-reader users every person and place. The world moves only
   while it is on screen and the tab is visible; under reduced motion it
   draws still frames and moves are instant. It draws about 30 frames a

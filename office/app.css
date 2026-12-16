@@ -26,6 +26,7 @@
     v18 2026-12-15  The rule book in the Hanger: rule cards and the rule form.
     v19 2026-12-15  Needs you: question and approval cards with their buttons; an item's activity feed.
     v20 2026-12-15  World: the pixel office's console (screen, text box, pad, A and B) and its layout.
+    v21 2026-12-15  World: the Map button on the screen's corner; the text box's screen-reader copy.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -606,3 +607,10 @@ h4.orgteam{margin:16px 0 0;font-size:15px}
 }
 @media (max-width:420px){.seg button{padding:6px 10px}}
 @media (max-width:360px){.seg button .lbl{display:none}}
+.wscreen{position:relative}
+.wmap{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:8px;border:2px solid #0b0f1a;background:rgba(250,251,253,.88);color:#172038;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.wmap svg{width:18px;height:18px}
+.wmap[aria-pressed="true"]{background:var(--amber);color:#172038}
+.wmap:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.wsr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}
+.wbox{position:relative}

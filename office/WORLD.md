@@ -4,6 +4,7 @@
     v1  2026-12-15  Created with world.js v1: grid, palette, outline, poses, frames, timing,
                     emotes, the sprite spec, the map legend and how outside art may come in.
     v2  2026-12-15  §5 the frame budget; §7 team columns, rugs and the plaque; §10 light.
+    v3  2026-12-15  §11 signs, the minimap, name tags and the walk marker; seasonal touches.
 -->
 # The World: art and animation standard
 
@@ -170,3 +171,18 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
   scheme or the list of lights changes; each frame draws it once. Emotes
   sit above it so they stay readable at night.
 
+## 11. Signs, minimap and labels
+
+- **Room signs**: a dark plate with a light border and the room's name in
+  the 3x5 font slides down from the top left when MK enters a room, stays
+  about 1.5 s and slides back. Names come from `roomOf()`.
+- **Minimap**: 2 x 2 pixels per tile in the bottom right, rooms in their
+  floor colours, desks and objects in dark wood, an amber frame for the
+  view. Dots: red failing, amber waiting on MK, blue working, grey asleep or
+  being built, white otherwise; MK blinks white. Its base is cached with
+  the background; the dots are drawn each frame.
+- **Name tags**: walking bots carry their name (3x5 font, light on a dark
+  plate) above the head, or above the bubble. Seated bots have nameplates.
+- **Walk marker**: four amber corners on the tile MK is walking to.
+- **Seasons** (Eastern date): a holiday tree replaces the floor plant in
+  December; December to February puts snow on the window sills.
