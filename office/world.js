@@ -44,6 +44,13 @@
                     their numbers; a cone on desks being built; MK's spot is kept on the
                     device; a sign when every run of the day is done; signs and bubbles
                     clear themselves under reduced motion; a short buzz on A and B.
+    v6  2026-12-18  Full screen and keys: a Full screen button (F) on desktop fills the screen with the
+                    World and the sheet beside it (the window where the browser has no full screen);
+                    the screen grows to whole-pixel scales with + and - to zoom. Arrows or WASD walk and
+                    keep walking while held, Shift runs, Enter, Space or E is A, B or Q is B, 1 to 3
+                    pick a talk's choice, M the menu, G Go to, N the map, ? the key list (a menu page,
+                    also on the Start menu). In full screen the keys work wherever focus is not in a
+                    field or the sheet; a key strip replaces the pad on a desktop.
 */
 (function () {
   'use strict';
@@ -57,6 +64,11 @@
   var HAIR = ['#231912', '#4a2f1d', '#7a4a26', '#b98a3e', '#8e8e96', '#2d2440', '#6b2a1f', '#d9c27a'];
   // MK, the player. Change this spec to change how MK looks (WORLD.md §4).
   var ME = { skin: '#8a573a', hair: '#17110d', style: 'short', shirt: '#2b3757', pants: '#1d2333', acc: '' };
+  // The keys (WORLD.md §13). Arrows and WASD walk; the rest is listed in KEYS for the key list.
+  var DIRKEY = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3, s: 0, w: 1, a: 2, d: 3, S: 0, W: 1, A: 2, D: 3 };
+  var KEYS = [['Arrows or WASD', 'walk; hold to keep walking'], ['Shift', 'run'], ['Enter, Space or E', 'A: open, talk, choose'],
+    ['B or Q', 'B: Needs you; closes a talk or the menu'], ['1, 2, 3', 'pick a choice in a talk'], ['M', 'the Start menu'], ['G', 'go to a person'],
+    ['N', 'the map'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
   var LOOKS = { skin: SKIN, hair: HAIR, style: ['short', 'long', 'tail', 'cap'], shirt: ['#2b3757', '#5b5bd6', '#0b8580', '#c93a72', '#3a7d2c', '#b0660b', '#8a5a2b', '#3a3a44', '#8b2a2a'] };
   var DONE = /^(ok|nothing|reported)$/;
   var SPEAK = { start: 'STARTED', step: 'WORKING', draft: 'DRAFT FOR YOU', done: 'DONE', fail: 'FAILED', flag: 'FLAGGED' };
@@ -896,7 +908,7 @@
   function pressA() {
     buzz();
     if (W.dialog) { var f = W.box.c.querySelector('button'); if (f) f.click(); return; }
-    var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press A.', '');
+    var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press ' + (W.full ? 'Enter' : 'A') + '.', '');
   }
   function pressB() {
     buzz();
@@ -909,10 +921,12 @@
     var th = facing();
     if (quietly && W.boxSet && (!th || th.label !== W.boxKey)) return;
     if (th) say(th.label, th.sub, th.said);
+    else if (W.full) say('MK', 'Walk with the arrow keys or WASD. Enter opens; B shows Needs you' + (W.needN ? ' (' + W.needN + ')' : '') + '; ? lists the keys.', '');
     else say('MK', 'Tap a desk or a sign, or walk with the pad. A opens; B shows Needs you' + (W.needN ? ' (' + W.needN + ')' : '') + '.', '');
   }
   /** Fill the text box. The words type out on screen (instant under reduced motion); screen readers get them whole. */
   function say(head, sub, said) {
+    if (W.full && sub) sub = String(sub).replace(/\bA (opens|closes|presses|picks)\b/g, 'Enter $1'); // in full screen the keys speak
     var same = W.boxSet && W.boxKey === head && W.boxSub === sub;
     W.boxSet = true; W.boxKey = head; W.boxSub = sub;
     W.box.h.textContent = head || ''; W.box.q.textContent = said ? '“' + String(said).slice(0, 160) + '”' : ''; W.box.q.hidden = !said;
@@ -943,7 +957,7 @@
   }
   function move(a, dt) {
     if (a.path && a.path.length) {
-      var nx = a.path[0][0] * T, ny = a.path[0][1] * T, dx = nx - a.px, dy = ny - a.py, step = SPEED * dt, dist = Math.abs(dx) + Math.abs(dy);
+      var nx = a.path[0][0] * T, ny = a.path[0][1] * T, dx = nx - a.px, dy = ny - a.py, step = SPEED * dt * (a === W.me && W.run ? 2 : 1), dist = Math.abs(dx) + Math.abs(dy);
       if (dx || dy) a.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
       if (dist <= step) {
         a.px = nx; a.py = ny; a.tx = a.path[0][0]; a.ty = a.path[0][1]; a.path.shift(); a.moved += dist;
@@ -963,13 +977,26 @@
   function stop() { if (!W) return; if (W.raf) { cancelAnimationFrame(W.raf); W.raf = 0; } if (W.timer) { clearTimeout(W.timer); W.timer = 0; } }
 
   /* ---------- the page around the screen ---------- */
+  /**
+   * Size the screen in whole tiles at a whole-number scale. In full screen it fills the space it has: the whole floor
+   * when it fits at 3x or more, else about 20 x 12 tiles, then MK's zoom (+ and -, kept on the device).
+   */
   function fit() {
     if (!W.map) return;
-    var avail = W.screen.clientWidth || 320, m = W.map, wide = window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
-    var S = Math.floor(avail / (m.w * T));
-    if (S >= 2) { W.cols = m.w; S = Math.min(S, 3); } else { S = avail >= 8 * T * 2 ? 2 : 1; W.cols = Math.max(8, Math.min(m.w, Math.floor(avail / (T * S)))); }
-    var maxH = Math.max(T * S * 8, Math.round(window.innerHeight * (wide ? 0.56 : 0.46)));
-    W.rows = Math.max(8, Math.min(m.h, Math.floor(maxH / (T * S))));
+    var m = W.map, S;
+    if (W.full) {
+      var aw = W.screen.clientWidth || 320, ah = W.screen.clientHeight || 240;
+      var all = Math.floor(Math.min(aw / (m.w * T), ah / (m.h * T))), base = all >= 3 ? all : Math.floor(Math.min(aw / (20 * T), ah / (12 * T)));
+      S = Math.max(1, Math.min(8, Math.max(2, base) + (W.zoom || 0)));
+      while (S > 1 && (aw < 8 * T * S || ah < 6 * T * S)) S--;
+      W.cols = Math.max(1, Math.min(m.w, Math.floor(aw / (T * S)))); W.rows = Math.max(1, Math.min(m.h, Math.floor(ah / (T * S))));
+    } else {
+      var avail = W.screen.clientWidth || 320, wide = window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
+      S = Math.floor(avail / (m.w * T));
+      if (S >= 2) { W.cols = m.w; S = Math.min(S, 3); } else { S = avail >= 8 * T * 2 ? 2 : 1; W.cols = Math.max(8, Math.min(m.w, Math.floor(avail / (T * S)))); }
+      var maxH = Math.max(T * S * 8, Math.round(window.innerHeight * (wide ? 0.56 : 0.46)));
+      W.rows = Math.max(8, Math.min(m.h, Math.floor(maxH / (T * S))));
+    }
     W.S = S; W.cv.width = W.cols * T; W.cv.height = W.rows * T;
     W.cv.style.width = (W.cols * T * S) + 'px'; W.cv.style.height = (W.rows * T * S) + 'px';
     W.ctx.imageSmoothingEnabled = false;
@@ -1022,6 +1049,13 @@
         m.appendChild(row);
       });
       add('chevL', 'Back', function () { menu(true); }, 'wback');
+    } else if (page === 'keys') {
+      m.appendChild(Object.assign(document.createElement('strong'), { textContent: 'Keys' }));
+      KEYS.forEach(function (k) {
+        var row = document.createElement('p'), kb = document.createElement('kbd'); row.className = 'wkey'; kb.textContent = k[0];
+        row.appendChild(kb); row.appendChild(document.createTextNode(k[1])); m.appendChild(row);
+      });
+      add('chevL', 'Back', function () { menu(true); }, 'wback');
     } else {
       add('inbox', 'Needs you' + (W.needN ? ' (' + W.needN + ')' : ''), function () { menu(false); W.api.open('tray'); });
       add('chevR', 'Go to…', function () { menu(true, 'go'); });
@@ -1030,6 +1064,8 @@
       });
       add('sliders', 'My look', function () { menu(true, 'look'); });
       add('map', W.mini ? 'Hide the map' : 'Show the map', function () { W.mapBtn.click(); menu(true); });
+      if (W.api.full) add(W.full ? 'shrink' : 'expand', W.full ? 'Leave full screen' : 'Full screen', function () { menu(false); setFull(!W.full); });
+      add('info', 'Keys', function () { menu(true, 'keys'); });
       add('x', 'Close', function () { menu(false); }, 'wback');
     }
     var first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
@@ -1048,6 +1084,52 @@
     return b;
   }
 
+  /** Full screen on or off: app.js fills the screen (or the window) and answers through face.full(). */
+  function setFull(on) { if (W.api.full) W.api.full(!!on); }
+  /** + and - in full screen: one whole-pixel step, kept on the device. */
+  function zoom(n) {
+    if (!W.full) return;
+    W.zoom = Math.max(-3, Math.min(3, (W.zoom || 0) + n));
+    try { localStorage.setItem('mkc-world-zoom', String(W.zoom)); } catch (e) { /* this device only */ }
+    fit();
+  }
+  /**
+   * One key, from the screen or (in full screen) from anywhere outside a field and the sheet. A walk key turns MK on its
+   * first press and walks while held, like the pad; Shift runs. Under reduced motion each press is one instant step.
+   */
+  function onKey(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var k = ev.key, d = DIRKEY[k];
+    W.run = !!ev.shiftKey;
+    if (d != null) {
+      ev.preventDefault();
+      if (ev.repeat && !W.quick) return;
+      var turned = W.me.dir !== d; stepMe(d);
+      if (!W.quick) { W.keysDown = (W.keysDown || []).filter(function (x) { return x !== d; }).concat([d]); W.held = { d: d, since: performance.now(), moved: !turned }; kick(); }
+      return;
+    }
+    if (ev.repeat) return;
+    if (k === 'Enter' || k === ' ' || k === 'e' || k === 'E') { ev.preventDefault(); pressA(); }
+    else if (k === 'Escape' && W.full && !W.dialog && !W.menuOn) { ev.preventDefault(); setFull(false); }
+    else if (k === 'b' || k === 'B' || k === 'q' || k === 'Q' || k === 'Escape') { ev.preventDefault(); pressB(); }
+    else if ((k === '1' || k === '2' || k === '3') && W.dialog) { var c = W.box.c.querySelectorAll('button')[+k - 1]; if (c) { ev.preventDefault(); c.click(); } }
+    else if (k === 'm' || k === 'M') { ev.preventDefault(); menu(true); }
+    else if (k === 'g' || k === 'G') { ev.preventDefault(); menu(true, 'go'); }
+    else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); menu(true, 'keys'); }
+    else if (k === 'n' || k === 'N') { ev.preventDefault(); W.mapBtn.click(); }
+    else if ((k === 'f' || k === 'F') && W.api.full) { ev.preventDefault(); setFull(!W.full); }
+    else if ((k === '+' || k === '=') && W.full) { ev.preventDefault(); zoom(1); }
+    else if ((k === '-' || k === '_') && W.full) { ev.preventDefault(); zoom(-1); }
+  }
+  /** A walk key let go: walk on in the other held direction, if any. Shift let go: walk again. */
+  function onKeyUp(ev) {
+    if (!W) return;
+    if (ev.key === 'Shift') W.run = false;
+    var d = DIRKEY[ev.key]; if (d == null || !W.keysDown) return;
+    W.keysDown = W.keysDown.filter(function (x) { return x !== d; });
+    if (W.held && W.held.d === d) { var n = W.keysDown[W.keysDown.length - 1]; W.held = n != null ? { d: n, since: performance.now(), moved: true } : null; if (W.held) kick(); }
+  }
+
   function mount(api) {
     if (W) return W.face;
     var host = api.host, P = palette();
@@ -1055,18 +1137,31 @@
     host.textContent = '';
     W.screen = document.createElement('div'); W.screen.className = 'wscreen';
     W.cv = document.createElement('canvas'); W.cv.tabIndex = 0; W.cv.setAttribute('role', 'img');
-    W.cv.setAttribute('aria-label', 'The office world. Use the arrow keys to walk, Enter to open what you face, B for Needs you. The list below has every person and place.');
+    W.cv.setAttribute('aria-label', 'The office world. Use the arrow keys to walk, Enter to open what you face, B for Needs you, F for full screen and ? for every key. The list below has every person and place.');
     W.ctx = W.cv.getContext('2d'); W.screen.appendChild(W.cv); host.appendChild(W.screen);
     var box = document.createElement('div'); box.className = 'wbox';
     W.box = { h: document.createElement('strong'), s: document.createElement('span'), q: document.createElement('em'), sr: document.createElement('p') };
     W.box.sr.className = 'wsr'; W.box.sr.setAttribute('aria-live', 'polite');
     [W.box.h, W.box.s, W.box.q].forEach(function (n) { n.setAttribute('aria-hidden', 'true'); box.appendChild(n); }); box.appendChild(W.box.sr);
     W.box.c = document.createElement('div'); W.box.c.className = 'wchoices'; W.box.c.hidden = true; box.appendChild(W.box.c); host.appendChild(box);
+    // the key strip: shown in place of the pad in full screen on a desktop (the full list is the menu's Keys page)
+    var strip = document.createElement('p'); strip.className = 'wkeys'; strip.setAttribute('aria-hidden', 'true');
+    [['Arrows', 'walk'], ['Shift', 'run'], ['Enter', 'open'], ['B', 'Needs you'], ['M', 'menu'], ['G', 'go to'], ['N', 'map'], ['+ -', 'zoom'], ['F', 'leave'], ['?', 'keys']].forEach(function (x) {
+      var s = document.createElement('span'), kb = document.createElement('kbd'); kb.textContent = x[0]; s.appendChild(kb); s.appendChild(document.createTextNode(x[1])); strip.appendChild(s);
+    });
+    host.appendChild(strip);
     // the Map button over the screen's corner; the choice is kept on this device
     try { W.mini = localStorage.getItem('mkc-world-map') === '1'; } catch (e) { W.mini = false; }
     var mapBtn = document.createElement('button'); mapBtn.type = 'button'; mapBtn.className = 'wmap'; api.label(mapBtn, 'map', ''); mapBtn.setAttribute('aria-label', 'Show the whole floor'); mapBtn.setAttribute('aria-pressed', W.mini ? 'true' : 'false');
     mapBtn.addEventListener('click', function () { W.mini = !W.mini; mapBtn.setAttribute('aria-pressed', W.mini ? 'true' : 'false'); try { localStorage.setItem('mkc-world-map', W.mini ? '1' : '0'); } catch (e) { /* this device only */ } draw(performance.now()); });
     W.screen.appendChild(mapBtn); W.mapBtn = mapBtn;
+    // the Full screen button beside it, on a desktop (CSS shows it where a pointer and keys are likely)
+    try { W.zoom = Math.max(-3, Math.min(3, parseInt(localStorage.getItem('mkc-world-zoom') || '0', 10) || 0)); } catch (e) { W.zoom = 0; }
+    if (api.full) {
+      var fsBtn = document.createElement('button'); fsBtn.type = 'button'; fsBtn.className = 'wmap wfs'; api.label(fsBtn, 'expand', ''); fsBtn.setAttribute('aria-label', 'Full screen (F)'); fsBtn.setAttribute('aria-pressed', 'false');
+      fsBtn.addEventListener('click', function () { setFull(!W.full); });
+      W.screen.appendChild(fsBtn); W.fsBtn = fsBtn;
+    }
     var pad = document.createElement('div'); pad.className = 'wpad';
     var dp = document.createElement('div'); dp.className = 'dpad';
     [['up', 'chevU', 'Walk up', 1], ['left', 'chevL', 'Walk left', 2], ['right', 'chevR', 'Walk right', 3], ['down', 'chevD', 'Walk down', 0]].forEach(function (x) { dp.appendChild(padButton(api, 'dp-' + x[0], x[1], x[2], x[3])); });
@@ -1085,7 +1180,7 @@
     W.menu = document.createElement('div'); W.menu.className = 'wmenu'; W.menu.hidden = true; W.menu.setAttribute('role', 'dialog'); W.menu.setAttribute('aria-label', 'World menu'); W.screen.appendChild(W.menu);
     W.menu.addEventListener('keydown', function (ev) {
       var bs = Array.prototype.slice.call(W.menu.querySelectorAll('button')), i = bs.indexOf(document.activeElement);
-      if (ev.key === 'Escape') { ev.preventDefault(); menu(false); }
+      if (ev.key === 'Escape' || ev.key === 'b' || ev.key === 'B' || ev.key === 'm' || ev.key === 'M') { ev.preventDefault(); menu(false); }
       else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); var n = bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]; if (n) n.focus(); }
     });
     W.nav = document.createElement('nav'); W.nav.className = 'wnav'; W.nav.setAttribute('aria-label', 'People and places in the office world'); host.appendChild(W.nav);
@@ -1108,10 +1203,20 @@
       else if (walkable(tx, ty)) { var avoid = {}; W.bots.forEach(function (b) { avoid[b.ty * W.map.w + b.tx] = true; }); var p = route(W.me.tx, W.me.ty, goalMap([[tx, ty]]), avoid); if (p) { W.pending = null; walkMe(p); } }
       W.cv.focus({ preventScroll: true });
     });
-    W.cv.addEventListener('keydown', function (ev) {
-      var d = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3 }[ev.key];
-      if (d != null) { ev.preventDefault(); stepMe(d); } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pressA(); } else if (ev.key === 'b' || ev.key === 'B' || ev.key === 'Escape') { ev.preventDefault(); pressB(); } else if (ev.key === 'm' || ev.key === 'M') { ev.preventDefault(); menu(true); }
+    W.cv.addEventListener('keydown', onKey);
+    // In full screen the keys also work from anywhere but a field, the menu, the talk's choices and the sheet's controls.
+    document.addEventListener('keydown', function (ev) {
+      if (!W.full || !W.on || ev.target === W.cv) return;
+      var t = ev.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      if (W.menu.contains(t) || W.box.c.contains(t)) return;
+      if (t && t !== document.body && !W.host.contains(t) && t.closest && !t.closest('.stage')) return;
+      if (t && t !== document.body && t.closest && t.closest('.sheet')) return;
+      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === 'Enter' || ev.key === ' ')) return;
+      onKey(ev);
     });
+    document.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', function () { if (!W) return; W.held = null; W.keysDown = []; W.run = false; });
     document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else if (W.on) { sync(); kick(); } });
     // Off screen (scrolled down to the sheet on a phone) the world stops too.
     if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { W.visible = es[es.length - 1].isIntersecting; if (!W.visible) stop(); else if (W.on) { if (W.quick) draw(performance.now()); else kick(); } }).observe(W.screen);
@@ -1125,7 +1230,14 @@
     W.face = {
       show: function (on) { W.on = !!on; if (on) { sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else stop(); },
       sync: function () { sync(); },
-      event: event
+      event: event,
+      /** app.js tells the World when full screen starts or ends (the button, F, Escape or the browser's own exit). */
+      full: function (on) {
+        W.full = !!on; W.held = null; W.keysDown = []; W.run = false;
+        if (W.fsBtn) { W.api.label(W.fsBtn, on ? 'shrink' : 'expand', ''); W.fsBtn.setAttribute('aria-label', on ? 'Leave full screen (F or Esc)' : 'Full screen (F)'); W.fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+        if (W.on) { fit(); requestAnimationFrame(function () { if (W.on) fit(); }); setTimeout(function () { if (W.on) fit(); }, 250); }
+        W.cv.focus({ preventScroll: true }); showFacing();
+      }
     };
     return W.face;
   }

@@ -160,6 +160,9 @@
  *   v33 2026-12-15  World batch 3: worldApi() adds runs() (today's and tomorrow's run board) and talk()
  *                   (a bot's Claude channel, else a written conversation here).
  *   v34 2026-12-15  World batch 4: worldApi().team() adds each bot's platform.
+ *   v35 2026-12-18  World full screen: worldApi().full() fills the screen with the stage (the World and the sheet
+ *                   beside it), or the window where the browser has no full screen for a page, and tells the
+ *                   World of every change (Escape and the browser's own exit too). Icons expand and shrink.
  * =========================================================================
  */
 (function () {
@@ -252,6 +255,8 @@
     chevR: '<path d="M9 5l7 7-7 7"/>',
     chevU: '<path d="M5 15l7-7 7 7"/>',
     chevD: '<path d="M5 9l7 7 7-7"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
     map: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
     world: '<rect x="5.5" y="2.5" width="13" height="19" rx="2.5"/><rect x="8" y="5" width="8" height="6.5" rx="1"/><path d="M9.5 15.5v3M8 17h3"/><circle cx="15" cy="16" r="1"/><circle cx="13.5" cy="18.5" r="1"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V4H4v11.5h4.5"/>',
@@ -4365,14 +4370,35 @@
           catch (e) { notice(e.message || 'The conversation could not be started.'); }
         })();
       },
+      /** Full screen on or off (the button, F or Escape in the World). Returns the new state. */
+      full: function (on) { return worldFull(on); },
       label: setLabel
     };
   }
+  /* The World in full screen: the stage (the World and the sheet beside it) fills the screen, or the window where the
+     browser has no full screen for a page. The World hears of every change through its face.full(). */
+  var worldFullOn = false, worldWasFs = false;
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function worldFull(on) {
+    var stage = document.querySelector('.stage'); on = !!on;
+    if (!stage || on === worldFullOn) return worldFullOn;
+    worldFullOn = on; stage.classList.toggle('wfull', on); document.body.classList.toggle('wfull-on', on);
+    try {
+      if (on) { var req = stage.requestFullscreen || stage.webkitRequestFullscreen; if (req && !fsElement()) { var p = req.call(stage); if (p && p.catch) p.catch(function () { /* the window stays filled */ }); } }
+      else if (fsElement()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) { var q = ex.call(document); if (q && q.catch) q.catch(function () { /* already out */ }); } }
+    } catch (e) { /* the window stays filled; Escape still leaves */ }
+    if (WORLD && WORLD.full) WORLD.full(on);
+    return on;
+  }
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) {
+    document.addEventListener(n, function () { var fs = !!fsElement(); if (!fs && worldWasFs && worldFullOn) worldFull(false); worldWasFs = fs; });
+  });
   /** Show or hide the World; it is built the first time it is shown and only moves while on screen. */
   function showWorld(on) {
     var host = $('world');
     if (!host) { if (!on) return; host = el('section', 'world'); host.id = 'world'; host.setAttribute('aria-label', 'The office world'); $('room').parentNode.insertBefore(host, $('room')); }
     host.hidden = !on;
+    if (!on && worldFullOn) worldFull(false);
     if (on && !WORLD) WORLD = window.MKCWorld.mount(worldApi(host));
     if (!WORLD) return;
     if (on !== worldOn) { worldOn = on; WORLD.show(on); } else if (on) WORLD.sync();
