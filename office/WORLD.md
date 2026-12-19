@@ -7,7 +7,7 @@
     v3  2026-12-15  §11 signs, the minimap, name tags and the walk marker; seasonal touches.
     v4  2026-12-15  §3 the blink pose; §12 talk, menu, speech bubbles and the run board.
     v5  2026-12-15  §12 the wall ticker and the cone; signs clear themselves under reduced motion.
-    v6  2026-12-18  §13 full screen and the keys.
+    v6  2026-12-18  §13 full screen, the keys and the Controls page.
 -->
 # The World: art and animation standard
 
@@ -234,7 +234,7 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
 - **Keys**: arrows or WASD walk (the first press turns, holding walks on,
   like the pad); Shift runs at twice the walking speed; Enter, Space or E
   is A; B or Q is B; 1, 2 and 3 pick a talk's choices; M the Start menu,
-  G Go to, N the map, F full screen, ? the key list (the menu's Keys page).
+  G Go to, N the map, F full screen, ? the Controls page.
   In full screen the keys work from anywhere but a field, the menu, the
   talk's choices and the sheet's own controls.
 - **Key strip**: in full screen on a desktop, a row of key caps (ink
@@ -242,3 +242,8 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
   the pad stays and there is no Full screen button.
 - Under reduced motion each walk key press is one instant step and Shift
   does nothing more.
+- **Controls**: a quiet link beside Start (muted mono text and the info
+  icon), ?, or the Start menu opens the Controls page in the menu box: what
+  every button and tap does (pad, A, B, a tap, Map, Full screen where it
+  shows, Start), then the keys where there is a keyboard or in full screen.
+  Each control is a key cap (`kbd`) followed by plain words.

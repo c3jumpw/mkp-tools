@@ -31,7 +31,7 @@
     v28 2026-12-15  World: room signs, the minimap (Map button), names over walkers, the walk marker, a typing text box.
     v29 2026-12-15  World: a talk with each bot, the Start menu, My look, live speech bubbles, the run board screen.
     v30 2026-12-15  World: the wall ticker, run counts in a talk, the tool shelf, cones on desks being built, MK's spot kept.
-    v31 2026-12-18  World: full screen with the sheet beside it, and keys to walk, run, open, zoom and list the keys.
+    v31 2026-12-18  World: full screen with the sheet beside it, keys to walk, run, open and zoom, and a Controls page.
 -->
 # Office MKP
 
@@ -119,7 +119,8 @@ Three layouts, switched at the top and remembered on each device:
   arrows or WASD walk and keep walking while held, Shift runs, Enter opens,
   B shows Needs you, 1 to 3 pick a talk's choice, M, G and N open the menu,
   Go to and the map, + and - zoom, and ? lists every key. F or Escape
-  leaves.
+  leaves. A quiet Controls link beside Start says what every button, tap
+  and key does.
 
 The **Org chart** hangs on the wall and is also a tile in the Team layout.
 It draws MK on top, the three leads side by side on one row under him, then

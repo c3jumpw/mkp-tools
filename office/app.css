@@ -29,7 +29,8 @@
     v21 2026-12-15  World: the Map button on the screen's corner; the text box's screen-reader copy.
     v22 2026-12-15  World: the talk choices in the text box, the Start button and its menu, My look.
     v23 2026-12-18  World: full screen (or the full window) with the sheet beside it, the Full screen
-                    button, the key strip in place of the pad on a desktop, and the Keys page of the menu.
+                    button, the key strip in place of the pad on a desktop, the Controls page of the
+                    menu and the quiet Controls link beside Start.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -655,3 +656,9 @@ body.wfull-on .stage.wfull .wmenu{width:min(310px,calc(100% - 16px))}
 @media (hover:hover) and (pointer:fine){body.wfull-on .stage.wfull .wpad{display:none}body.wfull-on .stage.wfull .wkeys{display:flex}}
 .wkey{display:flex;align-items:baseline;gap:8px;margin:0;padding:4px 6px;font-size:13px;line-height:1.35}
 .wkey kbd{flex:none}
+.wsys{gap:10px;align-items:center}
+.wctl{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--muted);padding:5px 6px;border-radius:6px;font:600 11px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.06em;cursor:pointer;opacity:.85}
+.wctl svg{width:13px;height:13px}
+.wctl:hover{opacity:1;color:var(--ink)}
+.wctl:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.wmenu .wkey + strong{margin-top:8px}

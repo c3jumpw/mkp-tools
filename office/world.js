@@ -50,7 +50,9 @@
                     keep walking while held, Shift runs, Enter, Space or E is A, B or Q is B, 1 to 3
                     pick a talk's choice, M the menu, G Go to, N the map, ? the key list (a menu page,
                     also on the Start menu). In full screen the keys work wherever focus is not in a
-                    field or the sheet; a key strip replaces the pad on a desktop.
+                    field or the sheet; a key strip replaces the pad on a desktop. Controls: a quiet
+                    link under the screen (and ? or the Start menu) opens what every button, tap and key
+                    does; the keys part shows where there is a keyboard.
 */
 (function () {
   'use strict';
@@ -64,11 +66,14 @@
   var HAIR = ['#231912', '#4a2f1d', '#7a4a26', '#b98a3e', '#8e8e96', '#2d2440', '#6b2a1f', '#d9c27a'];
   // MK, the player. Change this spec to change how MK looks (WORLD.md §4).
   var ME = { skin: '#8a573a', hair: '#17110d', style: 'short', shirt: '#2b3757', pants: '#1d2333', acc: '' };
-  // The keys (WORLD.md §13). Arrows and WASD walk; the rest is listed in KEYS for the key list.
+  // The controls (WORLD.md §13). Arrows and WASD walk; BUTTONS and KEYS are the Controls page, in that order.
   var DIRKEY = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3, s: 0, w: 1, a: 2, d: 3, S: 0, W: 1, A: 2, D: 3 };
   var KEYS = [['Arrows or WASD', 'walk; hold to keep walking'], ['Shift', 'run'], ['Enter, Space or E', 'A: open, talk, choose'],
     ['B or Q', 'B: Needs you; closes a talk or the menu'], ['1, 2, 3', 'pick a choice in a talk'], ['M', 'the Start menu'], ['G', 'go to a person'],
     ['N', 'the map'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
+  var BUTTONS = [['Pad', 'walk; the first press turns MK, holding walks on'], ['A', 'open what MK faces, talk, or press the dark choice'],
+    ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'],
+    ['Full screen', 'fill the screen, with the sheet beside the World'], ['Start', 'the menu: Needs you, Go to, the lists, My look, the map, controls']];
   var LOOKS = { skin: SKIN, hair: HAIR, style: ['short', 'long', 'tail', 'cap'], shirt: ['#2b3757', '#5b5bd6', '#0b8580', '#c93a72', '#3a7d2c', '#b0660b', '#8a5a2b', '#3a3a44', '#8b2a2a'] };
   var DONE = /^(ok|nothing|reported)$/;
   var SPEAK = { start: 'STARTED', step: 'WORKING', draft: 'DRAFT FOR YOU', done: 'DONE', fail: 'FAILED', flag: 'FLAGGED' };
@@ -1020,7 +1025,7 @@
   }
   /** The Start menu: Needs you, Go to a person, every list, My look and the map, as a pixel box over the screen. */
   function menu(on, page) {
-    W.menuOn = !!on; W.menu.hidden = !on; W.startBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    W.menuOn = !!on; W.menuPage = on ? (page || 'main') : ''; W.menu.hidden = !on; W.startBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
     if (!on) { W.cv.focus({ preventScroll: true }); return; }
     var m = W.menu, add = function (icon, label, fn, cls) { var b = document.createElement('button'); b.type = 'button'; if (cls) b.className = cls; W.api.label(b, icon, label); b.addEventListener('click', fn); m.appendChild(b); return b; };
     m.textContent = '';
@@ -1049,12 +1054,18 @@
         m.appendChild(row);
       });
       add('chevL', 'Back', function () { menu(true); }, 'wback');
-    } else if (page === 'keys') {
-      m.appendChild(Object.assign(document.createElement('strong'), { textContent: 'Keys' }));
-      KEYS.forEach(function (k) {
-        var row = document.createElement('p'), kb = document.createElement('kbd'); row.className = 'wkey'; kb.textContent = k[0];
-        row.appendChild(kb); row.appendChild(document.createTextNode(k[1])); m.appendChild(row);
-      });
+    } else if (page === 'controls') {
+      // What every control does: the buttons and taps, then the keys where there is a keyboard (or in full screen).
+      var rows = function (head, list) {
+        m.appendChild(Object.assign(document.createElement('strong'), { textContent: head }));
+        list.forEach(function (k) {
+          var row = document.createElement('p'), kb = document.createElement('kbd'); row.className = 'wkey'; kb.textContent = k[0];
+          row.appendChild(kb); row.appendChild(document.createTextNode(k[1])); m.appendChild(row);
+        });
+      };
+      var fsShown = W.fsBtn && getComputedStyle(W.fsBtn).display !== 'none';
+      rows('Controls', BUTTONS.filter(function (k) { return k[0] !== 'Full screen' || fsShown; }));
+      if (W.full || (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches)) rows('Keys', KEYS);
       add('chevL', 'Back', function () { menu(true); }, 'wback');
     } else {
       add('inbox', 'Needs you' + (W.needN ? ' (' + W.needN + ')' : ''), function () { menu(false); W.api.open('tray'); });
@@ -1065,7 +1076,7 @@
       add('sliders', 'My look', function () { menu(true, 'look'); });
       add('map', W.mini ? 'Hide the map' : 'Show the map', function () { W.mapBtn.click(); menu(true); });
       if (W.api.full) add(W.full ? 'shrink' : 'expand', W.full ? 'Leave full screen' : 'Full screen', function () { menu(false); setFull(!W.full); });
-      add('info', 'Keys', function () { menu(true, 'keys'); });
+      add('info', 'Controls', function () { menu(true, 'controls'); });
       add('x', 'Close', function () { menu(false); }, 'wback');
     }
     var first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
@@ -1115,7 +1126,7 @@
     else if ((k === '1' || k === '2' || k === '3') && W.dialog) { var c = W.box.c.querySelectorAll('button')[+k - 1]; if (c) { ev.preventDefault(); c.click(); } }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); menu(true); }
     else if (k === 'g' || k === 'G') { ev.preventDefault(); menu(true, 'go'); }
-    else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); menu(true, 'keys'); }
+    else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); menu(true, 'controls'); }
     else if (k === 'n' || k === 'N') { ev.preventDefault(); W.mapBtn.click(); }
     else if ((k === 'f' || k === 'F') && W.api.full) { ev.preventDefault(); setFull(!W.full); }
     else if ((k === '+' || k === '=') && W.full) { ev.preventDefault(); zoom(1); }
@@ -1144,9 +1155,9 @@
     W.box.sr.className = 'wsr'; W.box.sr.setAttribute('aria-live', 'polite');
     [W.box.h, W.box.s, W.box.q].forEach(function (n) { n.setAttribute('aria-hidden', 'true'); box.appendChild(n); }); box.appendChild(W.box.sr);
     W.box.c = document.createElement('div'); W.box.c.className = 'wchoices'; W.box.c.hidden = true; box.appendChild(W.box.c); host.appendChild(box);
-    // the key strip: shown in place of the pad in full screen on a desktop (the full list is the menu's Keys page)
+    // the key strip: shown in place of the pad in full screen on a desktop (the full list is the menu's Controls page)
     var strip = document.createElement('p'); strip.className = 'wkeys'; strip.setAttribute('aria-hidden', 'true');
-    [['Arrows', 'walk'], ['Shift', 'run'], ['Enter', 'open'], ['B', 'Needs you'], ['M', 'menu'], ['G', 'go to'], ['N', 'map'], ['+ -', 'zoom'], ['F', 'leave'], ['?', 'keys']].forEach(function (x) {
+    [['Arrows', 'walk'], ['Shift', 'run'], ['Enter', 'open'], ['B', 'Needs you'], ['M', 'menu'], ['G', 'go to'], ['N', 'map'], ['+ -', 'zoom'], ['F', 'leave'], ['?', 'controls']].forEach(function (x) {
       var s = document.createElement('span'), kb = document.createElement('kbd'); kb.textContent = x[0]; s.appendChild(kb); s.appendChild(document.createTextNode(x[1])); strip.appendChild(s);
     });
     host.appendChild(strip);
@@ -1176,7 +1187,10 @@
     pad.appendChild(ab); host.appendChild(pad);
     var sys = document.createElement('div'); sys.className = 'wsys';
     var startBtn = document.createElement('button'); startBtn.type = 'button'; startBtn.className = 'wstart'; api.label(startBtn, 'more', 'Start'); startBtn.setAttribute('aria-label', 'Menu (Start)'); startBtn.setAttribute('aria-expanded', 'false');
-    startBtn.addEventListener('click', function () { menu(!W.menuOn); }); sys.appendChild(startBtn); host.appendChild(sys); W.startBtn = startBtn;
+    startBtn.addEventListener('click', function () { menu(!W.menuOn); }); sys.appendChild(startBtn); W.startBtn = startBtn;
+    // a quiet Controls link beside Start: what every button, tap and key does
+    var ctlBtn = document.createElement('button'); ctlBtn.type = 'button'; ctlBtn.className = 'wctl'; api.label(ctlBtn, 'info', 'Controls'); ctlBtn.setAttribute('aria-label', 'Controls: what each button and key does (?)');
+    ctlBtn.addEventListener('click', function () { if (W.menuOn && W.menuPage === 'controls') menu(false); else menu(true, 'controls'); }); sys.appendChild(ctlBtn); host.appendChild(sys);
     W.menu = document.createElement('div'); W.menu.className = 'wmenu'; W.menu.hidden = true; W.menu.setAttribute('role', 'dialog'); W.menu.setAttribute('aria-label', 'World menu'); W.screen.appendChild(W.menu);
     W.menu.addEventListener('keydown', function (ev) {
       var bs = Array.prototype.slice.call(W.menu.querySelectorAll('button')), i = bs.indexOf(document.activeElement);
