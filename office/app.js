@@ -163,6 +163,11 @@
  *   v35 2026-12-18  World full screen: worldApi().full() fills the screen with the stage (the World and the sheet
  *                   beside it), or the window where the browser has no full screen for a page, and tells the
  *                   World of every change (Escape and the browser's own exit too). Icons expand and shrink.
+ *   v36 2026-12-19  Office 3.0, phase 0: Pia and Sloane can have a profile row in office_staff (codes pa and ea).
+ *                   The row fills in their built-in seats (title, purpose, duties, checklist, playbook, tools,
+ *                   schedule, rules) and never makes a second desk; without a row the built-in seat stays as it
+ *                   was. Sloane's built-in title is now Executive Director. Their About tab shows the purpose and
+ *                   the checklist (bot health already counts their missed runs, so the Checks board is unchanged).
  * =========================================================================
  */
 (function () {
@@ -174,7 +179,7 @@
   var WHO = {
     pa: { builtin: true, name: 'Pia', title: 'Personal assistant', code: 'PA', duties: ['Your daily check-in: habits, Top 4 and what is due', 'Your day plan and notes', 'Bills, debts and the purchase queue', 'Birthdays, personal appointments, errands and reminders', 'Reviews your new and updated Claude chats so no objective is lost: each one stored in the right place, with its next action taken or filed'],
       schedule: 'Daily at 5:50 am for the morning kickoff; daily at 9:20 pm for the evening check-in; Sundays at 10:45 am for the weekly review; weekdays at 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap' },
-    ea: { builtin: true, name: 'Sloane', title: 'Operations Director', code: 'EA', duties: ['The morning brief, the daily syncs and the evening wrap', 'Runs the digital team: dispatches work, keeps checklists, chases what waits, Friday scorecard', 'The 90-day plan, quests and the weekly review', 'Tasks, clients, calls, meeting notes and reports', 'Bot and usage review; proposes new bots and role changes'],
+    ea: { builtin: true, name: 'Sloane', title: 'Executive Director', code: 'EA', duties: ['The morning brief, the daily syncs and the evening wrap', 'Runs the digital team: dispatches work, keeps checklists, chases what waits, Friday scorecard', 'The 90-day plan, quests and the weekly review', 'Tasks, clients, calls, meeting notes and reports', 'Bot and usage review; proposes new bots and role changes'],
       schedule: 'Weekdays at 7:40 am for the morning brief; 12:22 pm for the midday sweep; 3:27 pm for the afternoon check-in; 5:40 pm for the evening wrap; Fridays for the team scorecard' },
   };
   var FACE = {
@@ -205,6 +210,8 @@
   var PAST = {};   // finished conversations per team member, newest first
   var DECK = {};   // recap on screen per team member: {conv, actions, idx}
   var STAFFROWS = []; // recruited bots, from office_staff
+  var LEADROW = {}; // Pia's and Sloane's profile rows in office_staff (codes pa, ea), when they exist
+  var LEAD_BASE = {}; // their built-in seats, kept to fall back on when a row goes away
   var RETIRED = {};   // code -> name of members who left the team (status retired); their rows stay
   var MC = { state: 'loading', profile: null, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [] }; // Mission Control, read-only
   var MC_WINDOW = 45; // days of history loaded; a streak longer than this shows as "45+"
@@ -1449,8 +1456,9 @@
       panel.textContent = '';
       if (k === 'setup') { profile(w, panel); return; }
       if (k === 'about') {
-        if (!m.builtin && m.purpose) panel.appendChild(el('p', null, m.purpose));
+        if (m.purpose) panel.appendChild(el('p', null, m.purpose));
         section('What ' + m.name + ' looks after', [plainList(m.duties)]);
+        if (m.builtin && m.checklist && m.checklist.length) section(m.name + "'s checklist", [plainList(m.checklist.map(function (c) { return c.task + ' (' + ({ day: 'daily', week: 'weekly', month: 'monthly', request: 'when asked' }[c.every] || c.every) + ')'; }))]);
         var ax = accessOf(w);
         panel.appendChild(el('h3', null, 'What ' + m.name + ' can affect'));
         var grid = el('div', 'access');
@@ -1775,8 +1783,14 @@
     var r = await sb.from('office_staff').select('*').order('created_at', { ascending: true });
     // A retired member keeps its row (and its name on past log lines) but leaves the team.
     RETIRED = {};
-    STAFFROWS = (r.data || []).filter(function (x) { if (x.status === 'retired') { RETIRED[x.code] = x.name; return false; } return true; });
+    LEADROW = {};
+    STAFFROWS = (r.data || []).filter(function (x) {
+      if (x.code === 'pa' || x.code === 'ea') { LEADROW[x.code] = x; return false; } // a lead's row fills its seat, never a second desk
+      if (x.status === 'retired') { RETIRED[x.code] = x.name; return false; }
+      return true;
+    });
     Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin) delete WHO[k]; });
+    ['pa', 'ea'].forEach(function (k) { fillLead(k, LEADROW[k]); });
     STAFFROWS.forEach(function (x) {
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
         platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status,
@@ -1786,6 +1800,23 @@
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
     if (view !== 'tray' && view !== 'item' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && view !== 'hanger' && !WHO[view]) view = 'pa';
+  }
+  /**
+   * A lead's seat (Pia, Sloane): built in, so Mission Control, the face and the desk stay as they are; its profile row in
+   * office_staff, when there is one, fills in the title, purpose, duties, checklist, playbook, tools, schedule and rules.
+   */
+  function fillLead(k, x) {
+    var m = WHO[k];
+    if (!LEAD_BASE[k]) LEAD_BASE[k] = { title: m.title, duties: m.duties.slice(), schedule: m.schedule };
+    var b = LEAD_BASE[k];
+    m.title = b.title; m.duties = b.duties.slice(); m.schedule = b.schedule; m.purpose = ''; m.checklist = []; m.playbook = ''; m.tools = []; m.rules = ''; m.waitsOn = ''; m.leadRow = null; m.status = 'active';
+    if (!x) return;
+    m.leadRow = x;
+    if (x.title) m.title = x.title;
+    if (x.purpose) m.purpose = x.purpose;
+    if (Array.isArray(x.duties) && x.duties.length) m.duties = x.duties.map(String);
+    if (x.schedule) m.schedule = x.schedule;
+    m.checklist = checklistOf(x); m.playbook = x.playbook || ''; m.tools = Array.isArray(x.tools) ? x.tools : []; m.rules = x.rules || ''; m.waitsOn = x.waits_on || '';
   }
   /** A bot's name for a log line: the team member, a retired member's old name, or its code. */
   function botName(c) { return (WHO[c] && WHO[c].name) || (RETIRED[c] ? RETIRED[c] + ' (retired)' : String(c || '').toUpperCase()); }

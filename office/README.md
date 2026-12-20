@@ -32,6 +32,7 @@
     v29 2026-12-15  World: a talk with each bot, the Start menu, My look, live speech bubbles, the run board screen.
     v30 2026-12-15  World: the wall ticker, run counts in a talk, the tool shelf, cones on desks being built, MK's spot kept.
     v31 2026-12-18  World: full screen with the sheet beside it, keys to walk, run, open and zoom, and a Controls page.
+    v32 2026-12-19  Office 3.0 phase 0: Pia and Sloane may have a profile row in office_staff (migration office_lead_rows); Sloane is Executive Director.
 -->
 # Office MKP
 
@@ -202,7 +203,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, and (once approved) `office_needs_you`. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
