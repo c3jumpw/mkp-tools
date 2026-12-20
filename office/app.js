@@ -172,6 +172,12 @@
  *                   added, follow-ups sent, deals moved a stage, posts out, invoices paid) and the office number
  *                   (approved without edits), each against its target, the weeks before, and Needs you at noon
  *                   from Sloane's midday sweeps (the phase 1 test: empty three weekdays running).
+ *   v38 2026-12-19  Office 3.0, phase 3: the Action book, a third part of the Hanger. Who does each action, who
+ *                   covers, the channel, the mode (bot does it, bot drafts and MK sends, a builder chat, MK only),
+ *                   how, and four flags (needs a login, sensitive data, desktop on, runs unattended), from
+ *                   office_action_book; the dispatch labels from office_dispatch. MK starts it from the plan's
+ *                   45 actions with one tap, then edits. Fix: the Scorecard's New York date helper is nyDay()
+ *                   (v37 had named it ymd(), over the day helper of the same name).
  * =========================================================================
  */
 (function () {
@@ -227,6 +233,7 @@
   var ME = '';            // the signed-in account's id, for the prompts that write into the office
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
   var HUB = { ready: false, events: [], directives: [], chan: null, bridge: false, keys: [] }; // the team hub: live events, directives, bridge keys
+  var BOOK = { ready: false, rows: [], dispatch: [], owner: 'all', edit: null, adding: false }; // the action book (office_action_book, office_dispatch)
   var SCORE = { ready: false, rows: [], noon: [] }; // the Friday scorecard (office_scorecard) and Sloane's noon counts
   var HANGER = { ready: false, finds: [], gates: [], pick: null, sure: {}, trail: 'hanger', bot: 'all', tab: 'work' };
   var RULES = { ready: false, rows: [], edit: null, adding: false }; // the rule book (migration office_rules) // finds, the gate and the trail (migration office_hanger)
@@ -3246,17 +3253,17 @@
     ['posts_out', 'Posts out', 3], ['invoices_paid', 'Invoices paid', 'due'], ['approved_unedited', 'Approved without edits', null]];
   /** The scorecard rows of the last eight weeks, and Sloane's last ten midday sweeps (their Needs you count). */
   async function loadScore() {
-    var r = await sb.from('office_scorecard').select('week,metric,value,due,source,bot,updated_at').gte('week', ymd(Date.now() - 60 * 864e5)).order('week', { ascending: false }).limit(80);
+    var r = await sb.from('office_scorecard').select('week,metric,value,due,source,bot,updated_at').gte('week', nyDay(Date.now() - 60 * 864e5)).order('week', { ascending: false }).limit(80);
     if (r.error) { SCORE.ready = false; SCORE.rows = []; SCORE.noon = []; return; }
     var n = await sb.from('office_runs').select('started_at,waiting,status,summary').eq('bot', 'ea').eq('job', 'midday-sweep').order('started_at', { ascending: false }).limit(10);
     SCORE.ready = true; SCORE.rows = r.data || []; SCORE.noon = n.error ? [] : (n.data || []);
   }
   /** A date as YYYY-MM-DD in New York. */
-  function ymd(ms) { try { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
+  function nyDay(ms) { try { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
   /** The Friday the current scorecard week closes on: today on a Friday, otherwise the Friday before, in New York. */
   function scoreWeek() {
-    var d = new Date(ymd(Date.now()) + 'T12:00:00Z'), back = (d.getUTCDay() + 2) % 7; // Friday is day 5
-    return ymd(d.getTime() - back * 864e5 + 5 * 3600e3);
+    var d = new Date(nyDay(Date.now()) + 'T12:00:00Z'), back = (d.getUTCDay() + 2) % 7; // Friday is day 5
+    return nyDay(d.getTime() - back * 864e5 + 5 * 3600e3);
   }
   /** One metric's state for a week: its row, the number to show, what it is measured against, and ok, warn, bad or none. */
   function scoreOf(week, m) {
@@ -3435,12 +3442,13 @@
   function viewHanger(body) {
     $('sheetTitle').textContent = 'Hanger';
     var seg = el('div', 'seg hireseg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Part of the Hanger');
-    [['work', 'hanger', 'The work'], ['rules', 'bookmark', 'Rule book']].forEach(function (o) {
+    [['work', 'hanger', 'The work'], ['rules', 'bookmark', 'Rule book'], ['book', 'todos', 'Action book']].forEach(function (o) {
       var b = ibtn('', o[1], o[2]); b.setAttribute('aria-pressed', HANGER.tab === o[0] ? 'true' : 'false');
       b.addEventListener('click', function () { HANGER.tab = o[0]; render(); }); seg.appendChild(b);
     });
     body.appendChild(seg);
     if (HANGER.tab === 'rules') { viewRules(body); return; }
+    if (HANGER.tab === 'book') { viewBook(body); return; }
     if (!HANGER.ready) {
       $('sheetStamp').textContent = 'not set up';
       body.appendChild(el('p', null, 'The Hanger is where finds become briefs, and where bots ask before they change anything outside the office. It opens once the database migration office_hanger is applied.'));
@@ -3639,6 +3647,191 @@
       if (own) { var pr = el('p', 'stamp pre'); pr.textContent = 'From ' + g[1] + '\'s profile: ' + String(own).slice(0, 600); body.appendChild(pr); }
       var ul = el('ul', 'gates'); mine.forEach(function (r) { ul.appendChild(ruleCard(r)); }); body.appendChild(ul);
     });
+  }
+  /* ---------- the action book: who does what, how, and what it needs (migration office_playbook) ---------- */
+  var BOOK_MODES = { does: ['Bot does it', 'go'], drafts: ['Bot drafts, MK sends', 'wait'], builder: ['A builder chat', ''], mk: ['MK only', 'bad'] };
+  var BOOK_AREAS = { messages: 'Messages', leads: 'Leads', sales: 'Sales', content: 'Content', delivery: 'Delivery', money: 'Money', control: 'Control', personal: 'Personal', systems: 'Systems', limits: 'Only MK, or only a builder' };
+  var BOOK_FLAGS = [['needs_login', 'Needs a login'], ['sensitive', 'Sensitive data'], ['needs_desktop', 'Desktop on'], ['unattended', 'Runs unattended']];
+  var BOOK_SEATS = { mk: 'MK', duet: 'Duet', builder: 'A builder chat', copy: 'Cora (to be built)', video: 'Vic (to be built)', social: 'Sol (to be built)' };
+  // The plan's actions (MKC office 3.0, Dec 19): action, area, title, owner, fallback, channel, mode, how,
+  // [needs a login, sensitive data, desktop on, runs unattended], dispatch label. Roles only, no personal data.
+  // Only offered when the book is empty; MK edits from there.
+  var STARTER_ACTIONS = [
+    ["message-client", "messages", "Message an existing client", "relations", "ea", "Quo text or email", "drafts", "Reese writes the draft in her daily report: who, channel, the text and why now. MK sends it from his own phone or inbox. A deliverable or status update is Remy's; a reply to a Quo text is Quinn's.", [0, 1, 0, 1], "client"],
+    ["message-lead", "messages", "Message a lead or prospect", "relations", "ea", "Quo text or email", "drafts", "Reese drafts in her daily report and skips anyone with an opt-out or do-not-contact note. MK sends.", [0, 1, 0, 1], "lead-nurture"],
+    ["reply-quo", "messages", "Reply to a Quo text or a missed call", "calls", "relations", "Quo", "drafts", "Quinn lists missed calls and unanswered texts in Sloane's sweeps with a reply draft each. MK sends from Quo. Quinn never uses Quo's send tools.", [0, 1, 0, 1], "calls-texts"],
+    ["message-deliverable", "messages", "Send a client a deliverable or a status update", "reports", "relations", "Email or Quo", "drafts", "Remy drafts the update from the client's Core account and the week's work. MK sends.", [0, 1, 0, 1], "client"],
+    ["message-team", "messages", "Message a team member (ClickUp chat or email)", "ea", "pa", "ClickUp chat or email", "drafts", "Sloane drafts it in her sweep with the channel and the person. MK sends, or says who sends.", [0, 0, 0, 1], ""],
+    ["message-personal", "messages", "Send a personal message for MK (Quo or ClickUp chat)", "people", "pa", "Quo or ClickUp chat", "drafts", "Nell drafts it in Pia's check-in, private. MK sends. Personal matters never go in a log line or a shared place.", [0, 1, 0, 1], "personal"],
+    ["reply-business-email", "messages", "Reply to business email", "inbox", "ea", "Gmail", "drafts", "Wren sorts the business inbox and saves reply drafts in Gmail. MK sends. Off until Gmail is connected to the routines.", [1, 1, 0, 1], "inbox"],
+    ["post-social", "messages", "Post to social media", "mk", "creative", "Instagram and others", "mk", "MK posts from his phone until a posting tool is chosen. Cora and Iris prepare the post and its image.", [1, 0, 0, 0], "social"],
+    ["find-leads", "leads", "Find and profile 5 to 10 prospects", "leads", "relations", "Web search", "does", "Lead Finder adds each lead to Core Leads with a green, yellow or red label, the branch and sub-brand, then hands it to Reese and stops. Paused until the lead formula is written.", [0, 0, 0, 1], "lead-prospect"],
+    ["take-in-site-leads", "leads", "Take in website leads and set an owner", "relations", "ea", "MKC Core leads", "does", "Reese reads new site leads each weekday at 8:40 and names the next step in her daily report.", [0, 1, 0, 1], "lead-nurture"],
+    ["prospect-preview", "leads", "Preview for a hot prospect (growth page, site audit, flyer)", "relations", "creative", "Lead Prospect Home Build, Canva", "drafts", "Reese picks 1 to 3 on Mondays; Iris designs; the preview is a note on the deal for MK to send.", [0, 0, 0, 1], "design"],
+    ["cold-outreach", "leads", "Cold outreach from the prospect funnel", "relations", "ea", "PingPath", "drafts", "Reese prepares the weekly batch and copy as a proposal. MK approves the copy and sends. Reese never changes PingPath rows.", [0, 1, 0, 1], "lead-nurture"],
+    ["follow-up-drafts", "sales", "Follow-up drafts for everyone due", "relations", "ea", "Quo text or email", "drafts", "Weekdays at 8:40: one draft per person due, in Reese's daily report and the approval window. MK sends.", [0, 1, 0, 1], "lead-nurture"],
+    ["stale-deals", "sales", "Stale deals and leads: nudge, close or archive", "relations", "ea", "CRM Pipeline", "drafts", "Reese flags them in the Friday CRM report. MK decides each one. Changing a stage is a proposal.", [0, 1, 0, 1], "lead-nurture"],
+    ["proposal-draft", "sales", "Proposal draft after a call", "relations", "ea", "Docs", "drafts", "Within 2 days of the call Reese drafts from Milo's recap; MK finishes and sends. Waits on a proposal template.", [0, 1, 0, 1], "proposal"],
+    ["call-prep-recap", "sales", "Discovery call prep and recap", "meetings", "ea", "Fathom, Google Calendar", "does", "Milo preps each call in the morning brief and recaps it from Fathom at 5:40 with the next touch. Prep needs Google Calendar connected.", [0, 1, 0, 1], "meeting"],
+    ["post-drafts", "content", "Lightbulbs and calls into 3 post drafts a week", "copy", "creative", "JTG Content Strategy", "drafts", "Cora drafts from Lightbulb Studio and call recaps, Iris designs. MK approves. Waits on Cora being built through Ezra.", [0, 0, 0, 1], "content"],
+    ["design-asset", "content", "Flyer, slide, email design or brand asset", "creative", "ea", "Canva, GitHub", "drafts", "Iris builds it in Canva and files the link in her home project; MK approves before anything goes out.", [0, 0, 0, 1], "design"],
+    ["video-clips", "content", "Video clips and YouTube", "video", "creative", "CutRoom", "drafts", "Vic cuts clips with Iris. Waits on Vic being built after the AmChar test run.", [0, 0, 1, 0], "video"],
+    ["client-status", "delivery", "Status per active client", "reports", "ea", "MKC Core accounts", "does", "Remy sweeps each active client daily and files the Friday 3:27 report in Digital Team Reports. Waits on the JTG client roster.", [0, 1, 0, 1], "client"],
+    ["site-health", "delivery", "Client site and app health", "tech", "ea", "Vercel, Supabase, GitHub", "does", "Theo checks weekdays at 7:40 and reports red items. Read only; fixes are proposals.", [0, 0, 0, 1], "tech"],
+    ["client-build", "delivery", "Build or fix a client site, tool or app", "builder", "tech", "That tool's builder chat", "builder", "Duet files a Needs you task with the hand-off note and the chat link. MK pastes it into the builder chat. Bots do not build.", [0, 0, 0, 0], "page-build"],
+    ["client-onboarding", "delivery", "New client onboarding checklist", "reports", "ea", "MKC Core", "drafts", "Remy runs the checklist and drafts the welcome. Waits on the checklist.", [0, 1, 0, 1], "client"],
+    ["deploy-change", "limits", "Deploy, merge, migrate or change a live setting", "builder", "tech", "Builder chat", "builder", "Only in a builder chat, after MK's yes there. A bot that needs a change outside the office asks at the gate first.", [1, 0, 0, 0], "tool-fix"],
+    ["invoice-draft", "money", "Invoice drafts", "acct", "ea", "Invoicing tool", "drafts", "Avery drafts at milestones and monthly; MK sends. Waits on the invoicing tool and MK's three answers.", [1, 1, 0, 1], "books"],
+    ["late-payment-chase", "money", "Chase a late payment", "acct", "relations", "Email", "drafts", "Avery drafts the weekly chase; MK sends.", [0, 1, 0, 1], "books"],
+    ["bills-due", "personal", "Flag bills, debts and charges coming due", "money", "pa", "Mission Control, Gmail", "does", "Penny flags items due within 3 days in Pia's kickoff. She never pays.", [0, 1, 0, 1], "personal"],
+    ["pay-sign", "limits", "Pay, move money or sign a contract", "mk", "", "", "mk", "MK only. A bot prepares what is needed and stops.", [1, 1, 0, 0], ""],
+    ["password-code", "limits", "Type a password, a verification code or a card number", "mk", "", "", "mk", "MK only, in his own browser or password manager. Never in chat, a log line, ClickUp or Supabase.", [1, 1, 1, 0], ""],
+    ["delete-data", "limits", "Delete a record or client data", "mk", "", "", "mk", "MK only. Bots archive or retire instead and say so.", [0, 1, 0, 0], ""],
+    ["sign-in", "limits", "Sign in to a site or app (WordPress admin, a client workspace)", "mk", "tech", "Browser", "mk", "Scheduled runs cannot sign in. MK signs in himself with the desktop app open; the bot then works in that session and reports what it needs as needs sign-in.", [1, 1, 1, 0], ""],
+    ["hire-retire-bot", "limits", "Hire, retire or pause a bot; change a bot's rules", "mk", "ea", "Office MKP", "mk", "Sloane proposes, Ezra drafts the profile and playbook, MK says yes.", [0, 0, 0, 0], "new-bot"],
+    ["sort-dump", "control", "Sort the morning dump and dispatch", "duet", "pa", "Duet", "does", "Duet sorts all intake within the hour: personal to Pia, professional to Sloane, each with its label. One hand-off per issue; repeats join the open one.", [0, 0, 0, 1], ""],
+    ["dispatch", "control", "Hand a professional item to the right bot", "ea", "pa", "MKC Core", "does", "Sloane hands it over with core.office_hand and its label; the item lands in that bot's home project.", [0, 0, 0, 1], ""],
+    ["morning-brief", "control", "Morning brief and the approval window", "ea", "pa", "Duet main chat", "does", "Weekdays at 7:39: Needs you first, oldest first, then missed runs and meeting prep.", [0, 0, 0, 1], ""],
+    ["state-of-mkc", "control", "State of the MKC report", "ea", "pa", "Duet main chat", "does", "Daily at Sync B, Sloane and Pia read core.office_state and write the report from it.", [0, 0, 0, 1], ""],
+    ["task-sweep", "control", "Task sweep of MK's open items", "ea", "pa", "MKC Core", "drafts", "Mondays: one approval per fix. Sloane changes nothing of MK's without it.", [0, 0, 0, 1], ""],
+    ["rule-book-change", "control", "Change the rule book or the action book", "ea", "", "Office MKP", "drafts", "Sloane proposes on the 1st; MK decides and edits in the Hanger.", [0, 0, 0, 1], ""],
+    ["new-bot-design", "systems", "Design a new bot or role", "maker", "ea", "Office MKP", "drafts", "Ezra writes the process sequence, profile, playbook and checklist; nothing is registered before MK's yes.", [0, 0, 0, 0], "new-bot"],
+    ["upkeep", "systems", "Daily, weekly and monthly upkeep", "tech", "ea", "Supabase, Vercel, GitHub", "does", "Theo's three routines. Read only; a restore, update or setting change is a proposal.", [0, 0, 0, 1], "tech"],
+    ["coaching", "systems", "Coaching check and the autonomy ladder count", "coach", "ea", "Office runs", "does", "Sage reads the day's runs at 5:40 and on Fridays reports per bot and counts drafts approved without edits.", [0, 0, 0, 1], ""],
+    ["research", "control", "Research a question", "duet", "ea", "Duet task thread", "does", "Duet runs it in a task thread and brings back the result.", [0, 0, 0, 1], "research"],
+    ["calendar-change", "personal", "Add or change a calendar event", "people", "pa", "Google Calendar", "drafts", "Nell proposes it in Pia's check-in; MK confirms. An invite to another person is a draft. Needs Google Calendar connected.", [1, 1, 0, 1], "personal"],
+    ["day-plan", "personal", "Day plan, Top 4 and habit check", "day", "pa", "Mission Control", "does", "Dani and Hollis inside Pia's 5:50 and 9:20 runs. Mission Control goes to Claude only.", [0, 1, 0, 1], "personal"],
+    ["lightbulb", "personal", "Capture and develop a lightbulb", "pa", "", "Lightbulb Studio", "does", "Pia with the lightbulb skill; work items go to the entity's Lightbulb project in MKC Core.", [0, 0, 0, 1], "lightbulb"]];
+  // The dispatch lookup: label, who runs it, that seat's code, where it is filed.
+  var STARTER_DISPATCH = [
+    ["quick", "Duet", "", "Nothing filed"],
+    ["research", "Duet task thread", "", "Duet Tasks"],
+    ["lead-prospect", "Lead Finder", "leads", "Core Leads"],
+    ["lead-nurture", "Reese", "relations", "Reese's home project"],
+    ["proposal", "Reese drafts, MK finishes", "relations", "The deal"],
+    ["client", "Remy", "reports", "The client's Core account"],
+    ["meeting", "Milo", "meetings", "Requests"],
+    ["content", "Cora with Iris", "copy", "JTG Content Strategy"],
+    ["design", "Iris", "creative", "Iris's home project"],
+    ["video", "Vic with Iris", "video", "MKC Digital Media Team"],
+    ["social", "Sol; MK posts", "social", "JTG Content Strategy"],
+    ["page-build", "That site's builder chat", "", "Needs you task with the chat link"],
+    ["tool-fix", "That tool's builder chat", "", "Needs you task with the chat link"],
+    ["tech", "Theo", "tech", "Theo's home project"],
+    ["new-bot", "Ezra, proposed by Sloane", "maker", "Ezra's home project"],
+    ["books", "Avery", "acct", "Avery's home project"],
+    ["calls-texts", "Quinn", "calls", "Sloane's sweeps"],
+    ["inbox", "Wren", "inbox", "Requests"],
+    ["personal", "Pia's team", "pa", "Pia's runs, private"],
+    ["lightbulb", "Pia", "pa", "Lightbulb Studio"],
+    ["amchar", "Iris", "creative", "Iris's home project"]];
+  async function loadBook() {
+    var r = await sb.from('office_action_book').select('id,action,area,title,owner,fallback,channel,mode,how,needs_login,sensitive,needs_desktop,unattended,label,sort,active,updated_at').order('sort', { ascending: true }).order('id', { ascending: true });
+    if (r.error) { BOOK.ready = false; BOOK.rows = []; BOOK.dispatch = []; return; }
+    var d = await sb.from('office_dispatch').select('id,label,runs_it,owner,files_to,sort,active').order('sort', { ascending: true });
+    BOOK.ready = true; BOOK.rows = r.data || []; BOOK.dispatch = d.error ? [] : (d.data || []);
+  }
+  /** A seat's name in the action book: a team member, or MK, Duet, a builder chat or a seat still to be built. */
+  function seatName(code) { return !code ? '' : WHO[code] ? WHO[code].name : BOOK_SEATS[code] || code; }
+  async function saveAction(data, id, msg) {
+    var r = id ? await sb.from('office_action_book').update(data).eq('id', id) : await sb.from('office_action_book').insert(data);
+    if (r.error) { if (msg) msg.textContent = /duplicate|unique/i.test(r.error.message || '') ? 'There is already an action with that key.' : 'That was not saved. Check your connection and try again.'; return false; }
+    BOOK.edit = null; BOOK.adding = false; await loadBook(); render(); return true;
+  }
+  function bookForm(r) {
+    var f = el('form', 'hire rulef'), key = r ? 'a' + r.id : 'new', msg = el('p', 'err', '');
+    var title = el('input'), area = el('select'), owner = el('select'), fb = el('select'), mode = el('select'), chan = el('input'), how = el('textarea'), label = el('select');
+    title.id = 'bt-' + key; area.id = 'ba-' + key; owner.id = 'bo-' + key; fb.id = 'bf-' + key; mode.id = 'bm-' + key; chan.id = 'bc-' + key; how.id = 'bh-' + key; label.id = 'bl-' + key;
+    var seats = Object.keys(WHO).concat(Object.keys(BOOK_SEATS)); [r && r.owner, r && r.fallback].forEach(function (c) { if (c && seats.indexOf(c) < 0) seats.push(c); });
+    function fill(sel, list, none) { if (none) { var o0 = el('option', null, none); o0.value = ''; sel.appendChild(o0); } list.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; sel.appendChild(op); }); }
+    fill(owner, seats.map(function (c) { return [c, seatName(c)]; })); fill(fb, seats.map(function (c) { return [c, seatName(c)]; }), 'Nobody');
+    fill(area, Object.keys(BOOK_AREAS).map(function (k) { return [k, BOOK_AREAS[k]]; })); fill(mode, Object.keys(BOOK_MODES).map(function (k) { return [k, BOOK_MODES[k][0]]; }));
+    fill(label, BOOK.dispatch.map(function (d) { return [d.label, d.label]; }), 'No label');
+    title.type = 'text'; title.maxLength = 120; chan.type = 'text'; chan.maxLength = 80; how.rows = 4; how.maxLength = 1200;
+    title.value = r ? r.title : ''; area.value = r ? r.area : 'control'; owner.value = r ? r.owner : 'ea'; fb.value = r && r.fallback ? r.fallback : ''; mode.value = r ? r.mode : 'drafts'; chan.value = r ? r.channel : ''; how.value = r ? r.how : ''; label.value = r && r.label ? r.label : '';
+    f.appendChild(field('Action', title)); f.appendChild(field('Area', area)); f.appendChild(field('Who does it', owner)); f.appendChild(field('Who covers', fb)); f.appendChild(field('Mode', mode));
+    f.appendChild(field('Channel', chan)); f.appendChild(field('How', how, 'How it is done and where it stops. At most 1,200 characters. No passwords, account numbers or private details.'));
+    var flags = el('div', 'chips'), boxes = {};
+    BOOK_FLAGS.forEach(function (fl) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'bx-' + fl[0] + '-' + key; c.checked = r ? !!r[fl[0]] : fl[0] === 'unattended'; l.htmlFor = c.id; l.appendChild(c); l.appendChild(el('span', null, fl[1])); flags.appendChild(l); boxes[fl[0]] = c; });
+    f.appendChild(flags); f.appendChild(field('Dispatch label', label));
+    var row = el('div', 'gacts'), go = setLabel(el('button', 'btn primary'), 'check', r ? 'Save the action' : 'Add the action'), no = ibtn('linkbtn', 'x', 'Cancel'); go.type = 'submit';
+    no.addEventListener('click', function () { BOOK.edit = null; BOOK.adding = false; render(); });
+    row.appendChild(go); row.appendChild(no); f.appendChild(msg); f.appendChild(row);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); msg.textContent = '';
+      if (!title.value.trim()) { msg.textContent = 'An action needs a name.'; return; }
+      go.disabled = true;
+      var data = { title: title.value.trim().slice(0, 120), area: area.value, owner: owner.value, fallback: fb.value || null, mode: mode.value, channel: chan.value.trim().slice(0, 80), how: how.value.trim().slice(0, 1200), label: label.value || null };
+      BOOK_FLAGS.forEach(function (fl) { data[fl[0]] = boxes[fl[0]].checked; });
+      if (!r) {
+        data.action = (title.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'action');
+        if (data.action.length < 2) data.action = 'action-' + data.action;
+        data.sort = BOOK.rows.reduce(function (n, x) { return Math.max(n, x.sort || 0); }, 0) + 10;
+      }
+      if (!(await saveAction(data, r && r.id, msg))) go.disabled = false;
+    });
+    return f;
+  }
+  function bookCard(r) {
+    if (BOOK.edit === r.id) { var li0 = el('li', 'rcard'); li0.appendChild(bookForm(r)); return li0; }
+    var li = el('li', 'rcard bkcard' + (isOn(r) ? '' : ' off')), hd = el('div', 'ghead'), md = BOOK_MODES[r.mode] || [r.mode, ''];
+    hd.appendChild(el('span', 'gtag bkmode ' + md[1], md[0]));
+    if (r.label) hd.appendChild(el('span', 'st', r.label));
+    if (!isOn(r)) hd.appendChild(el('span', 'st', 'Switched off'));
+    li.appendChild(hd); li.appendChild(el('strong', 'gaction', r.title));
+    li.appendChild(el('p', 'stamp', seatName(r.owner) + (r.fallback ? ', then ' + seatName(r.fallback) : '') + (r.channel ? ' · ' + r.channel : '')));
+    if (r.how) li.appendChild(el('p', 'pre', r.how));
+    var fl = el('div', 'chips bkflags');
+    BOOK_FLAGS.forEach(function (x) { if (x[0] === 'unattended') fl.appendChild(el('span', 'chip' + (r.unattended ? '' : ' warn'), r.unattended ? 'Runs unattended' : 'Someone present')); else if (r[x[0]]) fl.appendChild(el('span', 'chip warn', x[1])); });
+    li.appendChild(fl);
+    var acts = el('div', 'gacts'), ed = ibtn('linkbtn', 'pencil', 'Edit'), tg = ibtn('linkbtn', isOn(r) ? 'pause' : 'play', isOn(r) ? 'Switch off' : 'Switch on'), msg = el('p', 'err', '');
+    ed.addEventListener('click', function () { BOOK.edit = r.id; BOOK.adding = false; render(); });
+    tg.addEventListener('click', async function () { tg.disabled = true; if (!(await saveAction({ active: !isOn(r) }, r.id, msg))) tg.disabled = false; });
+    acts.appendChild(ed); acts.appendChild(tg); li.appendChild(acts); li.appendChild(msg);
+    return li;
+  }
+  /** The action book: who does each action, who covers, the mode, how, and what it needs; then the dispatch labels. */
+  function viewBook(body) {
+    if (!BOOK.ready) { $('sheetStamp').textContent = 'not set up'; body.appendChild(el('p', null, 'The action book opens once the database update office_playbook is applied. It will say who does each action, who covers, how it is done, and what it needs: a login, sensitive data, your desktop on, or nobody watching.')); return; }
+    var on = BOOK.rows.filter(isOn);
+    $('sheetStamp').textContent = on.length + ' actions' + (BOOK.dispatch.length ? ' · ' + BOOK.dispatch.length + ' labels' : '');
+    body.appendChild(el('p', 'stamp', 'Who does what. Every bot and Duet looks an action up here before doing it: who owns it, who covers, whether the bot does it, drafts it for you, sends it to a builder chat, or leaves it to you. Sloane proposes changes; you decide.'));
+    if (!BOOK.rows.length) {
+      var start = setLabel(el('button', 'btn primary'), 'todos', 'Start the action book from the plan'), msg = el('p', 'err', ''); start.type = 'button';
+      start.addEventListener('click', async function () {
+        start.disabled = true;
+        var rows = STARTER_ACTIONS.map(function (x, i) { return { action: x[0], area: x[1], title: x[2], owner: x[3], fallback: x[4] || null, channel: x[5], mode: x[6], how: x[7], needs_login: !!x[8][0], sensitive: !!x[8][1], needs_desktop: !!x[8][2], unattended: !!x[8][3], label: x[9] || null, sort: (i + 1) * 10 }; });
+        var r = await sb.from('office_action_book').insert(rows);
+        if (!r.error && !BOOK.dispatch.length) r = await sb.from('office_dispatch').insert(STARTER_DISPATCH.map(function (x, i) { return { label: x[0], runs_it: x[1], owner: x[2] || null, files_to: x[3], sort: (i + 1) * 10 }; }));
+        if (r.error) { start.disabled = false; msg.textContent = 'The actions were not added. Check your connection and try again.'; await loadBook(); return; }
+        await loadBook(); render();
+      });
+      body.appendChild(start); body.appendChild(msg);
+      body.appendChild(el('p', 'stamp', STARTER_ACTIONS.length + ' actions and ' + STARTER_DISPATCH.length + ' dispatch labels from MKC office 3.0. The four flags on each are a first pass: check them as you go. Edit any of them afterwards.'));
+      return;
+    }
+    var bar = el('div', 'gacts'), pick = el('select'); pick.id = 'bk-owner'; pick.setAttribute('aria-label', 'Show the actions of');
+    var seen = []; BOOK.rows.forEach(function (r) { if (seen.indexOf(r.owner) < 0) seen.push(r.owner); });
+    [['all', 'Everyone']].concat(seen.map(function (c) { return [c, seatName(c)]; })).forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; pick.appendChild(op); });
+    pick.value = seen.indexOf(BOOK.owner) >= 0 ? BOOK.owner : 'all';
+    pick.addEventListener('change', function () { BOOK.owner = pick.value; render(); });
+    bar.appendChild(pick);
+    if (!BOOK.adding) { var add = ibtn('btn', 'plus', 'Add an action'); add.addEventListener('click', function () { BOOK.adding = true; BOOK.edit = null; render(); }); bar.appendChild(add); }
+    body.appendChild(bar);
+    if (BOOK.adding) body.appendChild(bookForm(null));
+    var mine = BOOK.rows.filter(function (r) { return pick.value === 'all' || r.owner === pick.value || r.fallback === pick.value; });
+    Object.keys(BOOK_AREAS).forEach(function (a) {
+      var rows = mine.filter(function (r) { return r.area === a; }); if (!rows.length) return;
+      body.appendChild(el('h3', null, BOOK_AREAS[a] + ' · ' + rows.filter(isOn).length));
+      var ul = el('ul', 'gates'); rows.forEach(function (r) { ul.appendChild(bookCard(r)); }); body.appendChild(ul);
+    });
+    if (BOOK.dispatch.length) {
+      body.appendChild(el('h3', null, 'Dispatch labels · ' + BOOK.dispatch.length));
+      body.appendChild(el('p', 'stamp', 'The label goes on the MKC Core item as a tag. It says who runs the work and where it is filed.'));
+      var dl = el('ul', 'plain scorelist');
+      BOOK.dispatch.forEach(function (d) { var li = el('li'); li.appendChild(el('strong', null, d.label)); li.appendChild(el('span', null, d.runs_it + (d.files_to ? ' · ' + d.files_to : ''))); dl.appendChild(li); });
+      body.appendChild(dl);
+    }
   }
   /* ---------- the activity hub: every bot's runs, health and feed in one place ---------- */
   // Read from office_runs, office_run_board and office_bot_health (migration office_activity_hub). Until that
@@ -4521,7 +4714,7 @@
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -4544,7 +4737,7 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.

@@ -33,6 +33,7 @@
                     menu and the quiet Controls link beside Start.
     v24 2026-12-19  The Scorecard: six number cards (three across, two on a phone), their sources, the
                     Needs you at noon chips and the weeks before.
+    v25 2026-12-19  The Action book: the mode tag's colors and the flag chips on an action's card.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -674,3 +675,10 @@ body.wfull-on .stage.wfull .wmenu{width:min(310px,calc(100% - 16px))}
 .noonrow .chip.ok{color:var(--good);border-color:var(--good)}.noonrow .chip.warn{color:var(--warn);border-color:var(--warn)}
 .scorelist li{display:flex;flex-direction:column;gap:2px;margin:0 0 8px}
 .scorelist li span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+
+/* v25 Action book */
+.bkmode.go{color:var(--good);border-color:var(--good)}.bkmode.wait{color:var(--warn);border-color:var(--warn)}.bkmode.bad{color:var(--bad);border-color:var(--bad)}
+.bkflags{margin:2px 0}
+.bkflags .chip{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+.bkflags .chip.warn{color:var(--warn);border-color:var(--warn)}
+#bk-owner{max-width:100%}

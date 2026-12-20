@@ -34,6 +34,7 @@
     v31 2026-12-18  World: full screen with the sheet beside it, keys to walk, run, open and zoom, and a Controls page.
     v32 2026-12-19  Office 3.0 phase 0: Pia and Sloane may have a profile row in office_staff (migration office_lead_rows); Sloane is Executive Director.
     v33 2026-12-19  Office 3.0 phase 1: the Scorecard tile and office_scorecard (migration office_scorecard).
+    v34 2026-12-19  Office 3.0 phase 3: the Action book in the Hanger, office_action_book and office_dispatch (migration office_playbook).
 -->
 # Office MKP
 
@@ -204,7 +205,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
