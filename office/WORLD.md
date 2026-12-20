@@ -12,6 +12,8 @@
                     §15 the direction for the next art pass (MK's inspiration board).
     v8  2026-12-20  §3 people are 16 by 24 with a larger head and a face; §6 round badges that
                     bob; §15 step 1 done.
+    v9  2026-12-20  §15 steps 2 to 4 done: furniture with a top and a front, oval shadows, daylight
+                    on the carpet, rug tassels, the run card; §16 the same faces on every layout.
 -->
 # The World: art and animation standard
 
@@ -296,8 +298,19 @@ every sprite stays original and drawn from a spec.
 The next pass, in order:
 1. Done in v8: people at 16 by 24 with a larger head and a face; round badges; tags and speech
    moved up. Still to come here: a two-frame idle bob.
-2. Furniture with a top face and a front face (a three-quarter look): desks, the table, shelves,
-   kiosks, plants in two sizes; a soft oval shadow under everything that stands.
-3. Floors and walls: lighter wood, patterned rugs per team, window light falling on the floor.
-4. Signs: round floating badges over a desk for needs you, working, done and failed, in place of
-   the square emote; a small card when a run finishes.
+2. Done in v9: furniture with a top face (light, a bright front edge, a little grain) and a front
+   face (darker, drawers or panels), rounded corners (corner pixels cleared before the outline);
+   a three-row oval shadow under everything that stands (`SHADOWED`).
+3. Done in v9: lighter wood; team rugs with a border and tassels on the short ends; daylight
+   through each office window falls on the carpet (white at 16% by day, warm at 13% at dusk,
+   none at night). It is part of the background, redrawn only when the hour's sky changes.
+4. Done in v8 and v9: round badges; a run card in the top-left corner for four seconds when a
+   run finishes or fails: the bot's head, its name, DONE or FAILED and the job (a green or red
+   edge). It slides in and out, and is still under reduced motion.
+
+## 16. The same face on every layout
+
+`MKCWorld.portrait(member)` draws a bot's World sprite (the head and shoulders of its standing
+frame) on a 32 x 32 canvas, without opening the World. The Team layout's cards, avatars and the
+Office layout's desks use it, so a bot looks the same everywhere. Pia and Sloane keep their drawn
+portraits on the big cards. A new look (`sprite`) shows on every tab at once.
