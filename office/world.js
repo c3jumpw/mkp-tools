@@ -61,12 +61,19 @@
                     little); L or the Start menu switches to lights by the hour, kept on the device.
                     The text box is a rounded card with a portrait of who or what MK faces and a name
                     ribbon; choices are pills.
+    v8  2026-12-20  The first art pass of WORLD.md §15. People are 16 by 24: a larger head with a face
+                    (two-pixel eyes, a mouth, blush), fuller hair for every style, a neck, and the same
+                    body, arms, legs and poses as before, so every pose and direction still works.
+                    Emotes are round badges that bob (amber for needs you, red for failed); tags and
+                    speech sit above the taller head; standing people cast a soft oval shadow. The
+                    light scheme's wood floor and wall face are lighter.
 */
 (function () {
   'use strict';
 
   /* ---------- the standard (WORLD.md) ---------- */
   var T = 16;                       // one tile, in art pixels
+  var PH = 24;                      // a person's frame is one tile wide and a tile and a half tall (feet on the tile)
   var SPEED = 64 / 1000;            // art pixels per ms: one tile in 250 ms
   var POSES = ['stand', 'walk1', 'walk2', 'sit1', 'sit2', 'sleep', 'carry0', 'carry1', 'carry2', 'blink'];
   var DX = [0, 0, -1, 1], DY = [1, -1, 0, 0]; // directions: 0 down, 1 up, 2 left, 3 right
@@ -88,8 +95,8 @@
   var STYLE = { pa: 'long', ea: 'tail', maker: 'cap' };            // fixed looks for a few seats
   var ACC = { tech: 'glasses', plan: 'glasses', calls: 'headset', reports: 'tie' };
   var PAL = {
-    light: { floor: '#caa77a', floorD: '#b08b60', floorL: '#d8b98d', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3',
-      rec: '#dde1e9', recD: '#c9ced9', wallT: '#3a4560', wallTL: '#56627f', face: '#ece6d9', faceD: '#d6cdbb', base: '#8b7a62', mat: '#7d5a8c', wood: '#9a6a3e', woodL: '#bf8d5e',
+    light: { floor: '#dcbf95', floorD: '#c8a67a', floorL: '#ead3ad', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3',
+      rec: '#dde1e9', recD: '#c9ced9', wallT: '#46557f', wallTL: '#66769f', face: '#f4eee2', faceD: '#e0d7c5', base: '#8b7a62', mat: '#7d5a8c', wood: '#9a6a3e', woodL: '#bf8d5e',
       woodD: '#6f4b2a', metal: '#9aa4b8', metalL: '#c8cfdc', metalD: '#687188', dark: '#2a3247', screen: '#1d2738', glow: '#8fe0ff', bad: '#e5483a', good: '#38b26a', amber: '#e89a12',
       leaf: '#3f8f4a', leafL: '#66b86d', pot: '#b4643b', paper: '#fbfbf7', line: '#1b2133', shadow: 'rgba(20,25,40,.22)', pants: '#3b4256' },
     dark: { floor: '#6e5a44', floorD: '#5a4936', floorL: '#7d6750', cpa: '#4c3442', cpaD: '#3e2a36', cea: '#27423f', ceaD: '#1e3532', board: '#333b53', boardD: '#2a3146',
@@ -141,6 +148,7 @@
     var walk = (pose === 'walk1' || pose === 'carry1') ? 1 : (pose === 'walk2' || pose === 'carry2') ? 2 : 0;
     var carry = pose.slice(0, 5) === 'carry', sit = pose === 'sit1' || pose === 'sit2' || pose === 'sleep' || pose === 'blink', shut = pose === 'sleep' || pose === 'blink';
     var sh = shade(s.shirt, -0.22), dk = P.line, y0 = pose === 'sleep' ? 1 : 0, H = s.hair, st = s.style, cap = st === 'cap' ? shade(s.shirt, -0.12) : null;
+    c.save(); c.translate(0, PH - T); // the body, arms and legs keep their 16-row drawing, eight rows down
     // legs and shoes (a desk hides them when sitting)
     if (dir === 2) {
       if (walk === 0) { r(c, s.pants, 6, 12, 4, 2); r(c, dk, 5, 14, 4, 1); }
@@ -171,40 +179,46 @@
       if (carry) { r(c, sh, 6, 9, 2, 2); r(c, P.paper, 3, 8, 3, 4); r(c, P.metalD, 3, 10, 3, 1); r(c, s.skin, 5, 10, 1, 1); }
       else { r(c, sh, 7 + sw, 8, 2, 3); r(c, s.skin, 7 + sw, 11, 2, 1); }
     }
-    // head
-    r(c, s.skin, 5, 2 + y0, 6, 1); r(c, s.skin, 4, 3 + y0, 8, 4); r(c, s.skin, 5, 7 + y0, 6, 1);
+    c.restore();
+    // head: ten wide and eleven tall, so a face reads at a glance (WORLD.md §3)
+    var hy = 5 + y0, blush = shade(s.skin, -0.1), lip = shade(s.skin, -0.38);
+    if (!y0) { if (dir === 2) r(c, s.skin, 7, 15, 2, 1); else r(c, s.skin, 6, 15, 4, 1); }
     if (dir === 0) {
-      if (cap) { r(c, cap, 5, 1 + y0, 6, 1); r(c, cap, 4, 2 + y0, 8, 1); r(c, shade(cap, -0.32), 4, 3 + y0, 8, 1); r(c, H, 4, 4 + y0, 1, 1); r(c, H, 11, 4 + y0, 1, 1); }
-      else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 1); r(c, H, 4, 3 + y0, 1, 2); r(c, H, 11, 3 + y0, 1, 2); r(c, H, 5, 3 + y0, 3, 1); }
-      if (st === 'long') { r(c, H, 3, 3 + y0, 1, 6); r(c, H, 12, 3 + y0, 1, 6); r(c, H, 4, 5 + y0, 1, 4); r(c, H, 11, 5 + y0, 1, 4); }
-      if (st === 'tail') r(c, H, 12, 3 + y0, 1, 4);
-      if (shut) { r(c, dk, 5, 5 + y0, 2, 1); r(c, dk, 9, 5 + y0, 2, 1); }
-      else { r(c, dk, 6, 5 + y0, 1, 1); r(c, dk, 9, 5 + y0, 1, 1); }
-      if (s.acc === 'glasses') { r(c, dk, 5, 5 + y0, 1, 1); r(c, dk, 7, 5 + y0, 2, 1); r(c, dk, 10, 5 + y0, 1, 1); }
-      if (s.acc === 'headset') { r(c, dk, 3, 4 + y0, 1, 2); r(c, dk, 12, 4 + y0, 1, 2); r(c, dk, 4, 6 + y0, 1, 1); r(c, dk, 5, 7 + y0, 1, 1); }
+      r(c, s.skin, 3, hy + 3, 10, 6); r(c, s.skin, 4, hy + 9, 8, 1);
+      if (cap) { r(c, cap, 4, hy, 8, 1); r(c, cap, 3, hy + 1, 10, 2); r(c, shade(cap, -0.32), 3, hy + 3, 10, 1); r(c, H, 3, hy + 4, 1, 2); r(c, H, 12, hy + 4, 1, 2); }
+      else { r(c, H, 4, hy, 8, 1); r(c, H, 3, hy + 1, 10, 2); r(c, H, 3, hy + 3, 1, 3); r(c, H, 12, hy + 3, 1, 3); r(c, H, 4, hy + 3, 5, 1); r(c, shade(H, 0.25), 5, hy + 1, 3, 1); }
+      if (st === 'long') { r(c, H, 2, hy + 2, 1, 9); r(c, H, 13, hy + 2, 1, 9); r(c, H, 3, hy + 6, 1, 5); r(c, H, 12, hy + 6, 1, 5); }
+      if (st === 'tail') { r(c, H, 13, hy + 2, 1, 5); r(c, H, 14, hy + 3, 1, 4); }
+      if (shut) { r(c, dk, 5, hy + 6, 2, 1); r(c, dk, 9, hy + 6, 2, 1); }
+      else if (s.acc === 'glasses') { r(c, dk, 5, hy + 6, 1, 1); r(c, dk, 10, hy + 6, 1, 1); }
+      else { r(c, dk, 5, hy + 5, 1, 2); r(c, dk, 10, hy + 5, 1, 2); }
+      r(c, blush, 4, hy + 7, 1, 1); r(c, blush, 11, hy + 7, 1, 1); r(c, lip, 7, hy + 8, 2, 1);
+      if (s.acc === 'glasses') { r(c, dk, 4, hy + 5, 3, 1); r(c, dk, 9, hy + 5, 3, 1); r(c, dk, 7, hy + 5, 2, 1); }
+      if (s.acc === 'headset') { r(c, dk, 2, hy + 4, 1, 3); r(c, dk, 13, hy + 4, 1, 3); r(c, dk, 3, hy + 8, 1, 1); r(c, dk, 4, hy + 9, 2, 1); }
     } else if (dir === 1) {
-      if (cap) { r(c, cap, 5, 1 + y0, 6, 1); r(c, cap, 4, 2 + y0, 8, 2); r(c, H, 4, 4 + y0, 8, 3); r(c, H, 5, 7 + y0, 6, 1); }
-      else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 5); r(c, H, 5, 7 + y0, 6, 1); }
-      if (st === 'long') { r(c, H, 3, 3 + y0, 1, 6); r(c, H, 12, 3 + y0, 1, 6); r(c, H, 4, 8, 8, 2); }
-      if (st === 'tail') r(c, H, 7, 8, 2, 3);
-      if (s.acc === 'headset') { r(c, dk, 3, 4 + y0, 1, 2); r(c, dk, 12, 4 + y0, 1, 2); }
+      if (cap) { r(c, cap, 4, hy, 8, 1); r(c, cap, 3, hy + 1, 10, 3); r(c, H, 3, hy + 4, 10, 5); r(c, H, 4, hy + 9, 8, 1); }
+      else { r(c, H, 4, hy, 8, 1); r(c, H, 3, hy + 1, 10, 8); r(c, H, 4, hy + 9, 8, 1); r(c, shade(H, 0.25), 5, hy + 1, 3, 1); }
+      if (st === 'long') { r(c, H, 2, hy + 2, 1, 10); r(c, H, 13, hy + 2, 1, 10); r(c, H, 4, hy + 10, 8, 2); }
+      if (st === 'tail') r(c, H, 7, hy + 10, 2, 4);
+      if (s.acc === 'headset') { r(c, dk, 2, hy + 4, 1, 3); r(c, dk, 13, hy + 4, 1, 3); }
     } else {
-      if (cap) { r(c, cap, 5, 1 + y0, 6, 1); r(c, cap, 4, 2 + y0, 8, 1); r(c, shade(cap, -0.32), 2, 3 + y0, 5, 1); r(c, H, 8, 3 + y0, 4, 3); }
-      else { r(c, H, 5, 1 + y0, 6, 1); r(c, H, 4, 2 + y0, 8, 1); r(c, H, 8, 3 + y0, 4, 4); r(c, H, 4, 3 + y0, 3, 1); }
-      if (st === 'long') { r(c, H, 9, 7 + y0, 4, 3); r(c, H, 12, 3 + y0, 1, 4); }
-      if (st === 'tail') { r(c, H, 12, 3 + y0, 1, 1); r(c, H, 13, 4 + y0, 1, 3); }
-      r(c, shade(s.skin, -0.12), 9, 5 + y0, 1, 1); r(c, s.skin, 3, 5 + y0, 1, 1);
-      if (shut) r(c, dk, 4, 5 + y0, 2, 1); else r(c, dk, 5, 5 + y0, 1, 1);
-      if (s.acc === 'glasses') { r(c, dk, 4, 5 + y0, 1, 1); r(c, dk, 6, 5 + y0, 2, 1); }
-      if (s.acc === 'headset') { r(c, dk, 9, 4 + y0, 1, 2); r(c, dk, 6, 7 + y0, 3, 1); }
+      r(c, s.skin, 3, hy + 3, 9, 6); r(c, s.skin, 4, hy + 9, 7, 1); r(c, s.skin, 2, hy + 6, 1, 1);
+      if (cap) { r(c, cap, 4, hy, 8, 1); r(c, cap, 3, hy + 1, 10, 2); r(c, shade(cap, -0.32), 1, hy + 3, 6, 1); r(c, H, 8, hy + 3, 5, 5); }
+      else { r(c, H, 4, hy, 8, 1); r(c, H, 3, hy + 1, 10, 2); r(c, H, 8, hy + 3, 5, 5); r(c, H, 4, hy + 3, 4, 1); r(c, shade(H, 0.25), 6, hy + 1, 3, 1); }
+      if (st === 'long') { r(c, H, 9, hy + 8, 4, 5); r(c, H, 13, hy + 3, 1, 7); }
+      if (st === 'tail') { r(c, H, 13, hy + 3, 1, 2); r(c, H, 14, hy + 4, 1, 5); }
+      if (shut) r(c, dk, 4, hy + 6, 2, 1); else r(c, dk, 4, hy + 5, 1, 2);
+      r(c, blush, 5, hy + 7, 1, 1); r(c, lip, 3, hy + 8, 2, 1);
+      if (s.acc === 'glasses') { r(c, dk, 3, hy + 5, 3, 1); r(c, dk, 6, hy + 5, 2, 1); }
+      if (s.acc === 'headset') { r(c, dk, 9, hy + 4, 1, 3); r(c, dk, 5, hy + 9, 4, 1); }
     }
   }
   /** Every frame for one spec: a row per direction (down, up, left, right), a column per pose. Right is left mirrored. */
   function sheetFor(s, P) {
-    var sh = canvas(T * POSES.length, T * 4), c = sh.getContext('2d'), f = canvas(T, T), fc = f.getContext('2d');
-    for (var d = 0; d < 3; d++) POSES.forEach(function (p, i) { fc.clearRect(0, 0, T, T); drawPerson(fc, s, d, p, P); c.drawImage(f, i * T, d * T); });
+    var sh = canvas(T * POSES.length, PH * 4), c = sh.getContext('2d'), f = canvas(T, PH), fc = f.getContext('2d');
+    for (var d = 0; d < 3; d++) POSES.forEach(function (p, i) { fc.clearRect(0, 0, T, PH); drawPerson(fc, s, d, p, P); c.drawImage(f, i * T, d * PH); });
     c.save(); c.translate(T * POSES.length, 0); c.scale(-1, 1);
-    POSES.forEach(function (p, i) { c.drawImage(sh, i * T, 2 * T, T, T, T * (POSES.length - 1 - i), 3 * T, T, T); });
+    POSES.forEach(function (p, i) { c.drawImage(sh, i * T, 2 * PH, T, PH, T * (POSES.length - 1 - i), 3 * PH, T, PH); });
     c.restore();
     outline(sh, P.line);
     return sh;
@@ -725,21 +739,23 @@
     if (a.path && a.path.length && !W.quick) { var ph = Math.floor(a.moved / 8) % 4, k = ph === 0 ? 1 : ph === 2 ? 2 : 0; return (a.carry ? 'carry' : k ? 'walk' : 'stand') + (a.carry ? k : k ? k : ''); }
     return a.carry ? 'carry0' : 'stand';
   }
-  function posOf(a) { return { x: Math.round(a.px + (a.seated ? a.ox : 0)), y: Math.round(a.py + (a.seated ? 5 : 0)) }; }
+  function posOf(a) { return { x: Math.round(a.px + (a.seated ? a.ox : 0)), y: Math.round(a.py + (a.seated ? 1 : 0)) }; }
   function drawActor(c, a, now) {
     var p = posOf(a), pose = poseOf(a, now), dir = a.seated ? a.sitDir : a.dir;
-    if (!a.seated) { r(c, W.P.shadow, p.x + 3, p.y + 14, 10, 2); }
+    if (!a.seated) { r(c, W.P.shadow, p.x + 4, p.y + 13, 8, 1); r(c, W.P.shadow, p.x + 3, p.y + 14, 10, 1); r(c, W.P.shadow, p.x + 4, p.y + 15, 8, 1); }
     if (a.mood === 'build') c.globalAlpha = 0.5;
-    c.drawImage(a.sheet, POSES.indexOf(pose) * T, dir * T, T, T, p.x, p.y, T, T);
+    c.drawImage(a.sheet, POSES.indexOf(pose) * T, dir * PH, T, PH, p.x, p.y - (PH - T), T, PH);
     c.globalAlpha = 1;
   }
   function drawEmote(c, a, now) {
     var e = a.flash && a.flash.until > Date.now() ? a.flash.emote : (a.bubble || a.emote); if (!e) return;
-    var P = W.P, p = posOf(a), x = p.x + 4, y = p.y - 9;
-    r(c, P.line, x + 1, y, 7, 8); r(c, P.line, x, y + 1, 9, 6); r(c, P.paper, x + 1, y + 1, 7, 6); r(c, P.line, x + 3, y + 8, 2, 1); r(c, P.paper, x + 3, y + 7, 2, 1);
+    var P = W.P, p = posOf(a), x = p.x + 4, y = p.y - 15 - (W.quick ? 0 : Math.floor(now / 420 + a.seed) % 2);
+    var bg = e === 'x' ? P.bad : e === '!' ? P.amber : P.paper, fg = e === 'x' || e === '!' ? '#ffffff' : P.metalD;
+    r(c, P.line, x + 2, y, 5, 1); r(c, P.line, x + 1, y + 1, 7, 1); r(c, P.line, x, y + 2, 9, 5); r(c, P.line, x + 1, y + 7, 7, 1); r(c, P.line, x + 2, y + 8, 5, 1); r(c, P.line, x + 4, y + 9, 1, 1);
+    r(c, bg, x + 2, y + 1, 5, 1); r(c, bg, x + 1, y + 2, 7, 5); r(c, bg, x + 2, y + 7, 5, 1);
     if (e === '.') { var k = W.quick ? 3 : 1 + Math.floor(now / 380 + a.seed) % 3; for (var i = 0; i < k; i++) r(c, P.line, x + 2 + i * 2, y + 5, 1, 1); return; }
-    var g = EMO[e] || EMO['?'], col = e === 'x' ? P.bad : e === '!' ? P.amber : P.metalD;
-    for (var j = 0; j < 25; j++) if (g[j] === '1') r(c, col, x + 2 + j % 5, y + 1 + ((j / 5) | 0), 1, 1);
+    var g = EMO[e] || EMO['?'];
+    for (var j = 0; j < 25; j++) if (g[j] === '1') r(c, fg, x + 2 + j % 5, y + 2 + ((j / 5) | 0), 1, 1);
   }
   function draw(now) {
     if (!W || !W.ctx) return;
@@ -770,14 +786,14 @@
   }
   /** What a bot just did, in a pixel speech bubble over its head (over its emote when it has one). */
   function drawSpeech(c, a) {
-    var s = a.speech.text, P = W.P, p = posOf(a), w = s.length * 4 + 3, x = Math.max(W.cam.x + 1, Math.min(W.cam.x + W.cols * T - w - 2, p.x + 8 - Math.round(w / 2))), y = p.y - ((a.bubble || a.emote) ? 20 : 11);
+    var s = a.speech.text, P = W.P, p = posOf(a), w = s.length * 4 + 3, x = Math.max(W.cam.x + 1, Math.min(W.cam.x + W.cols * T - w - 2, p.x + 8 - Math.round(w / 2))), y = p.y - ((a.bubble || a.emote) ? 27 : 14);
     r(c, P.line, x - 1, y - 1, w + 2, 9); r(c, P.paper, x, y, w, 7); r(c, P.line, p.x + 7, y + 8, 2, 1); r(c, P.paper, p.x + 7, y + 7, 2, 1);
     text(c, s, x + 2, y + 1, s === 'FAILED' || s === 'FLAGGED' ? P.bad : s === 'DONE' ? shade(P.good, -0.2) : P.line);
   }
   /** A walking bot's name above its head (above its bubble when it has one). */
   function drawTag(c, a) {
     var s = plate(a.name); if (!s) return;
-    var p = posOf(a), w = s.length * 4 + 1, x = p.x + 8 - Math.round(w / 2), y = p.y - ((a.bubble || a.emote) ? 17 : 8);
+    var p = posOf(a), w = s.length * 4 + 1, x = p.x + 8 - Math.round(w / 2), y = p.y - ((a.bubble || a.emote) ? 24 : 11);
     r(c, 'rgba(10,14,30,.72)', x - 1, y - 1, w + 1, 7); text(c, s, x, y, '#f3f1ea');
   }
   /** The whole floor in the corner: rooms, everyone as a dot coloured by state, the view's frame. */
@@ -983,7 +999,7 @@
       var img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), k = Math.min(2, Math.floor(pc.width / img.width), Math.floor(pc.height / img.height)) || 1;
       c.drawImage(img, 0, 0, img.width, img.height, Math.round((pc.width - img.width * k) / 2), Math.round((pc.height - img.height * k) / 2), img.width * k, img.height * k);
     } else {
-      var sh = (a || W.me).sheet; if (sh) c.drawImage(sh, 0, 0, T, T, 0, 0, pc.width, pc.height);
+      var sh = (a || W.me).sheet; if (sh) c.drawImage(sh, 0, 3, T, T, 0, 0, pc.width, pc.height); // the head and shoulders of the standing frame
     }
   }
   /** Fill the text box. The words type out on screen (instant under reduced motion); screen readers get them whole. */

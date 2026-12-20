@@ -10,6 +10,8 @@
     v6  2026-12-18  §13 full screen, the keys and the Controls page.
     v7  2026-12-20  §14 tool kiosks; §10 office lights; §12 the text box's portrait and ribbon;
                     §15 the direction for the next art pass (MK's inspiration board).
+    v8  2026-12-20  §3 people are 16 by 24 with a larger head and a face; §6 round badges that
+                    bob; §15 step 1 done.
 -->
 # The World: art and animation standard
 
@@ -45,17 +47,23 @@ brand.
 
 ## 3. People
 
-A person is one 16 x 16 frame on this grid (columns and rows from 0):
+A person is one 16 x 24 frame: a tile wide and a tile and a half tall, feet on
+the tile, the head rising 8 pixels into the tile above (columns and rows from 0):
 
 | Rows | Part |
 |---|---|
-| 0 | outline |
-| 1–2 | top of the hair (or cap) |
-| 2–7 | head (skin), eyes on row 5 |
-| 8–11 | body (shirt), arms at columns 4 and 11, collar at 7–8 |
-| 12–13 | legs (columns 5–6 and 9–10) |
-| 14 | shoes |
-| 15 | outline over the shadow |
+| 5–7 | top of the hair (or cap), with one lighter streak |
+| 8–14 | face (skin), ten wide: eyes two pixels tall on rows 10–11, blush on 12, mouth on 13 |
+| 15 | neck |
+| 16–19 | body (shirt), arms at columns 4 and 11, collar at 7–8 |
+| 20–21 | legs (columns 5–6 and 9–10) |
+| 22 | shoes |
+| 23 | outline over the shadow |
+
+The body, arms and legs are the 16-row drawing of v1, eight rows down, so every
+pose is unchanged below the neck. Glasses sit on row 10 with one-pixel eyes
+under them; a headset runs down both sides with a mic by the mouth. A standing
+person casts a three-row oval shadow.
 
 - **Directions**: down, up, left; right is left mirrored. A sheet has one
   row per direction in that order (down, up, left, right).
@@ -63,7 +71,8 @@ A person is one 16 x 16 frame on this grid (columns and rows from 0):
   `sit1`, `sit2`, `sleep`, `carry0`, `carry1`, `carry2`, `blink`.
   - Walking cycles `walk1, stand, walk2, stand`, one frame every 8 pixels
     walked. Arms swing against the legs.
-  - Sitting is drawn 5 pixels lower so the desk in front hides the legs;
+  - Sitting is drawn 1 pixel lower; the desk in front hides the body and legs
+    and the whole face shows above it;
     `sit1` and `sit2` alternate the hands on the keyboard (typing).
   - `sleep` drops the head a pixel and closes the eyes.
   - Carrying holds a paper folder in front (to and from the filing cabinets).
@@ -109,7 +118,9 @@ moves are instant (office/CLAUDE.md rule 6).
 
 ## 6. Emotes
 
-A 9 x 8 speech bubble above the head with a 5 x 5 sign:
+A round 9 x 9 badge above the head with a 5 x 5 sign, bobbing one pixel (still
+under reduced motion). Needs you is a filled amber badge and failing a filled
+red one, both with a white sign; the others are paper with a grey sign:
 
 | Sign | Colour | Means |
 |---|---|---|
@@ -283,8 +294,8 @@ finished run. The board is direction only. Nothing is copied from any game, show
 every sprite stays original and drawn from a spec.
 
 The next pass, in order:
-1. People at 16 by 24: a larger head, a visible face, two-frame idle bob. `drawPerson` and the
-   sheet grow one tile taller; seats, tags and emotes move up with them.
+1. Done in v8: people at 16 by 24 with a larger head and a face; round badges; tags and speech
+   moved up. Still to come here: a two-frame idle bob.
 2. Furniture with a top face and a front face (a three-quarter look): desks, the table, shelves,
    kiosks, plants in two sizes; a soft oval shadow under everything that stands.
 3. Floors and walls: lighter wood, patterned rugs per team, window light falling on the floor.
