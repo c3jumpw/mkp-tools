@@ -178,6 +178,8 @@
  *                   office_action_book; the dispatch labels from office_dispatch. MK starts it from the plan's
  *                   45 actions with one tap, then edits. Fix: the Scorecard's New York date helper is nyDay()
  *                   (v37 had named it ymd(), over the day helper of the same name).
+ *   v39 2026-12-20  Tools: shortcuts to every MKP and JTG tool. A Tools tile and sheet (TOOL_LINKS, each link
+ *                   opens in a new tab), and the World's kiosks through worldApi().tools() and .tool(key).
  * =========================================================================
  */
 (function () {
@@ -233,6 +235,22 @@
   var ME = '';            // the signed-in account's id, for the prompts that write into the office
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
   var HUB = { ready: false, events: [], directives: [], chan: null, bridge: false, keys: [] }; // the team hub: live events, directives, bridge keys
+  // Shortcuts to MK's tools: key, group, name, address, what it is, the kiosk's two letters and colour.
+  // Addresses are public pages; nothing here is a secret. The first five of each group get a kiosk in the World.
+  var TOOL_LINKS = [
+    ['mission', 'MKP', 'Mission Control', 'https://mission.mkcworkspace.com', 'The plan, habits and money.', 'MC', '#2f7d5b'],
+    ['mypd', 'MKP', 'My PD', 'https://mypd.mkcworkspace.com', 'The personal development library.', 'PD', '#8a4fd3'],
+    ['dispatchit', 'MKP', 'Dispatch It', 'https://dispatchit.mkcworkspace.com', 'Dumps sorted and sent on.', 'DI', '#d9730d'],
+    ['circuit', 'MKP', 'Circuit Book', 'https://circuitbook.mkcworkspace.com', 'The circuit book.', 'CB', '#0f8a8a'],
+    ['pingpath', 'MKP', 'PingPath', 'https://pingpath.mkcworkspace.com', 'Prospect funnels and outreach.', 'PP', '#c2407a'],
+    ['core', 'JTG', 'MKC Core', 'https://core.mkcworkspace.com', 'Work, spaces and the team\'s items.', 'CO', '#2b5fd9'],
+    ['jtgtools', 'JTG', 'JTG Tools', 'https://jtg-tools.mkcworkspace.com', 'The hub of every JTG tool.', 'JT', '#1f2a44'],
+    ['crm', 'JTG', 'MKC CRM', 'https://jtg-tools.mkcworkspace.com/mkc-crm/', 'Clients, deals and accounts.', 'CR', '#b3402e'],
+    ['manager', 'JTG', 'Frontrow Manager', 'https://frontrow-manager.mkcworkspace.com', 'Clients\' portals, managed.', 'FM', '#5b5bd6'],
+    ['cutroom', 'JTG', 'CutRoom', 'https://cutroom.mkcworkspace.com', 'Video clips in the browser.', 'CU', '#111827'],
+    ['frontrow', 'JTG', 'Frontrow', 'https://frontrow.mkcworkspace.com', 'The client portal.', 'FR', '#7c3aed'],
+    ['bkg', 'JTG', 'Brand Kit Generator', 'https://bkg.mkcworkspace.com', 'Brand kits from a brief.', 'BK', '#0d9488']
+  ];
   var BOOK = { ready: false, rows: [], dispatch: [], owner: 'all', edit: null, adding: false }; // the action book (office_action_book, office_dispatch)
   var SCORE = { ready: false, rows: [], noon: [] }; // the Friday scorecard (office_scorecard) and Sloane's noon counts
   var HANGER = { ready: false, finds: [], gates: [], pick: null, sure: {}, trail: 'hanger', bot: 'all', tab: 'work' };
@@ -3648,6 +3666,27 @@
       var ul = el('ul', 'gates'); mine.forEach(function (r) { ul.appendChild(ruleCard(r)); }); body.appendChild(ul);
     });
   }
+  /* ---------- tools: shortcuts to MK's other tools ---------- */
+  function toolList() { return TOOL_LINKS.map(function (x) { return { key: x[0], group: x[1], name: x[2], url: x[3], blurb: x[4], letters: x[5], color: x[6] }; }); }
+  /** Open a tool in a new tab (from a tap or a key press, so the browser allows it). */
+  function openTool(key) { var t = toolList().filter(function (x) { return x.key === key; })[0]; if (t) window.open(t.url, '_blank', 'noopener'); }
+  /** The Tools sheet: every tool as a link card, MKP's then JTG's. */
+  function viewTools(body) {
+    $('sheetTitle').textContent = 'Tools'; $('sheetStamp').textContent = TOOL_LINKS.length + ' shortcuts';
+    body.appendChild(el('p', 'stamp', 'Every MKP and JTG tool, one tap away. Each opens in a new tab. In the World they stand as kiosks along the south wall.'));
+    [['MKP', 'MKP tools'], ['JTG', 'JTG and MKC tools']].forEach(function (g) {
+      body.appendChild(el('h3', null, g[1]));
+      var grid = el('div', 'toolgrid');
+      toolList().filter(function (t) { return t.group === g[0]; }).forEach(function (t) {
+        var a = el('a', 'toolcard'); a.href = t.url; a.target = '_blank'; a.rel = 'noopener';
+        var badge = el('span', 'toolbadge', t.letters); badge.style.background = t.color; badge.setAttribute('aria-hidden', 'true');
+        var tx = el('span', 'tooltext'); tx.appendChild(el('strong', null, t.name)); tx.appendChild(el('small', null, t.blurb));
+        a.appendChild(badge); a.appendChild(tx); a.appendChild(svgIcon('external'));
+        grid.appendChild(a);
+      });
+      body.appendChild(grid);
+    });
+  }
   /* ---------- the action book: who does what, how, and what it needs (migration office_playbook) ---------- */
   var BOOK_MODES = { does: ['Bot does it', 'go'], drafts: ['Bot drafts, MK sends', 'wait'], builder: ['A builder chat', ''], mk: ['MK only', 'bad'] };
   var BOOK_AREAS = { messages: 'Messages', leads: 'Leads', sales: 'Sales', content: 'Content', delivery: 'Delivery', money: 'Money', control: 'Control', personal: 'Personal', systems: 'Systems', limits: 'Only MK, or only a builder' };
@@ -4622,7 +4661,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['tools', 'Tools', 0, 'grid'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -4641,7 +4680,7 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else if (view === 'tools') viewTools(body); else viewLog(body);
   }
   /* ---------- the World layout (world.js, WORLD.md) ---------- */
   var WORLD = null, worldOn = false;
@@ -4680,6 +4719,9 @@
       },
       /** Full screen on or off (the button, F or Escape in the World). Returns the new state. */
       full: function (on) { return worldFull(on); },
+      /** MK's tools for the World's kiosks (the first five of each group), and opening one in a new tab. */
+      tools: function () { var n = {}; return toolList().filter(function (t) { n[t.group] = (n[t.group] || 0) + 1; return n[t.group] <= 5; }); },
+      tool: function (k) { openTool(k); },
       label: setLabel
     };
   }

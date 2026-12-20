@@ -53,6 +53,14 @@
                     field or the sheet; a key strip replaces the pad on a desktop. Controls: a quiet
                     link under the screen (and ? or the Start menu) opens what every button, tap and key
                     does; the keys part shows where there is a keyboard.
+    v7  2026-12-20  A brighter, friendlier office (MK's inspiration board, Dec 20). Tool kiosks along the
+                    south wall: one per MKP and JTG tool, each with its own colour and two letters; A
+                    names the tool and offers Open (a new tab) or All tools (the Tools sheet). The tool
+                    shelf opens the Tools sheet too. Office lights: on by default, so the floor is as
+                    bright at midnight as at noon (windows still show the hour; quiet hours dim a
+                    little); L or the Start menu switches to lights by the hour, kept on the device.
+                    The text box is a rounded card with a portrait of who or what MK faces and a name
+                    ribbon; choices are pills.
 */
 (function () {
   'use strict';
@@ -70,7 +78,7 @@
   var DIRKEY = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3, s: 0, w: 1, a: 2, d: 3, S: 0, W: 1, A: 2, D: 3 };
   var KEYS = [['Arrows or WASD', 'walk; hold to keep walking'], ['Shift', 'run'], ['Enter, Space or E', 'A: open, talk, choose'],
     ['B or Q', 'B: Needs you; closes a talk or the menu'], ['1, 2, 3', 'pick a choice in a talk'], ['M', 'the Start menu'], ['G', 'go to a person'],
-    ['N', 'the map'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
+    ['N', 'the map'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
   var BUTTONS = [['Pad', 'walk; the first press turns MK, holding walks on'], ['A', 'open what MK faces, talk, or press the dark choice'],
     ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'],
     ['Full screen', 'fill the screen, with the sheet beside the World'], ['Start', 'the menu: Needs you, Go to, the lists, My look, the map, controls']];
@@ -205,7 +213,7 @@
   /* ---------- objects: drawn once per palette, then reused ---------- */
   var ART = { // w, h and the offset above the object's first tile, in art pixels
     desk: [32, 24, -8], mkdesk: [32, 24, -8], chair: [16, 16, 0], plant: [16, 24, -8], shelf: [32, 24, -8], term: [16, 24, -8], sofa: [32, 16, 0],
-    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8]
+    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8], kiosk: [16, 24, -8]
   };
   var DRAW = {
     desk: function (c, P) {
@@ -230,6 +238,8 @@
       var cols = [P.c1, P.c3, P.c2, P.c5, P.c4, P.c6, P.paper];
       [1, 8, 15].forEach(function (y, i) { r(c, P.woodD, 1, y + 6, 30, 1); for (var x = 2, k = 0; x < 28; k++) { var w = 2 + ((k + i) % 2), tall = k % 3 ? 6 : 5; r(c, cols[(k + i * 3) % cols.length], x, y + 6 - tall, w, tall); x += w + 1; } });
     },
+    kiosk: function (c, P) { // a tool's stand: the screen takes the tool's colour and letters in art()
+      r(c, P.metalD, 1, 0, 14, 13); r(c, P.screen, 2, 1, 12, 10); r(c, P.metalL, 2, 13, 12, 1); r(c, P.metal, 3, 14, 10, 7); r(c, P.metalL, 4, 15, 8, 1); r(c, P.metalD, 2, 21, 12, 2); r(c, P.amber, 11, 17, 2, 2); },
     term: function (c, P) { r(c, P.metalD, 1, 0, 14, 12); r(c, P.screen, 2, 1, 12, 9); r(c, P.metal, 1, 12, 14, 11); r(c, P.metalL, 2, 13, 12, 3); r(c, P.metalD, 3, 18, 10, 1); r(c, P.metalD, 3, 20, 10, 1); },
     sofa: function (c, P) { var s = P.scheme === 'dark' ? '#7a4a62' : '#c7869f'; r(c, shade(s, -0.2), 0, 2, 32, 8); r(c, s, 1, 3, 30, 6); r(c, shade(s, -0.2), 0, 8, 4, 7); r(c, shade(s, -0.2), 28, 8, 4, 7); r(c, s, 4, 9, 24, 5); r(c, shade(s, 0.2), 4, 9, 24, 1); r(c, P.woodD, 1, 15, 2, 1); r(c, P.woodD, 29, 15, 2, 1); },
     board: function (c, P) {
@@ -288,6 +298,11 @@
     var a = ART[kind]; cv = canvas(a[0], a[1]); var c = cv.getContext('2d');
     DRAW[kind](c, W.P);
     outline(cv, W.P.line);
+    if (extra && kind === 'kiosk') { // extra is LETTERS#colour
+      var kx = extra.split('#'), kl = kx[0].slice(0, 2), kc = '#' + (kx[1] || '5b5bd6');
+      r(c, kc, 2, 1, 12, 10); r(c, shade(kc, 0.35), 2, 1, 12, 2); r(c, shade(kc, -0.3), 2, 9, 12, 2);
+      text(c, kl, 8 - kl.length * 2, 4, '#ffffff');
+    }
     if (extra && (kind === 'desk')) { var wv = extra.length * 4 + 1, x = Math.round(16 - wv / 2); r(c, W.P.paper, x - 1, 17, wv + 1, 6); r(c, W.P.line, x - 1, 23, wv + 1, 1); text(c, extra, x + 1, 18, W.P.line); }
     W.art[key] = cv;
     return cv;
@@ -313,7 +328,7 @@
     W.met = W.met || {};
     function add(id, kind, x, y, w, h, o) { var ob = Object.assign({ id: id, kind: kind, x: x, y: y, w: w || 1, h: h || 1, solid: true }, o || {}); objs.push(ob); return ob; }
     // Pia's office
-    add('shelf', 'shelf', 1, 2, 2, 1, { label: 'Tool shelf', hint: '' });
+    add('shelf', 'shelf', 1, 2, 2, 1, { open: 'tools', label: 'Tool shelf', hint: '' });
     add('plan', 'term', 7, 2, 1, 1, { open: 'plan', label: 'Mission Control', hint: "Pia's plan, habits and money. A opens it." });
     add('plant-p', 'plant', 8, 2);
     add('sofa', 'sofa', 1, 6, 2, 1, { label: 'Sofa', hint: 'Somewhere to think.' });
@@ -358,6 +373,14 @@
     add('mkchair', 'chair', 13, ry + 3, 1, 1, { solid: false, decor: true });
     add('hanger', null, m.w - 1, ry + 1, 1, 2, { wall: true, solid: false, open: 'hanger', label: 'The Hanger', hint: 'The rule book, finds and the gate. A opens it.' });
     add('plant-h', 'plant', m.w - 2, ry + 3);
+    // the tool kiosks along the south wall: MKP's first, a gap, then JTG's (the rest are on the Tools sheet)
+    var tools = W.api.tools ? W.api.tools() : [], kx = 15, lastGroup = '';
+    tools.forEach(function (t) {
+      if (lastGroup && t.group !== lastGroup) kx++;
+      lastGroup = t.group;
+      if (kx > m.w - 3) return;
+      add('tool-' + t.key, 'kiosk', kx++, ry + 3, 1, 1, { tool: t, label: t.name, hint: t.blurb, plate: t.letters + t.color });
+    });
     W.block = {};
     objs.forEach(function (ob) { if (!ob.solid || ob.wall) return; for (var yy = ob.y; yy < ob.y + ob.h; yy++) for (var xx = ob.x; xx < ob.x + ob.w; xx++) W.block[yy * m.w + xx] = ob; });
     // people: keep sheets and positions for the ones who stay
@@ -535,7 +558,7 @@
     W.lastNeedN = W.needN;
     var runs = W.api.runs ? W.api.runs() : { today: [], tomorrow: [] }; W.today = runs.today || []; W.soon = (runs.today || []).concat(runs.tomorrow || []);
     var events = W.api.events() || [], now = Date.now(), hr = nyHour();
-    W.quiet = hr < 6; W.hour = hr;
+    W.quiet = hr < 6; W.hour = hr; if (W.lamp == null) W.lamp = lampOn();
     W.bots.forEach(function (a) {
       var h = health[a.code], st = h ? h.state : (a.t.status === 'paused' ? 'paused' : a.t.status === 'building' ? 'building' : 'idle');
       var last = events.filter(function (e) { return e.bot === a.code; })[0], at = last ? Date.parse(last.at) : 0;
@@ -649,7 +672,7 @@
     if (ob.id === 'hanger') { var lit = W.gateN && (W.quick || Math.floor(now / 500) % 2); r(c, lit ? P.amber : shade(P.amber, -0.65), W.map.w * T - 5, ob.y * T - 6, 2, 2); return; }
     if (!ob.kind) return;
     if (ob.kind === 'chair' && !seatEmpty(ob)) return;
-    var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
+    var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
     c.drawImage(img, X, Y);
     var blink = !W.quick && Math.floor(now / 500) % 2;
     if (ob.kind === 'desk' && ob.owner) {
@@ -777,7 +800,8 @@
    * darkness layer only when that list, the hour or the scheme changes. In the day there is no layer.
    */
   function lights() {
-    var sky = skyOf(W.hour), dark = W.quiet ? 0.58 : sky === 'night' ? 0.44 : sky === 'dusk' ? 0.2 : 0, m = W.map, P = W.P, L = [];
+    var sky = skyOf(W.hour), lamp = W.lamp !== false, m = W.map, P = W.P, L = [];
+    var dark = lamp ? (W.quiet ? 0.14 : 0) : W.quiet ? 0.58 : sky === 'night' ? 0.44 : sky === 'dusk' ? 0.2 : 0;
     if (dark) {
       var warm = '#ffd98a';
       if (!W.quiet) { [3, 9, 15, 21].forEach(function (x) { L.push([x * T + 8, 9 * T + 8, 30, warm]); L.push([x * T + 8, (12 + 3 * (m.R - 1)) * T + 8, 30, warm]); }); [[4.5, 4.5], [13.5, 4.5], [22.5, 4.5]].forEach(function (p) { L.push([p[0] * T, p[1] * T, 40, warm]); }); }
@@ -789,6 +813,7 @@
           else if (md === 'alert') L.push([ob.x * T + 6, ob.y * T - 2, 13, P.bad]);
         } else if (ob.id === 'tray') L.push([ob.x * T + 16, ob.y * T, 28, warm]);
         else if (ob.kind === 'term') L.push([ob.x * T + 8, ob.y * T - 2, 15, P.good]);
+        else if (ob.kind === 'kiosk') L.push([ob.x * T + 8, ob.y * T - 2, 12, P.glow]);
         else if (ob.kind === 'rack') L.push([ob.x * T + 8, ob.y * T + 14, 13, P.good]);
         else if (ob.kind === 'tv') L.push([ob.x * T + 16, ob.y * T + 14, 20, P.glow]);
         else if (ob.id === 'hanger' && W.gateN) L.push([m.w * T - 6, ob.y * T - 4, 16, P.amber]);
@@ -834,7 +859,7 @@
     if (ob.id === 'shelf') {
       var tl = {}; W.bots.forEach(function (b) { (b.t.tools || []).forEach(function (x) { var k = String(x).split(' (')[0]; tl[k] = (tl[k] || 0) + 1; }); });
       var ks = Object.keys(tl).sort(function (p, q) { return tl[q] - tl[p] || p.localeCompare(q); });
-      sub = ks.length ? 'The team uses ' + ks.length + ' tools. Most used: ' + ks.slice(0, 5).map(function (k) { return k + ' (' + tl[k] + ')'; }).join(', ') + '.' : 'No tools are listed on the team yet.';
+      sub = (ks.length ? 'The team uses ' + ks.length + ' tools. Most used: ' + ks.slice(0, 5).map(function (k) { return k + ' (' + tl[k] + ')'; }).join(', ') + '.' : 'No tools are listed on the team yet.') + ' A opens the tool shortcuts.';
     }
     if (ob.id === 'hanger' && W.gateN) sub = W.gateN + (W.gateN === 1 ? ' ask waits' : ' asks wait') + ' at the gate. A opens the Hanger.';
     if (ob.id === 'tray') sub = W.needN ? W.needN + ' waiting' + (W.needUrgent ? ', some urgent' : '') + '. A opens Needs you.' : 'Nothing waits on you. A opens Needs you.';
@@ -855,9 +880,28 @@
   function use(th) {
     if (!th) return;
     if (th.bot) { talkTo(th.bot); return; }
+    if (th.ob && th.ob.tool) { toolAt(th); return; }
     say(th.label, th.sub, th.said);
     if (th.ob && th.ob.open) W.api.open(th.ob.open);
     if (W.quick) draw(performance.now());
+  }
+  /** A tool kiosk: name the tool, then Open (a new tab), All tools (the Tools sheet) or Close. */
+  function toolAt(th) {
+    var t = th.ob.tool;
+    say(t.name, t.blurb + ' ' + (t.group === 'JTG' ? 'A JTG tool.' : 'An MKP tool.'), '');
+    W.dialog = 'tool-' + t.key;
+    choices([
+      { label: 'Open', icon: 'external', fn: function () { endTalk(); W.api.tool(t.key); showFacing(); } },
+      { label: 'All tools', icon: 'grid', fn: function () { endTalk(); W.api.open('tools'); showFacing(); } },
+      { label: 'Close', icon: 'x', fn: function () { endTalk(); showFacing(); } }
+    ]);
+    if (W.quick) draw(performance.now());
+  }
+  /** Office lights: on (bright at every hour) unless MK chose lights by the hour on this device. */
+  function lampOn() { try { return localStorage.getItem('mkc-world-light') !== 'auto'; } catch (e) { return true; } }
+  function setLamp(on) {
+    try { localStorage.setItem('mkc-world-light', on ? 'on' : 'auto'); } catch (e) { /* not kept */ }
+    W.lamp = !!on; W.lightKey = ''; banner(on ? 'LIGHTS ON' : 'LIGHTS BY THE HOUR'); if (W.quick) draw(performance.now());
   }
   function etTime(ms) {
     var d = new Date(ms), o = { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }, day = new Intl.DateTimeFormat('en-US', { day: 'numeric', timeZone: 'America/New_York' });
@@ -929,11 +973,25 @@
     else if (W.full) say('MK', 'Walk with the arrow keys or WASD. Enter opens; B shows Needs you' + (W.needN ? ' (' + W.needN + ')' : '') + '; ? lists the keys.', '');
     else say('MK', 'Tap a desk or a sign, or walk with the pad. A opens; B shows Needs you' + (W.needN ? ' (' + W.needN + ')' : '') + '.', '');
   }
+  /** The text box's portrait: the bot MK faces (its standing frame), the thing (its art), or MK himself. */
+  function portrait(head) {
+    var pc = W.box.p; if (!pc) return;
+    var c = pc.getContext('2d'), th = W.dialog && W.byCode[W.dialog] ? thingOfBot(W.byCode[W.dialog]) : facing();
+    c.clearRect(0, 0, pc.width, pc.height); c.imageSmoothingEnabled = false;
+    var a = th && th.bot && th.label === head ? th.bot : null, ob = th && th.ob && th.label === head ? th.ob : null;
+    if (ob && ob.kind) {
+      var img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), k = Math.min(2, Math.floor(pc.width / img.width), Math.floor(pc.height / img.height)) || 1;
+      c.drawImage(img, 0, 0, img.width, img.height, Math.round((pc.width - img.width * k) / 2), Math.round((pc.height - img.height * k) / 2), img.width * k, img.height * k);
+    } else {
+      var sh = (a || W.me).sheet; if (sh) c.drawImage(sh, 0, 0, T, T, 0, 0, pc.width, pc.height);
+    }
+  }
   /** Fill the text box. The words type out on screen (instant under reduced motion); screen readers get them whole. */
   function say(head, sub, said) {
     if (W.full && sub) sub = String(sub).replace(/\bA (opens|closes|presses|picks)\b/g, 'Enter $1'); // in full screen the keys speak
     var same = W.boxSet && W.boxKey === head && W.boxSub === sub;
     W.boxSet = true; W.boxKey = head; W.boxSub = sub;
+    portrait(head);
     W.box.h.textContent = head || ''; W.box.q.textContent = said ? '“' + String(said).slice(0, 160) + '”' : ''; W.box.q.hidden = !said;
     W.box.sr.textContent = [head, sub, said].filter(Boolean).join('. ');
     clearTimeout(W.typing); var full = sub || '';
@@ -1070,10 +1128,11 @@
     } else {
       add('inbox', 'Needs you' + (W.needN ? ' (' + W.needN + ')' : ''), function () { menu(false); W.api.open('tray'); });
       add('chevR', 'Go to…', function () { menu(true, 'go'); });
-      [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board']].forEach(function (x) {
+      [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board'], ['grid', 'tools', 'Tools']].forEach(function (x) {
         add(x[0], x[2], function () { menu(false); W.api.open(x[1]); });
       });
       add('sliders', 'My look', function () { menu(true, 'look'); });
+      add('sun', W.lamp !== false ? 'Lights by the hour' : 'Lights on', function () { setLamp(W.lamp === false); menu(false); });
       add('map', W.mini ? 'Hide the map' : 'Show the map', function () { W.mapBtn.click(); menu(true); });
       if (W.api.full) add(W.full ? 'shrink' : 'expand', W.full ? 'Leave full screen' : 'Full screen', function () { menu(false); setFull(!W.full); });
       add('info', 'Controls', function () { menu(true, 'controls'); });
@@ -1128,6 +1187,7 @@
     else if (k === 'g' || k === 'G') { ev.preventDefault(); menu(true, 'go'); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); menu(true, 'controls'); }
     else if (k === 'n' || k === 'N') { ev.preventDefault(); W.mapBtn.click(); }
+    else if (k === 'l' || k === 'L') { ev.preventDefault(); setLamp(W.lamp === false); }
     else if ((k === 'f' || k === 'F') && W.api.full) { ev.preventDefault(); setFull(!W.full); }
     else if ((k === '+' || k === '=') && W.full) { ev.preventDefault(); zoom(1); }
     else if ((k === '-' || k === '_') && W.full) { ev.preventDefault(); zoom(-1); }
@@ -1153,6 +1213,7 @@
     var box = document.createElement('div'); box.className = 'wbox';
     W.box = { h: document.createElement('strong'), s: document.createElement('span'), q: document.createElement('em'), sr: document.createElement('p') };
     W.box.sr.className = 'wsr'; W.box.sr.setAttribute('aria-live', 'polite');
+    W.box.p = document.createElement('canvas'); W.box.p.width = 32; W.box.p.height = 32; W.box.p.className = 'wface'; W.box.p.setAttribute('aria-hidden', 'true'); box.appendChild(W.box.p);
     [W.box.h, W.box.s, W.box.q].forEach(function (n) { n.setAttribute('aria-hidden', 'true'); box.appendChild(n); }); box.appendChild(W.box.sr);
     W.box.c = document.createElement('div'); W.box.c.className = 'wchoices'; W.box.c.hidden = true; box.appendChild(W.box.c); host.appendChild(box);
     // the key strip: shown in place of the pad in full screen on a desktop (the full list is the menu's Controls page)

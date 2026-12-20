@@ -35,6 +35,7 @@
     v32 2026-12-19  Office 3.0 phase 0: Pia and Sloane may have a profile row in office_staff (migration office_lead_rows); Sloane is Executive Director.
     v33 2026-12-19  Office 3.0 phase 1: the Scorecard tile and office_scorecard (migration office_scorecard).
     v34 2026-12-19  Office 3.0 phase 3: the Action book in the Hanger, office_action_book and office_dispatch (migration office_playbook).
+    v35 2026-12-20  Tools: a Tools tile and sheet with shortcuts to every MKP and JTG tool, and kiosks for them in the World; office lights on by default; a friendlier text box.
 -->
 # Office MKP
 
