@@ -8,6 +8,8 @@
     v4  2026-12-15  §3 the blink pose; §12 talk, menu, speech bubbles and the run board.
     v5  2026-12-15  §12 the wall ticker and the cone; signs clear themselves under reduced motion.
     v6  2026-12-18  §13 full screen, the keys and the Controls page.
+    v7  2026-12-20  §14 tool kiosks; §10 office lights; §12 the text box's portrait and ribbon;
+                    §15 the direction for the next art pass (MK's inspiration board).
 -->
 # The World: art and animation standard
 
@@ -247,3 +249,44 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
   every button and tap does (pad, A, B, a tap, Map, Full screen where it
   shows, Start), then the keys where there is a keyboard or in full screen.
   Each control is a key cap (`kbd`) followed by plain words.
+
+## 14. Tool kiosks
+
+- MK's other tools stand as kiosks along the south wall, east of his desk: MKP's first, one empty
+  tile, then JTG's. The list comes from `worldApi().tools()` (the first five of each group in
+  `TOOL_LINKS`, `app.js`); every tool, kiosk or not, is on the Tools sheet.
+- A kiosk is one tile, 16 by 24 art pixels like a terminal. Its screen is the tool's own colour
+  with two white letters in the 3 by 5 font, a lighter band on top and a darker one below. A new
+  tool needs no new art: a key, a name, an address, a blurb, two letters and a colour.
+- A names the tool and offers Open (a new tab, through `worldApi().tool(key)`), All tools (the
+  Tools sheet) and Close. The World opens nothing by itself: a tab opens only on MK's press.
+- Kiosks glow a little when the lights are by the hour (§10).
+
+### Office lights (adds to §10)
+
+- The office lights are on by default: the floor is as bright at midnight as at noon. Windows
+  still show the hour, and quiet hours (midnight to 6 am Eastern) dim the floor a little (0.14).
+- L, or the Start menu, switches to lights by the hour (the §10 darkness and pools of light) and
+  back. The choice is kept on the device (`mkc-world-light`: `on` or `auto`).
+
+### The text box (adds to §12)
+
+- A rounded card. On its left a 32 by 32 portrait, shown at 48: the standing frame of the bot MK
+  faces or talks to, the art of the thing he faces, or MK himself. The name sits in a ribbon on
+  the card's top edge, in the display font. Choices are pills; the first is filled.
+
+## 15. Where the art goes next
+
+MK's inspiration board (Dec 20) asks for a brighter, rounder, friendlier office: soft daylight,
+chunky readable objects, people with character, clear floating signs, cards that celebrate a
+finished run. The board is direction only. Nothing is copied from any game, show or brand (§8):
+every sprite stays original and drawn from a spec.
+
+The next pass, in order:
+1. People at 16 by 24: a larger head, a visible face, two-frame idle bob. `drawPerson` and the
+   sheet grow one tile taller; seats, tags and emotes move up with them.
+2. Furniture with a top face and a front face (a three-quarter look): desks, the table, shelves,
+   kiosks, plants in two sizes; a soft oval shadow under everything that stands.
+3. Floors and walls: lighter wood, patterned rugs per team, window light falling on the floor.
+4. Signs: round floating badges over a desk for needs you, working, done and failed, in place of
+   the square emote; a small card when a run finishes.
