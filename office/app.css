@@ -31,6 +31,8 @@
     v23 2026-12-18  World: full screen (or the full window) with the sheet beside it, the Full screen
                     button, the key strip in place of the pad on a desktop, the Controls page of the
                     menu and the quiet Controls link beside Start.
+    v24 2026-12-19  The Scorecard: six number cards (three across, two on a phone), their sources, the
+                    Needs you at noon chips and the weeks before.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -662,3 +664,13 @@ body.wfull-on .stage.wfull .wmenu{width:min(310px,calc(100% - 16px))}
 .wctl:hover{opacity:1;color:var(--ink)}
 .wctl:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .wmenu .wkey + strong{margin-top:8px}
+
+/* v24 Scorecard */
+.scoregrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.scoregrid .hubstat strong small{font-family:var(--body);font-size:13px;font-weight:600;color:var(--muted)}
+.scoregrid .hubstat em{font-style:normal;font-size:12px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+@media (max-width:520px){.scoregrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.noonrow .chip{font-size:12.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
+.noonrow .chip.ok{color:var(--good);border-color:var(--good)}.noonrow .chip.warn{color:var(--warn);border-color:var(--warn)}
+.scorelist li{display:flex;flex-direction:column;gap:2px;margin:0 0 8px}
+.scorelist li span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
