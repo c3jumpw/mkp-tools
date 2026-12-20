@@ -37,6 +37,7 @@
     v34 2026-12-19  Office 3.0 phase 3: the Action book in the Hanger, office_action_book and office_dispatch (migration office_playbook).
     v35 2026-12-20  Tools: a Tools tile and sheet with shortcuts to every MKP and JTG tool, and kiosks for them in the World; office lights on by default; a friendlier text box.
     v36 2026-12-20  World art pass 1: people 16 by 24 with larger heads and faces, round badges, a lighter floor (world.js v8, WORLD.md v8).
+    v37 2026-12-20  World art passes 2 and 3 (furniture, shadows, daylight, rugs, the run card), the bots' pixel faces on the Office and Team layouts, chunkier cards; the action book's starter rows match what is live (world.js v9, app.js v40, app.css v27, WORLD.md v9).
 -->
 # Office MKP
 

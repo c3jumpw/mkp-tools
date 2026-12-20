@@ -180,6 +180,12 @@
  *                   (v37 had named it ymd(), over the day helper of the same name).
  *   v39 2026-12-20  Tools: shortcuts to every MKP and JTG tool. A Tools tile and sheet (TOOL_LINKS, each link
  *                   opens in a new tab), and the World's kiosks through worldApi().tools() and .tool(key).
+ *   v40 2026-12-20  The action book's starter rows match what is live (Remy is the client manager, Stripe for
+ *                   invoices, Zoho for the business inbox, Cora on Wednesdays). Fix: the ClickUp digest skips a
+ *                   run, project or request whose bot is not on the team yet, instead of stopping the page.
+ *                   Faces: every recruited bot's card, avatar and chart entry shows its World sprite (head and
+ *                   shoulders, from MKCWorld.portrait), so a bot looks the same on every tab; Pia and Sloane keep
+ *                   their drawn portraits. Without world.js the drawn faces and initials stay as before.
  * =========================================================================
  */
 (function () {
@@ -366,10 +372,14 @@
     male: '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M16 100 q0-36 34-36 q34 0 34 36z" fill="var(--me,var(--muted))"/><path d="M42 64 l8 10 l8-10" fill="var(--card)"/><circle cx="50" cy="42" r="20" fill="var(--skin)"/><path d="M30 40 q0-22 20-22 q20 0 20 22 q-3-10-20-11 q-17 1-20 11z" fill="var(--hair)"/><circle cx="43" cy="44" r="2.2" fill="var(--hair)"/><circle cx="57" cy="44" r="2.2" fill="var(--hair)"/><path d="M44 53 q6 4 12 0" fill="none" stroke="var(--hair)" stroke-width="2.2" stroke-linecap="round"/></svg>',
     female: '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M27 46 q-3-30 23-30 q26 0 23 30 l3 22 q-9 5-14 0 l-2-18 h-20 l-2 18 q-5 5-14 0z" fill="var(--hair)"/><path d="M16 100 q0-36 34-36 q34 0 34 36z" fill="var(--me,var(--muted))"/><circle cx="50" cy="44" r="19" fill="var(--skin)"/><path d="M31 42 q2-22 20-22 q17 0 19 20 q-12-12-25-6 q-7 3-14 8z" fill="var(--hair)"/><circle cx="43" cy="46" r="2.2" fill="var(--hair)"/><circle cx="57" cy="46" r="2.2" fill="var(--hair)"/><path d="M44 54 q6 4 12 0" fill="none" stroke="var(--hair)" stroke-width="2.2" stroke-linecap="round"/></svg>'
   };
-  /** The face on a card: a drawn portrait for Pia and Sloane, a drawn face for members with a voice, else initials. */
+  /** The face on a card: a drawn portrait for Pia and Sloane, the World sprite for every other bot, else a drawn face or initials. */
   function faceOf(w) {
-    var f = el('div', 'face'), v = WHO[w] && WHO[w].voice;
+    var f = el('div', 'face'), v = WHO[w] && WHO[w].voice, m = WHO[w];
     if (FACE[w]) f.innerHTML = FACE[w]; // FACE is fixed markup written in this file
+    else if (m && window.MKCWorld && window.MKCWorld.portrait) {
+      try { f.appendChild(window.MKCWorld.portrait({ code: w, color: m.color || 0, voice: v || '', sprite: (m.row && m.row.sprite) || null })); f.classList.add('pxface'); }
+      catch (e) { f.appendChild(el('span', 'initials', m.name.slice(0, 2).toUpperCase())); }
+    }
     else if (BOTFACE[v]) { f.innerHTML = BOTFACE[v]; f.classList.add('drawn'); } // so is BOTFACE
     else f.appendChild(el('span', 'initials', WHO[w].name.split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase()));
     return f;
@@ -415,8 +425,8 @@
       var l = String(t.list && t.list.id || '');
       if (l === LISTS.run) runs.push(parseRun(t));
       else if (l === LISTS.sync) syncs.push(t);
-      else if (l === LISTS.proj) per[whoOf(t.name)].projects.push(t);
-      else if (l === LISTS.req) per[whoOf(t.name)].requests.push(t);
+      else if (l === LISTS.proj) { if (per[whoOf(t.name)]) per[whoOf(t.name)].projects.push(t); }
+      else if (l === LISTS.req) { if (per[whoOf(t.name)]) per[whoOf(t.name)].requests.push(t); }
     });
     (CU.reports || []).forEach(function (t) { var k = whoOf(t.name); if (per[k]) per[k].reports.push(t); });
     (CU.staff || []).forEach(function (h) {
@@ -425,7 +435,7 @@
       h.tasks.forEach(function (t) { if (!p.projects.some(function (x) { return x.id === t.id; })) p.projects.push(t); });
     });
     runs.sort(function (a, b) { return b.at - a.at; });
-    runs.forEach(function (r) { var p = per[r.who]; p.runs++; if (!p.last) { p.last = r; p.waiting = r.waiting; } });
+    runs.forEach(function (r) { var p = per[r.who]; if (!p) return; p.runs++; if (!p.last) { p.last = r; p.waiting = r.waiting; } });
     var open = syncs.filter(function (t) { return !isDone(t); });
     per.ea.waiting = open.length;
     // Items marked waiting on MK anywhere in the task system; one that is also on the Daily Sync shows once.
@@ -3696,13 +3706,13 @@
   // [needs a login, sensitive data, desktop on, runs unattended], dispatch label. Roles only, no personal data.
   // Only offered when the book is empty; MK edits from there.
   var STARTER_ACTIONS = [
-    ["message-client", "messages", "Message an existing client", "relations", "ea", "Quo text or email", "drafts", "Reese writes the draft in her daily report: who, channel, the text and why now. MK sends it from his own phone or inbox. A deliverable or status update is Remy's; a reply to a Quo text is Quinn's.", [0, 1, 0, 1], "client"],
+    ["message-client", "messages", "Message an existing client", "reports", "relations", "Quo text or email", "drafts", "Remy is the client manager (MK, Dec 20): he drafts every message to an existing client from the client's Core account and the week's work, in his report and the approval window. MK sends. Leads and prospects stay Reese's; a reply to a Quo text is Quinn's.", [0, 1, 0, 1], "client"],
     ["message-lead", "messages", "Message a lead or prospect", "relations", "ea", "Quo text or email", "drafts", "Reese drafts in her daily report and skips anyone with an opt-out or do-not-contact note. MK sends.", [0, 1, 0, 1], "lead-nurture"],
     ["reply-quo", "messages", "Reply to a Quo text or a missed call", "calls", "relations", "Quo", "drafts", "Quinn lists missed calls and unanswered texts in Sloane's sweeps with a reply draft each. MK sends from Quo. Quinn never uses Quo's send tools.", [0, 1, 0, 1], "calls-texts"],
-    ["message-deliverable", "messages", "Send a client a deliverable or a status update", "reports", "relations", "Email or Quo", "drafts", "Remy drafts the update from the client's Core account and the week's work. MK sends.", [0, 1, 0, 1], "client"],
+    ["message-deliverable", "messages", "Send a client a deliverable or a status update", "reports", "ea", "Email or Quo", "drafts", "Remy drafts the update from the client's Core account and the week's work. MK sends.", [0, 1, 0, 1], "client"],
     ["message-team", "messages", "Message a team member (ClickUp chat or email)", "ea", "pa", "ClickUp chat or email", "drafts", "Sloane drafts it in her sweep with the channel and the person. MK sends, or says who sends.", [0, 0, 0, 1], ""],
     ["message-personal", "messages", "Send a personal message for MK (Quo or ClickUp chat)", "people", "pa", "Quo or ClickUp chat", "drafts", "Nell drafts it in Pia's check-in, private. MK sends. Personal matters never go in a log line or a shared place.", [0, 1, 0, 1], "personal"],
-    ["reply-business-email", "messages", "Reply to business email", "inbox", "ea", "Gmail", "drafts", "Wren sorts the business inbox and saves reply drafts in Gmail. MK sends. Off until Gmail is connected to the routines.", [1, 1, 0, 1], "inbox"],
+    ["reply-business-email", "messages", "Reply to business email", "inbox", "ea", "Zoho Mail", "drafts", "Wren sorts the business inbox (Zoho) and saves reply drafts there. MK sends. Off until Zoho is connected to the routines (the Zapier build); MK's internal operations run on his own Gmail.", [1, 1, 0, 1], "inbox"],
     ["post-social", "messages", "Post to social media", "mk", "creative", "Instagram and others", "mk", "MK posts from his phone until a posting tool is chosen. Cora and Iris prepare the post and its image.", [1, 0, 0, 0], "social"],
     ["find-leads", "leads", "Find and profile 5 to 10 prospects", "leads", "relations", "Web search", "does", "Lead Finder adds each lead to Core Leads with a green, yellow or red label, the branch and sub-brand, then hands it to Reese and stops. Paused until the lead formula is written.", [0, 0, 0, 1], "lead-prospect"],
     ["take-in-site-leads", "leads", "Take in website leads and set an owner", "relations", "ea", "MKC Core leads", "does", "Reese reads new site leads each weekday at 8:40 and names the next step in her daily report.", [0, 1, 0, 1], "lead-nurture"],
@@ -3712,16 +3722,16 @@
     ["stale-deals", "sales", "Stale deals and leads: nudge, close or archive", "relations", "ea", "CRM Pipeline", "drafts", "Reese flags them in the Friday CRM report. MK decides each one. Changing a stage is a proposal.", [0, 1, 0, 1], "lead-nurture"],
     ["proposal-draft", "sales", "Proposal draft after a call", "relations", "ea", "Docs", "drafts", "Within 2 days of the call Reese drafts from Milo's recap; MK finishes and sends. Waits on a proposal template.", [0, 1, 0, 1], "proposal"],
     ["call-prep-recap", "sales", "Discovery call prep and recap", "meetings", "ea", "Fathom, Google Calendar", "does", "Milo preps each call in the morning brief and recaps it from Fathom at 5:40 with the next touch. Prep needs Google Calendar connected.", [0, 1, 0, 1], "meeting"],
-    ["post-drafts", "content", "Lightbulbs and calls into 3 post drafts a week", "copy", "creative", "JTG Content Strategy", "drafts", "Cora drafts from Lightbulb Studio and call recaps, Iris designs. MK approves. Waits on Cora being built through Ezra.", [0, 0, 0, 1], "content"],
+    ["post-drafts", "content", "Lightbulbs and calls into 3 post drafts a week", "copy", "creative", "JTG Content Strategy", "drafts", "Cora drafts three a week on Wednesdays (inside Sloane's 12:22 run) from Lightbulb Studio and call recaps, files them in JTG Content Strategy, and hands image notes to Iris. MK approves and posts.", [0, 0, 0, 1], "content"],
     ["design-asset", "content", "Flyer, slide, email design or brand asset", "creative", "ea", "Canva, GitHub", "drafts", "Iris builds it in Canva and files the link in her home project; MK approves before anything goes out.", [0, 0, 0, 1], "design"],
     ["video-clips", "content", "Video clips and YouTube", "video", "creative", "CutRoom", "drafts", "Vic cuts clips with Iris. Waits on Vic being built after the AmChar test run.", [0, 0, 1, 0], "video"],
-    ["client-status", "delivery", "Status per active client", "reports", "ea", "MKC Core accounts", "does", "Remy sweeps each active client daily and files the Friday 3:27 report in Digital Team Reports. Waits on the JTG client roster.", [0, 1, 0, 1], "client"],
+    ["client-status", "delivery", "Status per active client", "reports", "ea", "MKC Core accounts", "does", "Remy, the client manager, sweeps each active client daily and files the Friday 3:27 report in Digital Team Reports. Until the roster is confirmed he uses the accounts with open work and says which he assumed.", [0, 1, 0, 1], "client"],
     ["site-health", "delivery", "Client site and app health", "tech", "ea", "Vercel, Supabase, GitHub", "does", "Theo checks weekdays at 7:40 and reports red items. Read only; fixes are proposals.", [0, 0, 0, 1], "tech"],
     ["client-build", "delivery", "Build or fix a client site, tool or app", "builder", "tech", "That tool's builder chat", "builder", "Duet files a Needs you task with the hand-off note and the chat link. MK pastes it into the builder chat. Bots do not build.", [0, 0, 0, 0], "page-build"],
     ["client-onboarding", "delivery", "New client onboarding checklist", "reports", "ea", "MKC Core", "drafts", "Remy runs the checklist and drafts the welcome. Waits on the checklist.", [0, 1, 0, 1], "client"],
     ["deploy-change", "limits", "Deploy, merge, migrate or change a live setting", "builder", "tech", "Builder chat", "builder", "Only in a builder chat, after MK's yes there. A bot that needs a change outside the office asks at the gate first.", [1, 0, 0, 0], "tool-fix"],
-    ["invoice-draft", "money", "Invoice drafts", "acct", "ea", "Invoicing tool", "drafts", "Avery drafts at milestones and monthly; MK sends. Waits on the invoicing tool and MK's three answers.", [1, 1, 0, 1], "books"],
-    ["late-payment-chase", "money", "Chase a late payment", "acct", "relations", "Email", "drafts", "Avery drafts the weekly chase; MK sends.", [0, 1, 0, 1], "books"],
+    ["invoice-draft", "money", "Invoice drafts", "acct", "ea", "Stripe", "drafts", "Avery drafts invoices in Stripe at milestones and monthly and leaves them as drafts; MK reviews and sends from Stripe. Waits on Stripe connected to Avery and MK's three answers.", [1, 1, 0, 1], "books"],
+    ["late-payment-chase", "money", "Chase a late payment", "acct", "relations", "Stripe and email", "drafts", "Avery lists unpaid Stripe invoices past due each week with a chase draft per client; MK sends.", [0, 1, 0, 1], "books"],
     ["bills-due", "personal", "Flag bills, debts and charges coming due", "money", "pa", "Mission Control, Gmail", "does", "Penny flags items due within 3 days in Pia's kickoff. She never pays.", [0, 1, 0, 1], "personal"],
     ["pay-sign", "limits", "Pay, move money or sign a contract", "mk", "", "", "mk", "MK only. A bot prepares what is needed and stops.", [1, 1, 0, 0], ""],
     ["password-code", "limits", "Type a password, a verification code or a card number", "mk", "", "", "mk", "MK only, in his own browser or password manager. Never in chat, a log line, ClickUp or Supabase.", [1, 1, 1, 0], ""],
@@ -3758,9 +3768,9 @@
     ["tool-fix", "That tool's builder chat", "", "Needs you task with the chat link"],
     ["tech", "Theo", "tech", "Theo's home project"],
     ["new-bot", "Ezra, proposed by Sloane", "maker", "Ezra's home project"],
-    ["books", "Avery", "acct", "Avery's home project"],
+    ["books", "Avery", "acct", "Avery's home project; invoices stay drafts in Stripe"],
     ["calls-texts", "Quinn", "calls", "Sloane's sweeps"],
-    ["inbox", "Wren", "inbox", "Requests"],
+    ["inbox", "Wren", "inbox", "Requests (once Zoho is connected)"],
     ["personal", "Pia's team", "pa", "Pia's runs, private"],
     ["lightbulb", "Pia", "pa", "Lightbulb Studio"],
     ["amchar", "Iris", "creative", "Iris's home project"]];
@@ -4609,7 +4619,9 @@
         var g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + ', reports to ' + WHO[p].name + (m.status === 'building' ? ', being built' + (m.waitsOn ? ', waits on you' : '') : m.status === 'paused' ? ', paused' : '') + (pn ? ', ' + pn + ' waiting on you' : '') });
         g.appendChild(svgEl('rect', { x: x + 4, y: y, width: 34, height: 38, rx: 5, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2 }));
         g.appendChild(svgEl('circle', { cx: x + 21, cy: y + 19, r: 12, fill: cs }));
-        g.appendChild(svgEl('text', { class: 'ini', x: x + 21, y: y + 23.5, 'text-anchor': 'middle', fill: cc }, initialsOf(m.name)));
+        var px = null; try { px = window.MKCWorld && window.MKCWorld.portrait ? window.MKCWorld.portrait({ code: k, color: m.color || 0, voice: m.voice || '', sprite: (m.row && m.row.sprite) || null }).toDataURL() : null; } catch (e) { px = null; }
+        if (px) g.appendChild(svgEl('image', { href: px, x: x + 8, y: y + 5, width: 26, height: 26, class: 'pximg', 'aria-hidden': 'true' })); // the World sprite's head and shoulders
+        else g.appendChild(svgEl('text', { class: 'ini', x: x + 21, y: y + 23.5, 'text-anchor': 'middle', fill: cc }, initialsOf(m.name)));
         if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 35, cy: y + 34, r: 4.5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
         g.appendChild(svgEl('text', { class: 'deskn', x: x + 21, y: y + 50, 'text-anchor': 'middle' }, String(m.name).split(/\s+/)[0].slice(0, 8)));
         g.appendChild(svgEl('rect', { class: 'hl', x: x + 1, y: y - 3, width: 40, height: 58, rx: 6 }));

@@ -67,6 +67,14 @@
                     Emotes are round badges that bob (amber for needs you, red for failed); tags and
                     speech sit above the taller head; standing people cast a soft oval shadow. The
                     light scheme's wood floor and wall face are lighter.
+    v9  2026-12-20  Art passes 2 and 3 of WORLD.md §15. Furniture has a top face and a front face with
+                    rounded corners: desks with drawers, the board-room table with a runner, chairs,
+                    shelves, plants, cabinets, the cooler, the sofa and the kiosks; everything that
+                    stands casts a soft oval shadow. Daylight falls through the office windows onto the
+                    carpet (warm at dusk, none at night); team rugs have a border and tassels. A run that
+                    finishes shows a small card in the corner: the bot's name, DONE and the job.
+                    MKCWorld.portrait(member) gives the office's other layouts the same face as the
+                    World: the head and shoulders of a bot's standing frame, 32 pixels square.
 */
 (function () {
   'use strict';
@@ -120,6 +128,8 @@
   /** Lighter (f > 0) or darker (f < 0) by a fraction. */
   function shade(h, f) { return '#' + rgb(h).map(function (v) { var o = Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f); return ('0' + Math.max(0, Math.min(255, o)).toString(16)).slice(-2); }).join(''); }
   function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  /** Clear single pixels (rounded corners) before the outline is drawn. */
+  function clip(c, pts) { pts.forEach(function (p) { c.clearRect(p[0], p[1], 1, 1); }); }
   function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
   function cssVar(name, fallback) { var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback; }
   function nyHour() { try { return Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/New_York' }).format(new Date())); } catch (e) { return new Date().getHours(); } }
@@ -229,33 +239,59 @@
     desk: [32, 24, -8], mkdesk: [32, 24, -8], chair: [16, 16, 0], plant: [16, 24, -8], shelf: [32, 24, -8], term: [16, 24, -8], sofa: [32, 16, 0],
     board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8], kiosk: [16, 24, -8]
   };
+  var SHADOWED = { desk: 1, mkdesk: 1, plant: 1, shelf: 1, term: 1, sofa: 1, table: 1, rack: 1, cooler: 1, cab: 1, tree: 1, kiosk: 1 };
   var DRAW = {
     desk: function (c, P) {
-      r(c, P.metalD, 1, 1, 9, 8); r(c, P.metal, 2, 2, 7, 6); r(c, P.metalD, 4, 9, 3, 2);
-      r(c, P.woodD, 0, 8, 32, 1); r(c, P.woodL, 0, 9, 32, 7); r(c, shade(P.woodL, 0.14), 0, 9, 32, 1);
-      r(c, P.metalL, 12, 12, 9, 2); r(c, P.metalD, 12, 14, 9, 1); r(c, P.paper, 23, 10, 5, 5); r(c, P.metalL, 24, 12, 3, 1); r(c, P.amber, 29, 10, 2, 3);
-      r(c, P.wood, 0, 16, 32, 7); r(c, P.woodD, 0, 16, 32, 1); r(c, P.woodD, 1, 23, 2, 1); r(c, P.woodD, 29, 23, 2, 1);
+      // the monitor's back, a rounded box; the mood light is drawn live at (3, 7)
+      r(c, P.metalD, 1, 1, 9, 8); r(c, P.metal, 2, 2, 7, 6); r(c, shade(P.metal, 0.16), 2, 2, 7, 1); r(c, P.metalD, 4, 9, 3, 2); clip(c, [[1, 1], [9, 1]]);
+      // the top face: light wood with a bright front edge and a little grain
+      r(c, P.woodL, 0, 8, 32, 8); r(c, shade(P.woodL, 0.2), 1, 8, 30, 1); r(c, shade(P.woodL, -0.07), 3, 12, 6, 1); r(c, shade(P.woodL, -0.07), 15, 14, 7, 1);
+      r(c, P.metalL, 12, 11, 9, 2); r(c, P.metalD, 12, 13, 9, 1); r(c, shade(P.metalL, 0.2), 13, 11, 7, 1);
+      r(c, P.paper, 23, 9, 5, 5); r(c, P.metalL, 24, 11, 3, 1); r(c, P.metalL, 24, 13, 2, 1); r(c, P.amber, 29, 10, 2, 3); r(c, shade(P.amber, 0.3), 29, 10, 2, 1);
+      r(c, shade(P.woodL, 0.3), 0, 15, 32, 1);
+      // the front face: two drawers, darker wood, feet
+      r(c, P.wood, 0, 16, 32, 7); r(c, shade(P.wood, -0.18), 0, 16, 32, 1);
+      [2, 23].forEach(function (x) { r(c, shade(P.wood, -0.14), x, 18, 7, 4); r(c, shade(P.wood, 0.08), x + 1, 19, 5, 2); r(c, P.metalL, x + 3, 19, 1, 1); });
+      r(c, P.woodD, 1, 23, 2, 1); r(c, P.woodD, 29, 23, 2, 1);
+      clip(c, [[0, 8], [31, 8], [0, 22], [31, 22]]);
     },
     mkdesk: function (c, P) {
-      r(c, P.metalD, 21, 1, 10, 8); r(c, P.metal, 22, 2, 8, 6); r(c, P.metalD, 25, 9, 3, 2);
-      r(c, P.woodD, 0, 8, 32, 1); r(c, P.wood, 0, 9, 32, 7); r(c, shade(P.wood, 0.16), 0, 9, 32, 1);
+      r(c, P.metalD, 21, 1, 10, 8); r(c, P.metal, 22, 2, 8, 6); r(c, shade(P.metal, 0.16), 22, 2, 8, 1); r(c, P.metalD, 25, 9, 3, 2); clip(c, [[21, 1], [30, 1]]);
+      r(c, P.wood, 0, 8, 32, 8); r(c, shade(P.wood, 0.22), 1, 8, 30, 1); r(c, shade(P.wood, -0.07), 16, 12, 4, 1);
       r(c, P.metalD, 2, 9, 12, 6); r(c, P.metal, 3, 10, 10, 4);       // the tray; papers are drawn live
-      r(c, P.woodD, 0, 16, 32, 7); r(c, shade(P.woodD, 0.12), 0, 16, 32, 1); r(c, P.amber, 14, 18, 4, 3);
+      r(c, shade(P.wood, 0.3), 0, 15, 32, 1);
+      r(c, P.woodD, 0, 16, 32, 7); r(c, shade(P.woodD, -0.15), 0, 16, 32, 1); r(c, shade(P.woodD, 0.14), 3, 18, 26, 4); r(c, P.woodD, 4, 19, 24, 2); r(c, P.amber, 14, 18, 4, 3);
+      clip(c, [[0, 8], [31, 8], [0, 22], [31, 22]]);
     },
-    chair: function (c, P) { r(c, P.dark, 4, 2, 8, 7); r(c, shade(P.dark, 0.18), 5, 3, 6, 5); r(c, P.dark, 3, 9, 10, 3); r(c, P.metalD, 7, 12, 2, 2); r(c, P.metalD, 4, 14, 8, 1); },
+    chair: function (c, P) {
+      var k = P.dark, hi = shade(P.dark, 0.22);
+      r(c, k, 4, 1, 8, 8); r(c, hi, 5, 2, 6, 6); r(c, shade(hi, 0.18), 5, 2, 6, 1); clip(c, [[4, 1], [11, 1]]);
+      r(c, k, 3, 9, 10, 3); r(c, hi, 4, 9, 8, 1); clip(c, [[3, 11], [12, 11]]);
+      r(c, P.metalD, 7, 12, 2, 2); r(c, P.metalD, 4, 14, 8, 1); r(c, P.metal, 3, 14, 1, 1); r(c, P.metal, 12, 14, 1, 1);
+    },
     plant: function (c, P) {
-      r(c, P.leaf, 4, 2, 8, 12); r(c, P.leaf, 2, 5, 12, 7); r(c, P.leafL, 5, 3, 3, 3); r(c, P.leafL, 9, 6, 3, 3); r(c, P.leafL, 3, 8, 2, 2); r(c, shade(P.leaf, -0.28), 7, 11, 2, 3);
-      r(c, P.pot, 4, 15, 8, 7); r(c, shade(P.pot, 0.22), 4, 15, 8, 1); r(c, shade(P.pot, -0.28), 5, 22, 6, 1);
+      var L = P.leaf, H = P.leafL, D = shade(P.leaf, -0.25);
+      r(c, L, 5, 1, 6, 2); r(c, L, 3, 3, 10, 4); r(c, L, 2, 7, 12, 5); r(c, L, 3, 12, 10, 2);
+      r(c, H, 6, 2, 3, 2); r(c, H, 4, 4, 3, 2); r(c, H, 9, 6, 3, 2); r(c, H, 3, 8, 2, 2); r(c, D, 10, 10, 3, 2); r(c, D, 5, 12, 2, 2); r(c, D, 7, 13, 2, 2);
+      // the pot: a rim, a body that narrows, a darker foot
+      r(c, shade(P.pot, 0.2), 3, 14, 10, 2); r(c, P.pot, 4, 16, 8, 5); r(c, shade(P.pot, 0.14), 5, 16, 2, 4); r(c, shade(P.pot, -0.25), 5, 21, 6, 1);
+      clip(c, [[5, 1], [10, 1], [2, 7], [13, 7], [3, 14], [12, 14]]);
     },
     shelf: function (c, P) {
-      r(c, P.woodD, 0, 0, 32, 24); r(c, P.wood, 1, 1, 30, 22);
+      r(c, P.woodD, 0, 0, 32, 24); r(c, P.wood, 1, 1, 30, 22); r(c, shade(P.woodL, 0.12), 0, 0, 32, 2); clip(c, [[0, 0], [31, 0]]);
       var cols = [P.c1, P.c3, P.c2, P.c5, P.c4, P.c6, P.paper];
       [1, 8, 15].forEach(function (y, i) { r(c, P.woodD, 1, y + 6, 30, 1); for (var x = 2, k = 0; x < 28; k++) { var w = 2 + ((k + i) % 2), tall = k % 3 ? 6 : 5; r(c, cols[(k + i * 3) % cols.length], x, y + 6 - tall, w, tall); x += w + 1; } });
     },
     kiosk: function (c, P) { // a tool's stand: the screen takes the tool's colour and letters in art()
-      r(c, P.metalD, 1, 0, 14, 13); r(c, P.screen, 2, 1, 12, 10); r(c, P.metalL, 2, 13, 12, 1); r(c, P.metal, 3, 14, 10, 7); r(c, P.metalL, 4, 15, 8, 1); r(c, P.metalD, 2, 21, 12, 2); r(c, P.amber, 11, 17, 2, 2); },
+      r(c, P.metalD, 1, 0, 14, 13); r(c, P.screen, 2, 1, 12, 10); clip(c, [[1, 0], [14, 0], [1, 12], [14, 12]]);
+      r(c, shade(P.metalL, 0.15), 2, 13, 12, 2); r(c, P.metal, 3, 15, 10, 6); r(c, shade(P.metal, 0.12), 4, 15, 2, 5); r(c, P.metalD, 2, 21, 12, 2); r(c, P.amber, 11, 17, 2, 2); clip(c, [[2, 22], [13, 22]]); },
     term: function (c, P) { r(c, P.metalD, 1, 0, 14, 12); r(c, P.screen, 2, 1, 12, 9); r(c, P.metal, 1, 12, 14, 11); r(c, P.metalL, 2, 13, 12, 3); r(c, P.metalD, 3, 18, 10, 1); r(c, P.metalD, 3, 20, 10, 1); },
-    sofa: function (c, P) { var s = P.scheme === 'dark' ? '#7a4a62' : '#c7869f'; r(c, shade(s, -0.2), 0, 2, 32, 8); r(c, s, 1, 3, 30, 6); r(c, shade(s, -0.2), 0, 8, 4, 7); r(c, shade(s, -0.2), 28, 8, 4, 7); r(c, s, 4, 9, 24, 5); r(c, shade(s, 0.2), 4, 9, 24, 1); r(c, P.woodD, 1, 15, 2, 1); r(c, P.woodD, 29, 15, 2, 1); },
+    sofa: function (c, P) {
+      var s = P.scheme === 'dark' ? '#7a4a62' : '#c7869f', d = shade(s, -0.2), l = shade(s, 0.2);
+      r(c, d, 0, 2, 32, 8); r(c, s, 1, 3, 30, 6); r(c, l, 2, 3, 28, 1); r(c, d, 15, 3, 1, 6);
+      r(c, d, 0, 7, 4, 8); r(c, d, 28, 7, 4, 8); r(c, l, 0, 7, 4, 1); r(c, l, 28, 7, 4, 1);
+      r(c, s, 4, 9, 24, 5); r(c, l, 4, 9, 24, 1); r(c, d, 15, 9, 1, 5); r(c, P.amber, 6, 5, 5, 3); r(c, shade(P.amber, 0.3), 6, 5, 5, 1);
+      r(c, P.woodD, 1, 15, 2, 1); r(c, P.woodD, 29, 15, 2, 1); clip(c, [[0, 2], [31, 2], [0, 14], [31, 14]]); },
     board: function (c, P) {
       r(c, P.metalD, 1, 1, 30, 12); r(c, '#fbfdff', 2, 2, 28, 10);
       r(c, P.c5, 4, 4, 10, 1); r(c, P.c3, 4, 6, 14, 1); r(c, P.c2, 4, 8, 7, 1); r(c, P.bad, 20, 4, 6, 1); r(c, P.c1, 20, 6, 8, 1); r(c, P.c4, 20, 8, 5, 1);
@@ -264,10 +300,16 @@
     chart: function (c, P) { r(c, P.woodD, 2, 1, 12, 12); r(c, P.paper, 3, 2, 10, 10); r(c, P.ea, 6, 3, 4, 2); r(c, P.metalD, 7, 5, 2, 2); r(c, P.metalD, 4, 7, 8, 1); r(c, P.pa, 3, 8, 3, 2); r(c, P.c1, 7, 8, 2, 2); r(c, P.c3, 10, 8, 3, 2); },
     tv: function (c, P) { r(c, P.dark, 0, 1, 32, 13); r(c, P.screen, 2, 2, 28, 10); r(c, P.metalD, 14, 14, 4, 2); },
     clock: function (c, P) { r(c, P.dark, 4, 2, 8, 10); r(c, P.dark, 3, 3, 10, 8); r(c, P.paper, 4, 3, 8, 8); r(c, P.paper, 5, 3, 6, 8); },
-    table: function (c, P) { r(c, P.woodD, 0, 2, 64, 24); r(c, P.woodL, 1, 3, 62, 21); r(c, shade(P.woodL, 0.16), 1, 3, 62, 1); r(c, shade(P.woodL, -0.08), 6, 9, 52, 8); r(c, P.wood, 0, 24, 64, 4); r(c, P.woodD, 2, 28, 3, 3); r(c, P.woodD, 59, 28, 3, 3); },
+    table: function (c, P) {
+      r(c, P.woodD, 0, 2, 64, 23); r(c, P.woodL, 1, 3, 62, 20); r(c, shade(P.woodL, 0.2), 2, 3, 60, 1);
+      r(c, shade(P.woodL, -0.07), 8, 10, 48, 6); r(c, shade(P.ea, 0.15), 10, 11, 44, 4); r(c, shade(P.ea, 0.35), 10, 11, 44, 1);   // a runner down the middle
+      r(c, P.metalL, 5, 6, 7, 2); r(c, P.metalD, 5, 8, 7, 1); r(c, P.paper, 48, 5, 5, 4); r(c, P.amber, 30, 6, 2, 2); r(c, P.c5, 56, 18, 2, 2); r(c, P.paper, 12, 17, 6, 3);
+      r(c, shade(P.woodL, 0.3), 1, 23, 62, 1);
+      r(c, P.wood, 0, 24, 64, 4); r(c, shade(P.wood, -0.18), 0, 24, 64, 1); r(c, P.woodD, 3, 28, 3, 3); r(c, P.woodD, 58, 28, 3, 3);
+      clip(c, [[0, 2], [63, 2], [0, 27], [63, 27], [1, 2], [62, 2], [0, 3], [63, 3]]); },
     rack: function (c, P) { r(c, P.dark, 1, 0, 14, 31); r(c, shade(P.dark, 0.14), 2, 1, 12, 29); for (var y = 3; y < 28; y += 5) r(c, P.metalD, 3, y, 10, 3); r(c, P.metalD, 2, 30, 12, 1); },
-    cooler: function (c, P) { r(c, '#7cc4f2', 4, 0, 8, 9); r(c, '#a8dcff', 5, 1, 2, 6); r(c, P.metalL, 3, 9, 10, 14); r(c, P.metal, 3, 9, 10, 2); r(c, P.bad, 5, 13, 2, 2); r(c, P.c5, 9, 13, 2, 2); r(c, P.metalD, 4, 18, 8, 3); },
-    cab: function (c, P) { r(c, P.metalD, 1, 0, 14, 23); r(c, P.metal, 2, 1, 12, 21); for (var i = 0; i < 3; i++) { r(c, P.metalD, 2, 7 + i * 7, 12, 1); r(c, P.metalL, 6, 3 + i * 7, 4, 1); r(c, P.paper, 4, 4 + i * 7, 8, 1); } },
+    cooler: function (c, P) { r(c, '#7cc4f2', 4, 0, 8, 9); r(c, '#a8dcff', 5, 1, 2, 6); clip(c, [[4, 0], [11, 0]]); r(c, P.metalL, 3, 9, 10, 14); r(c, P.metal, 3, 9, 10, 2); r(c, P.bad, 5, 13, 2, 2); r(c, P.c5, 9, 13, 2, 2); r(c, P.metalD, 4, 18, 8, 3); },
+    cab: function (c, P) { r(c, P.metalD, 1, 0, 14, 23); r(c, P.metal, 2, 1, 12, 21); r(c, P.metalL, 2, 1, 12, 2); clip(c, [[1, 0], [14, 0]]); for (var i = 0; i < 3; i++) { r(c, P.metalD, 2, 7 + i * 7, 12, 1); r(c, P.metalL, 6, 3 + i * 7, 4, 1); r(c, P.paper, 4, 4 + i * 7, 8, 1); } },
     tree: function (c, P) {
       r(c, P.leaf, 7, 1, 2, 3); r(c, P.leaf, 5, 4, 6, 4); r(c, P.leaf, 4, 8, 8, 4); r(c, P.leaf, 3, 12, 10, 4); r(c, P.leaf, 2, 16, 12, 2);
       r(c, P.leafL, 7, 4, 1, 2); r(c, P.leafL, 5, 9, 2, 1); r(c, P.leafL, 4, 13, 2, 1); r(c, P.woodD, 7, 18, 2, 2); r(c, P.bad, 4, 20, 8, 3); r(c, shade(P.bad, 0.25), 4, 20, 8, 1); r(c, P.amber, 7, 0, 2, 1);
@@ -321,12 +363,12 @@
     W.art[key] = cv;
     return cv;
   }
-  function specFor(t) {
-    var h = hash(t.code), s = t.sprite || {}, voice = t.voice;
+  function specFor(t, PP) {
+    var P0 = PP || W.P, h = hash(t.code), s = t.sprite || {}, voice = t.voice;
     var styles = voice === 'female' ? ['long', 'tail', 'long', 'short'] : voice === 'male' ? ['short', 'short', 'cap'] : ['short', 'long', 'tail', 'short'];
-    var shirt = t.code === 'pa' ? W.P.pa : t.code === 'ea' ? W.P.ea : W.P['c' + (Number(t.color) || (1 + h % 6))] || W.P.c1;
+    var shirt = t.code === 'pa' ? P0.pa : t.code === 'ea' ? P0.ea : P0['c' + (Number(t.color) || (1 + h % 6))] || P0.c1;
     return { skin: s.skin || SKIN[h % SKIN.length], hair: s.hair || HAIR[(h >>> 4) % HAIR.length], style: s.style || STYLE[t.code] || styles[(h >>> 8) % styles.length],
-      shirt: s.shirt || shirt, pants: s.pants || W.P.pants, acc: s.acc != null ? s.acc : (ACC[t.code] || '') };
+      shirt: s.shirt || shirt, pants: s.pants || P0.pants, acc: s.acc != null ? s.acc : (ACC[t.code] || '') };
   }
 
   /** Lay out the floor for the current team: seats, desks and the objects. Bots keep their sheets. */
@@ -610,6 +652,11 @@
     var a = W.byCode[row.bot]; if (!a) return;
     if (SPEAK[row.kind]) a.speech = { text: SPEAK[row.kind], until: Date.now() + 5000 };
     if (row.kind === 'fail' || row.kind === 'flag') a.flash = { emote: row.kind === 'fail' ? 'x' : '!', until: Date.now() + 8000 };
+    if (row.kind === 'done' || row.kind === 'fail') {
+      var nm = plate(a.name);
+      W.card = { name: nm, ok: row.kind === 'done', job: String(row.job || '').toUpperCase().replace(/[^A-Z0-9+ ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18), at: performance.now(), sheet: a.sheet };
+      if (W.quick) setTimeout(function () { if (W.card && W.card.name === nm) { W.card = null; if (W.on) draw(performance.now()); } }, 4000);
+    }
     if (W.quick && W.on) { draw(performance.now()); setTimeout(function () { if (W.on) draw(performance.now()); }, 5200); }
     if (W.quick || !W.on || a.job || a.mood === 'sleep') return;
     if (row.kind === 'done') { var lead = W.byCode[a.t.lead]; if (lead) errand(a, tilesOf(lead.home.desk), 2400, { emote: '.' }); }
@@ -652,12 +699,19 @@
         if (below !== 'X' && below !== 'w' && below !== 'H' && y > 0) { r(c, P.wallTL, X, Y + 9, T, 1); r(c, P.faceD, X, Y + 10, T, 4); r(c, P.base, X, Y + 14, T, 2); }
       }
     }
+    // daylight through the office windows, falling on the carpet below (warm at dusk, none at night)
+    if (sky !== 'night') {
+      c.save(); c.globalAlpha = sky === 'day' ? 0.16 : 0.13; c.fillStyle = sky === 'day' ? '#fff8dc' : '#ffb27a';
+      m.windows.forEach(function (wx) { for (var k = 0; k < 34; k++) { var X0 = wx * T + 2 + Math.floor(k / 3), w0 = 12 + Math.floor(k / 4); c.fillRect(X0, 2 * T + k, w0, 1); } });
+      c.restore();
+    }
     // a rug under each team's desks, with its lead's name
     (W.rugs || []).forEach(function (g) {
       var x0 = (2 + 3 * g.c0) * T - 6, x1 = (2 + 3 * (g.c1 - 1) + 2) * T + 6, y0 = 10 * T - 8, y1 = (9 + 3 * m.R) * T + 5;
       var base = g.lead === 'pa' ? P.cpa : P.cea, edge = shade(g.lead === 'pa' ? P.cpaD : P.ceaD, -0.18);
       r(c, edge, x0, y0, x1 - x0, y1 - y0); r(c, base, x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4); r(c, edge, x0 + 4, y0 + 9, x1 - x0 - 8, 1); r(c, edge, x0 + 4, y1 - 5, x1 - x0 - 8, 1);
       c.fillStyle = shade(base, -0.06); for (var jy = y0 + 12; jy < y1 - 6; jy += 4) for (var jx = x0 + 4 + (jy % 8 ? 2 : 0); jx < x1 - 4; jx += 4) c.fillRect(jx, jy, 1, 1);
+      for (var ty = y0 + 3; ty < y1 - 2; ty += 3) { r(c, edge, x0 - 2, ty, 2, 1); r(c, edge, x1, ty, 2, 1); } // tassels on the short ends
       if (g.name) text(c, 'TEAM ' + g.name, x0 + 5, y0 + 3, P.scheme === 'dark' ? shade(edge, 0.45) : shade(edge, -0.35));
     });
     // the Hanger's sign over its door
@@ -687,6 +741,7 @@
     if (!ob.kind) return;
     if (ob.kind === 'chair' && !seatEmpty(ob)) return;
     var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
+    if (!ob.wall && SHADOWED[ob.kind]) { var bw = a[0] - 4, by = Y + a[1] - 1; r(c, P.shadow, X + 4, by - 1, bw - 4, 1); r(c, P.shadow, X + 2, by, bw, 2); r(c, P.shadow, X + 4, by + 2, bw - 4, 1); }
     c.drawImage(img, X, Y);
     var blink = !W.quick && Math.floor(now / 500) % 2;
     if (ob.kind === 'desk' && ob.owner) {
@@ -778,11 +833,22 @@
     var f = facing(); if (f && !W.me.path.length) { var mx = (W.me.tx + DX[W.me.dir]) * T, my = (W.me.ty + DY[W.me.dir]) * T; r(c, W.P.amber, mx + 6, my - 2 + (W.quick ? 0 : Math.floor(now / 300) % 2), 4, 2); r(c, W.P.amber, mx + 7, my + (W.quick ? 2 : 2 + Math.floor(now / 300) % 2), 2, 1); }
     c.restore();
     if (W.mini) drawMini(c, cam, vw, vh, now);
+    if (W.card) drawCard(c, vw, now);
     if (W.banner) {
       var age = now - W.banner.at;
       if (age > 1900 && !W.quick) W.banner = null;
       else { var bt = W.banner.text, bw = bt.length * 4 + 7, sl = W.quick ? 0 : Math.max(0, 12 - Math.floor(age / 12)) + (age > 1700 ? Math.floor((age - 1700) / 12) : 0); r(c, W.P.line, 3, 3 - sl, bw + 2, 12); r(c, W.P.paper, 4, 4 - sl, bw, 10); r(c, W.P.line, 5, 5 - sl, bw - 2, 8); text(c, bt, 8, 7 - sl, W.P.paper); }
     }
+  }
+  /** A run that finished: a small card in the top-left corner for four seconds (still under reduced motion). */
+  function drawCard(c, vw, now) {
+    var k = W.card, age = now - k.at; if (!W.quick && age > 4000) { W.card = null; return; }
+    var P = W.P, w = Math.max(k.name.length + 5, k.job.length) * 4 + 28, h = 22, sl = W.quick ? 0 : Math.max(0, 16 - Math.floor(age / 14)) + (age > 3700 ? Math.floor((age - 3700) / 14) : 0);
+    var x = 4 - sl, y = W.banner ? 20 : 4, col = k.ok ? P.good : P.bad; // top left: the screen's buttons sit top right
+    r(c, P.line, x + 1, y, w - 2, h); r(c, P.line, x, y + 1, w, h - 2); r(c, P.paper, x + 1, y + 1, w - 2, h - 2); r(c, col, x + 1, y + 1, 3, h - 2);
+    if (k.sheet) c.drawImage(k.sheet, 0, 3, T, T, x + 6, y + 3, T, T);
+    text(c, k.name + (k.ok ? ' DONE' : ' FAILED'), x + 24, y + 4, k.ok ? shade(P.good, -0.25) : P.bad);
+    if (k.job) text(c, k.job, x + 24, y + 12, P.metalD);
   }
   /** What a bot just did, in a pixel speech bubble over its head (over its emote when it has one). */
   function drawSpeech(c, a) {
@@ -1333,5 +1399,19 @@
     return W.face;
   }
 
-  window.MKCWorld = { mount: mount };
+  /**
+   * A bot's face for the office's other layouts (cards, the team chart, avatars): the head and shoulders of
+   * its World sprite on a 32 x 32 canvas, so a bot looks the same on every tab. Needs no World to be open.
+   * member: { code, color, voice, sprite }. Sheets are kept per look and scheme.
+   */
+  var PORTRAITS = {};
+  function portrait(t) {
+    var P = palette(), spec = specFor(t || {}, P), key = JSON.stringify(spec) + P.scheme;
+    var sh = PORTRAITS[key] || (PORTRAITS[key] = sheetFor(spec, P));
+    var cv = canvas(32, 32), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    c.drawImage(sh, 0, 3, T, T, 0, 0, 32, 32);
+    cv.className = 'px'; cv.setAttribute('aria-hidden', 'true');
+    return cv;
+  }
+  window.MKCWorld = { mount: mount, portrait: portrait };
 })();

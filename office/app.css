@@ -37,6 +37,8 @@
     v26 2026-12-20  A friendlier World (MK's inspiration board): the text box is a rounded card with a
                     portrait and a name ribbon, choices are pills, the shell and screen are softer. The
                     Tools sheet: link cards with a coloured badge.
+    v27 2026-12-20  The World's look on the other layouts: pixel faces (the bot's World sprite) on cards,
+                    avatars and the chart; chunkier cards and tiles with a bottom ledge, rounder corners.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -710,3 +712,16 @@ body.wfull-on .stage.wfull .wmenu{width:min(310px,calc(100% - 16px))}
 .tooltext strong{font:700 15px/1.2 var(--display)}
 .tooltext small{color:var(--muted);font-size:12.5px;line-height:1.3;overflow-wrap:anywhere}
 .toolcard .ic{width:16px;height:16px;flex:none;color:var(--muted)}
+
+/* v27 the World's look on the other layouts */
+.face.pxface{place-items:end center;background:linear-gradient(180deg,var(--me-soft,var(--paper)) 0%,var(--me-soft,var(--paper)) 60%,color-mix(in srgb,var(--me,var(--muted)) 22%,var(--me-soft,var(--paper))) 100%)}
+.face.pxface canvas.px{width:86%;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges;margin-bottom:-2%}
+.person.small .face.pxface canvas.px{width:92%}
+.ntop .face.av.pxface{place-items:end center}.ntop .face.av.pxface canvas.px{width:100%}
+.person{border-radius:18px;box-shadow:0 3px 0 var(--line)}
+.person.on{box-shadow:0 0 0 3px var(--me,var(--ink)),0 3px 0 var(--line)}
+.tile{box-shadow:0 2px 0 var(--line)}
+.tile:active{transform:translateY(2px);box-shadow:none}
+.sheet{border-radius:18px;box-shadow:0 3px 0 var(--line)}
+@media (prefers-reduced-motion:reduce){.tile:active{transform:none}}
+.pximg{image-rendering:pixelated;image-rendering:crisp-edges}
