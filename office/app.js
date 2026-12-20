@@ -168,6 +168,10 @@
  *                   schedule, rules) and never makes a second desk; without a row the built-in seat stays as it
  *                   was. Sloane's built-in title is now Executive Director. Their About tab shows the purpose and
  *                   the checklist (bot health already counts their missed runs, so the Checks board is unchanged).
+ *   v37 2026-12-19  Office 3.0, phase 1: the Scorecard tile. The JTG Friday numbers from office_scorecard (leads
+ *                   added, follow-ups sent, deals moved a stage, posts out, invoices paid) and the office number
+ *                   (approved without edits), each against its target, the weeks before, and Needs you at noon
+ *                   from Sloane's midday sweeps (the phase 1 test: empty three weekdays running).
  * =========================================================================
  */
 (function () {
@@ -223,6 +227,7 @@
   var ME = '';            // the signed-in account's id, for the prompts that write into the office
   var AUDIT = [];   // proposed changes from the last 14 days, for the Checks board
   var HUB = { ready: false, events: [], directives: [], chan: null, bridge: false, keys: [] }; // the team hub: live events, directives, bridge keys
+  var SCORE = { ready: false, rows: [], noon: [] }; // the Friday scorecard (office_scorecard) and Sloane's noon counts
   var HANGER = { ready: false, finds: [], gates: [], pick: null, sure: {}, trail: 'hanger', bot: 'all', tab: 'work' };
   var RULES = { ready: false, rows: [], edit: null, adding: false }; // the rule book (migration office_rules) // finds, the gate and the trail (migration office_hanger)
 
@@ -248,6 +253,7 @@
     more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/>',
     inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 3h5L16 13h5"/>',
     todos: '<path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/>',
+    score: '<path d="M4 20h16"/><path d="M7 16v-4M12 16V7M17 16v-7"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01" stroke-width="3"/>',
     log: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     office: '<path d="M5 21V8a7 7 0 0 1 14 0v13"/><path d="M3 21h18M8 17h8"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="14" cy="11.5" r="1.6"/>',
@@ -3231,6 +3237,35 @@
   }
   /** An ask's state as MK should see it: a waiting ask past its time is expired, whether or not a bot has read it since. */
   function gateState(g) { return g.state === 'waiting' && g.expires_at && Date.parse(g.expires_at) <= Date.now() ? 'expired' : g.state; }
+  /**
+   * The scorecard's metrics, in the order MK reads them. target is a number to reach, 'due' means every one
+   * that was due (the row's due column), and null means no target (the office number).
+   */
+  var SCORE_METRICS = [
+    ['leads_added', 'Leads added', 25], ['followups_sent', 'Follow-ups sent', 'due'], ['deals_moved', 'Deals moved a stage', 3],
+    ['posts_out', 'Posts out', 3], ['invoices_paid', 'Invoices paid', 'due'], ['approved_unedited', 'Approved without edits', null]];
+  /** The scorecard rows of the last eight weeks, and Sloane's last ten midday sweeps (their Needs you count). */
+  async function loadScore() {
+    var r = await sb.from('office_scorecard').select('week,metric,value,due,source,bot,updated_at').gte('week', ymd(Date.now() - 60 * 864e5)).order('week', { ascending: false }).limit(80);
+    if (r.error) { SCORE.ready = false; SCORE.rows = []; SCORE.noon = []; return; }
+    var n = await sb.from('office_runs').select('started_at,waiting,status,summary').eq('bot', 'ea').eq('job', 'midday-sweep').order('started_at', { ascending: false }).limit(10);
+    SCORE.ready = true; SCORE.rows = r.data || []; SCORE.noon = n.error ? [] : (n.data || []);
+  }
+  /** A date as YYYY-MM-DD in New York. */
+  function ymd(ms) { try { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
+  /** The Friday the current scorecard week closes on: today on a Friday, otherwise the Friday before, in New York. */
+  function scoreWeek() {
+    var d = new Date(ymd(Date.now()) + 'T12:00:00Z'), back = (d.getUTCDay() + 2) % 7; // Friday is day 5
+    return ymd(d.getTime() - back * 864e5 + 5 * 3600e3);
+  }
+  /** One metric's state for a week: its row, the number to show, what it is measured against, and ok, warn, bad or none. */
+  function scoreOf(week, m) {
+    var row = SCORE.rows.filter(function (x) { return x.week === week && x.metric === m[0]; })[0];
+    if (!row) return { row: null, shown: '—', against: m[2] === 'due' ? 'all that were due' : m[2] ? 'target ' + m[2] : '', level: 'none' };
+    var v = row.value, goal = m[2] === 'due' ? row.due : m[2];
+    var level = v == null ? 'none' : goal == null ? 'go' : v >= goal ? 'go' : v >= goal / 2 ? 'wait' : 'bad';
+    return { row: row, shown: v == null ? '—' : String(v), against: m[2] === 'due' ? (row.due == null ? 'all that were due' : 'of ' + row.due + ' due') : m[2] ? 'of ' + m[2] : '', level: level };
+  }
   function hangerCount() { return HANGER.finds.filter(function (f) { return f.state === 'new'; }).length + HANGER.gates.filter(function (g) { return gateState(g) === 'waiting'; }).length; }
   /** Only https links are shown as links; anything else stays text. */
   function safeLink(u) { return /^https:\/\/[^\s]+$/i.test(String(u || '')) ? String(u) : ''; }
@@ -3347,6 +3382,55 @@
       if (HANGER.bot !== 'all' && e.bot !== HANGER.bot) return false;
       return HANGER.trail === 'all' || /^(find|gate)-/.test(String(e.link || '')) || /^directive-/.test(String(e.job || ''));
     });
+  }
+  /** The Scorecard: this week's six numbers against their targets, Needs you at noon, and the weeks before. */
+  function viewScore(body) {
+    var week = scoreWeek(), wkName = function (w) { return fmtDay(Date.parse(w + 'T12:00:00Z')).replace(/, \d{4}$/, ''); };
+    $('sheetTitle').textContent = 'Scorecard';
+    if (!SCORE.ready) {
+      $('sheetStamp').textContent = 'not set up';
+      body.appendChild(el('p', null, 'The JTG Friday numbers live here once the database migration office_scorecard is applied. Reese logs leads, follow-ups and deals after her Friday CRM report; Sloane logs posts, invoices and the office number in her Friday wrap.'));
+      return;
+    }
+    var logged = SCORE_METRICS.filter(function (m) { return scoreOf(week, m).row; }).length;
+    $('sheetStamp').textContent = 'week to Fri ' + wkName(week) + ' · ' + logged + ' of 6 logged';
+    body.appendChild(el('p', 'stamp', 'JTG, Saturday to Friday. Reese logs the first three at 1:10 pm on Fridays, Sloane the rest at 5:40 pm.'));
+    var grid = el('div', 'hubstats scoregrid'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', 'This week');
+    SCORE_METRICS.forEach(function (m) {
+      var sc = scoreOf(week, m), c = el('div', 'hubstat ' + (sc.level === 'none' ? '' : sc.level));
+      var top = el('strong', null, sc.shown); if (sc.against) top.appendChild(el('small', null, ' ' + sc.against)); c.appendChild(top);
+      c.appendChild(el('span', null, m[1]));
+      if (sc.row && sc.row.source) c.appendChild(el('em', null, sc.row.source));
+      else if (!sc.row) c.appendChild(el('em', null, 'Not logged yet'));
+      grid.appendChild(c);
+    });
+    body.appendChild(grid);
+    // Needs you at noon: the phase 1 test is an empty list by noon, three weekdays running
+    body.appendChild(el('h3', null, 'Needs you at noon'));
+    if (!SCORE.noon.length) body.appendChild(el('p', 'empty', 'No midday sweep logged yet.'));
+    else {
+      var run = 0; for (var i = 0; i < SCORE.noon.length && SCORE.noon[i].waiting === 0; i++) run++;
+      body.appendChild(el('p', 'stamp', run >= 3 ? 'Empty at noon ' + run + ' weekdays running. The approval window is working.' : 'Empty at noon ' + run + ' of the last 3 weekdays. The goal is three running.'));
+      var noon = el('div', 'chips noonrow');
+      SCORE.noon.slice(0, 5).reverse().forEach(function (r) {
+        var b = el('span', 'chip ' + (r.waiting === 0 ? 'ok' : 'warn'), fmtDay(Date.parse(r.started_at)).replace(/, \d{4}$/, '') + ' · ' + (r.waiting == null ? '?' : r.waiting));
+        b.title = r.waiting === 0 ? 'Nothing waited on you at noon' : (r.waiting || 0) + ' waited on you at noon'; noon.appendChild(b);
+      });
+      body.appendChild(noon);
+    }
+    // The weeks before
+    var weeks = []; SCORE.rows.forEach(function (x) { if (x.week !== week && weeks.indexOf(x.week) < 0) weeks.push(x.week); });
+    body.appendChild(el('h3', null, 'Weeks before'));
+    if (!weeks.length) body.appendChild(el('p', 'empty', 'The first Friday is still to come.'));
+    else {
+      var ul = el('ul', 'plain scorelist');
+      weeks.slice(0, 6).forEach(function (w) {
+        var li = el('li'); li.appendChild(el('strong', null, 'Fri ' + wkName(w)));
+        li.appendChild(el('span', null, SCORE_METRICS.map(function (m) { var sc = scoreOf(w, m); return m[1] + ' ' + sc.shown + (sc.against && sc.row && sc.row.value != null ? ' ' + sc.against : ''); }).join(' · ')));
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    }
   }
   function viewHanger(body) {
     $('sheetTitle').textContent = 'Hanger';
@@ -4345,7 +4429,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -4364,7 +4448,7 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else viewLog(body);
   }
   /* ---------- the World layout (world.js, WORLD.md) ---------- */
   var WORLD = null, worldOn = false;
@@ -4437,7 +4521,7 @@
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -4460,7 +4544,7 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.
