@@ -39,6 +39,7 @@
                     Tools sheet: link cards with a coloured badge.
     v27 2026-12-20  The World's look on the other layouts: pixel faces (the bot's World sprite) on cards,
                     avatars and the chart; chunkier cards and tiles with a bottom ledge, rounder corners.
+    v28 2026-12-22  In sync: the two leads' sweep cards in the Activity hub, with the list of places.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -725,3 +726,12 @@ body.wfull-on .stage.wfull .wmenu{width:min(310px,calc(100% - 16px))}
 .sheet{border-radius:18px;box-shadow:0 3px 0 var(--line)}
 @media (prefers-reduced-motion:reduce){.tile:active{transform:none}}
 .pximg{image-rendering:pixelated;image-rendering:crisp-edges}
+
+/* v28 In sync */
+.syncgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.syncsaid{margin:0;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.syncmore summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);padding:6px 0}
+.syncplaces{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.syncplaces li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;border-left:3px solid var(--line);padding-left:8px;font-size:13px}
+.syncplaces li strong{font-weight:600}.syncplaces li span{color:var(--muted);overflow-wrap:anywhere}
+.syncplaces li.go{border-left-color:var(--good)}.syncplaces li.wait{border-left-color:var(--warn)}.syncplaces li.bad{border-left-color:var(--bad)}

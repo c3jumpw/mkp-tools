@@ -186,6 +186,10 @@
  *                   Faces: every recruited bot's card, avatar and chart entry shows its World sprite (head and
  *                   shoulders, from MKCWorld.portrait), so a bot looks the same on every tab; Pia and Sloane keep
  *                   their drawn portraits. Without world.js the drawn faces and initials stay as before.
+ *   v41 2026-12-22  In sync: the Activity hub shows the two leads' sweeps (Sloane's work lane, Pia's personal lane):
+ *                   when each last checked, the time it covered, every place on its list and when it was last
+ *                   reached, and what was seen, filed, handed over or missing a record. Reads office_sweeps and
+ *                   office_sources (migration office_sweeps); without them the panel stays hidden.
  * =========================================================================
  */
 (function () {
@@ -259,6 +263,7 @@
   ];
   var BOOK = { ready: false, rows: [], dispatch: [], owner: 'all', edit: null, adding: false }; // the action book (office_action_book, office_dispatch)
   var SCORE = { ready: false, rows: [], noon: [] }; // the Friday scorecard (office_scorecard) and Sloane's noon counts
+  var SWEEP = { ready: false, rows: [], sources: [] }; // the leads' sweeps and the places on their lists (office_sweeps, office_sources)
   var HANGER = { ready: false, finds: [], gates: [], pick: null, sure: {}, trail: 'hanger', bot: 'all', tab: 'work' };
   var RULES = { ready: false, rows: [], edit: null, adding: false }; // the rule book (migration office_rules) // finds, the gate and the trail (migration office_hanger)
 
@@ -1938,7 +1943,7 @@
       '- While working: write only to your home project, the digital team\'s places in the routing map, and places MK names. Anything else (someone else\'s items, MK\'s own work) is a proposal: a line on today\'s Daily Sync with route proposal, acted on only after MK says yes.',
       '- End of a session: update your items with the call route bot-project names, close finished requests with a note saying what was done, then log the run with office_log_run (THE TEAM HUB below), and with route run-log if your code is registered in MKC Core. That log is how MK sees you working; the Activity hub flags a run that was due and never logged.',
       '- Reports: anything you produce for MK to review is filed with route report, named "' + CODE + ' · Report · <title>", with a description of three lines at most (what it is, who owns it, when it is due) and the report as comments.',
-      '- Updates are activity, not description: post each finding as its own comment, one finding per comment, newest on top: select core.office_post(\'<item id>\', \'' + code + '\', \'<update|fyi|question|approval>\', $q$<one-line headline naming the person or company, e.g. Jovel: texted 9:17 AM, waiting since Dec 7>$q$, array[$q$<bullet>$q$], $q$<who or what it is about>$q$, \'<deadline YYYY-MM-DD or null>\'); At most 3 bullets, each under about 15 words. Use question or approval only when MK must answer, fyi when he must know.',
+      '- Updates are activity, not description: post each finding as its own comment, one finding per comment, newest on top: select core.office_post(\'<item id>\', \'' + code + '\', \'<update|fyi|question|approval>\', $q$<one-line headline naming the person or company, e.g. Dana Lee: texted 9:17 AM, waiting since Dec 7>$q$, array[$q$<bullet>$q$], $q$<who or what it is about>$q$, \'<deadline YYYY-MM-DD or null>\'); At most 3 bullets, each under about 15 words. Use question or approval only when MK must answer, fyi when he must know.',
       '- MK\'s answers: core.office_open lists them as rows with "type": "answer", from the office or Claude Duet. Act on each within these rules (an answer is never the gate: anything that sends, pays, signs or deletes still asks at the gate), then: select core.office_ack_answer(\'<question id>\', \'' + code + '\', $q$<what you did>$q$);',
       '- Checklist: your manager keeps a checklist of your duties, each with a key. Use the key as the job when you log a run, so the office can tick it off.',
       '- Client work: record every activity for a client on its CRM account with route client-activity, in the CRM\'s own format: "[LOG] <what you did> — ' + name + ' (AI assistant) | <date and time>". One call per session can list several activities, one per line.',
@@ -3913,7 +3918,7 @@
       var reload = function () {
         clearTimeout(ACT.timer);
         ACT.timer = setTimeout(async function () {
-          await loadActivity();
+          await loadActivity(); await loadSweeps();
           var a = document.activeElement;
           if ((view === 'hub' || view === 'tray') && !busy && !REC && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
         }, 1500);
@@ -4374,6 +4379,65 @@
     box.appendChild(ul);
     return box;
   }
+  /** The last sweeps of both lanes and the places each lane checks. */
+  async function loadSweeps() {
+    var o = await sb.from('office_sources').select('key,lane,name,max_hours,sort').eq('active', true).order('sort');
+    if (o.error) { SWEEP.ready = false; SWEEP.rows = []; SWEEP.sources = []; return; }
+    var w = await sb.from('office_sweeps').select('id,bot,lane,from_at,to_at,sources,seen,filed,handed,gaps,summary').order('to_at', { ascending: false }).limit(60);
+    SWEEP.ready = !w.error; SWEEP.sources = o.data || []; SWEEP.rows = w.error ? [] : (w.data || []);
+  }
+  /** Hours from a time until now; the work lane rests on Saturday and Sunday, so those hours do not count. */
+  function laneHours(from, lane) {
+    var ms = Date.now() - from; if (lane !== 'work' || ms > 30 * 864e5) return ms / 3600e3;
+    var h = 0; for (var t = from; t < Date.now(); t += 3600e3) { var d = new Date(t).getDay(); if (d !== 0 && d !== 6) h++; }
+    return Math.min(h, ms / 3600e3);
+  }
+  /**
+   * One lane's state: its last sweep, and each place with when it was last reached: go (in time), wait (reached,
+   * but longer ago than it allows), bad (the last try failed) or none (never checked).
+   */
+  function laneState(lane) {
+    var rows = SWEEP.rows.filter(function (r) { return r.lane === lane; }), last = rows[0] || null;
+    var places = SWEEP.sources.filter(function (o) { return o.lane === lane; }).map(function (o) {
+      var tried = null, ok = null, note = '';
+      rows.forEach(function (r) {
+        var x = (Array.isArray(r.sources) ? r.sources : []).filter(function (q) { return q && q.key === o.key; })[0]; if (!x) return;
+        if (!tried) { tried = x; note = String(x.note || ''); }
+        if (!ok && x.ok) ok = Date.parse(r.to_at);
+      });
+      var st = !tried ? 'none' : !tried.ok ? 'bad' : laneHours(ok, lane) > o.max_hours ? 'wait' : 'go';
+      return { name: o.name, state: st, at: ok, note: st === 'bad' ? note : '' };
+    });
+    var off = places.filter(function (x) { return x.state !== 'go'; }), late = last ? laneHours(Date.parse(last.to_at), lane) > 26 : false;
+    return { last: last, places: places, off: off, chip: !last ? ['No sweep yet', 'wait'] : late ? ['Behind', 'bad'] : off.length ? [off.length + ' not reached', 'wait'] : ['In sync', 'go'] };
+  }
+  /** In sync: what Sloane and Pia have checked between them, so nothing done in the MKC or MKP goes unseen. */
+  function syncPanel(body) {
+    if (!SWEEP.ready || !SWEEP.sources.length) return;
+    body.appendChild(el('h3', null, 'In sync'));
+    var grid = el('ul', 'health syncgrid');
+    [['work', 'ea', 'Work'], ['personal', 'pa', 'Personal and MKP']].forEach(function (l) {
+      var s = laneState(l[0]), li = el('li', 'hcard ' + s.chip[1]), hd = el('div', 'hhead'), t = el('div', 'htext'), r = s.last;
+      var f = faceOf(l[1]); f.classList.add('who-' + l[1]); hd.appendChild(f);
+      t.appendChild(el('strong', null, WHO[l[1]].name + ' · ' + l[2])); t.appendChild(el('span', 'st ' + s.chip[1], s.chip[0]));
+      if (r) {
+        t.appendChild(el('small', null, 'Checked ' + ago(Date.parse(r.to_at)) + '. Covers everything since ' + fmt(Date.parse(r.from_at)) + '.'));
+        t.appendChild(el('small', null, r.seen + ' seen · ' + r.filed + ' filed · ' + r.handed + ' handed over · ' + r.gaps + ' missing a record'));
+      } else t.appendChild(el('small', null, 'The next run starts it.'));
+      hd.appendChild(t); li.appendChild(hd);
+      if (r && r.summary) li.appendChild(el('p', 'syncsaid', r.summary));
+      var d = el('details', 'syncmore'), n = s.places.length - s.off.length;
+      d.appendChild(el('summary', null, n + ' of ' + s.places.length + ' places up to date'));
+      var ul = el('ul', 'syncplaces');
+      s.places.forEach(function (x) {
+        var q = el('li', x.state); q.appendChild(el('strong', null, x.name));
+        q.appendChild(el('span', null, x.state === 'none' ? 'Not checked yet' : x.state === 'bad' ? 'Not reached' + (x.note ? ': ' + x.note : '') + (x.at ? ' (last reached ' + ago(x.at) + ')' : '') : 'Reached ' + ago(x.at)));
+        ul.appendChild(q);
+      });
+      d.appendChild(ul); li.appendChild(d); grid.appendChild(li);
+    });
+    body.appendChild(grid);
+  }
   function viewHub(body) {
     var health = botHealth(), today = boardFor(0).filter(function (s) { return s.due <= Date.now(); }), now = Date.now();
     var waiting = 0; Object.keys(WHO).forEach(function (k) { waiting += pendingCount(k); });
@@ -4403,6 +4467,7 @@
     // Everything waiting on MK, once each
     body.appendChild(el('h3', null, 'Needs you'));
     body.appendChild(waitList(8));
+    syncPanel(body);
     // Each bot
     body.appendChild(el('h3', null, 'The team'));
     var grid = el('ul', 'health');
@@ -4768,7 +4833,7 @@
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -4791,7 +4856,7 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render();
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.
