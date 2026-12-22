@@ -190,6 +190,9 @@
  *                   when each last checked, the time it covered, every place on its list and when it was last
  *                   reached, and what was seen, filed, handed over or missing a record. Reads office_sweeps and
  *                   office_sources (migration office_sweeps); without them the panel stays hidden.
+ *                   Task descriptions: an item's description shows its Markdown (bold, ---, lists, labelled links)
+ *                   instead of raw marks, and one that opens with a bold line is shown in full. New playbooks
+ *                   point to the rule "Task descriptions MK acts on".
  * =========================================================================
  */
 (function () {
@@ -1440,8 +1443,14 @@
     }
     String(text || '').replace(/\r/g, '').split('\n').forEach(function (line) {
       var h = /^\s{0,3}(#{1,4})\s+(.*)$/.exec(line), li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+      // An indented bullet belongs to the point above it (the picks under a question).
+      if (li && /^\s{2,}/.test(line) && list && list.lastChild) {
+        var sub = list.lastChild.lastChild; if (!sub || sub.tagName !== 'UL') { sub = el('ul', 'plain'); list.lastChild.appendChild(sub); }
+        var si = el('li'); inline(si, li[1]); sub.appendChild(si); return;
+      }
       if (li) { if (!list) { list = el(/^\s*\d/.test(line) ? 'ol' : 'ul', 'plain'); host.appendChild(list); } var item = el('li'); inline(item, li[1]); list.appendChild(item); return; }
       list = null;
+      if (/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)) { host.appendChild(el('hr')); return; }
       if (h) { var hh = el('h4', 'rdh'); inline(hh, h[2]); host.appendChild(hh); }
       else if (line.trim()) { var p2 = el('p'); inline(p2, line); host.appendChild(p2); }
     });
@@ -1942,7 +1951,7 @@
       '- Start of a session: read the routing map and the rule book (below), then your open items: select core.office_open(\'' + code + '\'); Act on requests and directives first.',
       '- While working: write only to your home project, the digital team\'s places in the routing map, and places MK names. Anything else (someone else\'s items, MK\'s own work) is a proposal: a line on today\'s Daily Sync with route proposal, acted on only after MK says yes.',
       '- End of a session: update your items with the call route bot-project names, close finished requests with a note saying what was done, then log the run with office_log_run (THE TEAM HUB below), and with route run-log if your code is registered in MKC Core. That log is how MK sees you working; the Activity hub flags a run that was due and never logged.',
-      '- Reports: anything you produce for MK to review is filed with route report, named "' + CODE + ' · Report · <title>", with a description of three lines at most (what it is, who owns it, when it is due) and the report as comments.',
+      '- Reports: anything you produce for MK to review is filed with route report, named "' + CODE + ' · Report · <title>", with a description that follows the rule "Task descriptions MK acts on" and the report as comments.',
       '- Updates are activity, not description: post each finding as its own comment, one finding per comment, newest on top: select core.office_post(\'<item id>\', \'' + code + '\', \'<update|fyi|question|approval>\', $q$<one-line headline naming the person or company, e.g. Dana Lee: texted 9:17 AM, waiting since Dec 7>$q$, array[$q$<bullet>$q$], $q$<who or what it is about>$q$, \'<deadline YYYY-MM-DD or null>\'); At most 3 bullets, each under about 15 words. Use question or approval only when MK must answer, fyi when he must know.',
       '- MK\'s answers: core.office_open lists them as rows with "type": "answer", from the office or Claude Duet. Act on each within these rules (an answer is never the gate: anything that sends, pays, signs or deletes still asks at the gate), then: select core.office_ack_answer(\'<question id>\', \'' + code + '\', $q$<what you did>$q$);',
       '- Checklist: your manager keeps a checklist of your duties, each with a key. Use the key as the job when you log a run, so the office can tick it off.',
@@ -4233,8 +4242,9 @@
     var head = el('div', 'ihead');
     if (it.description) {
       var lines = String(it.description).split('\n').filter(function (l) { return l.trim(); });
-      var d = el('p', 'idesc', lines.join('\n')); head.appendChild(d);
-      if (lines.length > 3 || it.description.length > 260) {
+      var d = el('div', 'idesc'); mdInto(d, it.description); head.appendChild(d);
+      // A description in the standard shape (one bold line first) is what MK acts on, so it is never folded.
+      if (!/^\*\*[^*]+\*\*$/.test(lines[0].trim()) && (lines.length > 3 || it.description.length > 260)) {
         d.classList.add('clamp'); var more = ibtn('linkbtn', 'chevR', 'Show the rest');
         more.addEventListener('click', function () { d.classList.remove('clamp'); more.remove(); }); head.appendChild(more);
       }
