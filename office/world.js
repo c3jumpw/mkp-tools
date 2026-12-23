@@ -75,6 +75,12 @@
                     finishes shows a small card in the corner: the bot's name, DONE and the job.
                     MKCWorld.portrait(member) gives the office's other layouts the same face as the
                     World: the head and shoulders of a bot's standing frame, 32 pixels square.
+    v10 2026-12-23  Mail day. Page Pia (the envelope button, P, her talk or the Start menu): MK sits down at his
+                    desk, Pia gets up, picks up the mail and walks over with the view on her, the view zooms in
+                    on the two of them in whole-pixel steps, and app.js deals the cards. Any key or tap skips
+                    ahead; under reduced motion the cards open at once. MKCWorld.desk(canvas) is the close-up
+                    over the cards on every layout: MK at his desk, Pia beside him, the pile shrinking.
+                    Fix: the face in the text box was blank since v9 (two functions shared one name).
 */
 (function () {
   'use strict';
@@ -93,9 +99,9 @@
   var DIRKEY = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3, s: 0, w: 1, a: 2, d: 3, S: 0, W: 1, A: 2, D: 3 };
   var KEYS = [['Arrows or WASD', 'walk; hold to keep walking'], ['Shift', 'run'], ['Enter, Space or E', 'A: open, talk, choose'],
     ['B or Q', 'B: Needs you; closes a talk or the menu'], ['1, 2, 3', 'pick a choice in a talk'], ['M', 'the Start menu'], ['G', 'go to a person'],
-    ['N', 'the map'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
+    ['N', 'the map'], ['P', 'Mail day: page Pia'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
   var BUTTONS = [['Pad', 'walk; the first press turns MK, holding walks on'], ['A', 'open what MK faces, talk, or press the dark choice'],
-    ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'],
+    ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'], ['Envelope', 'Mail day: page Pia, who brings what waits on you as cards'],
     ['Full screen', 'fill the screen, with the sheet beside the World'], ['Start', 'the menu: Needs you, Go to, the lists, My look, the map, controls']];
   var LOOKS = { skin: SKIN, hair: HAIR, style: ['short', 'long', 'tail', 'cap'], shirt: ['#2b3757', '#5b5bd6', '#0b8580', '#c93a72', '#3a7d2c', '#b0660b', '#8a5a2b', '#3a3a44', '#8b2a2a'] };
   var DONE = /^(ok|nothing|reported)$/;
@@ -548,6 +554,7 @@
   }
   function arrive(a) {
     var j = a.job;
+    if (W.scene && (a === W.me || (j && j.mail))) { mailArrive(a); return; }
     if (a === W.me) {
       var rm = roomOf(a.tx, a.ty); if (rm && rm !== W.room) { if (W.room) banner(rm); W.room = rm; }
       W.target = null;
@@ -723,7 +730,7 @@
     for (var yy = 0; yy < m.h; yy++) for (var xx = 0; xx < m.w; xx++) r(mc, W.block[yy * m.w + xx] ? P.woodD : MC[m.t[yy][xx]] || P.floorD, xx * 2, yy * 2, 2, 2);
   }
   function camera() {
-    var m = W.map, vw = W.cols * T, vh = W.rows * T, me = W.me;
+    var m = W.map, vw = W.cols * T, vh = W.rows * T, me = W.scene ? W.scene.look : W.me;
     W.cam = { x: Math.max(0, Math.min(m.w * T - vw, Math.round(me.px + 8 - vw / 2))), y: Math.max(0, Math.min(m.h * T - vh, Math.round(me.py + 8 - vh / 2))) };
     return W.cam;
   }
@@ -803,7 +810,7 @@
     c.globalAlpha = 1;
   }
   function drawEmote(c, a, now) {
-    var e = a.flash && a.flash.until > Date.now() ? a.flash.emote : (a.bubble || a.emote); if (!e) return;
+    var e = a.flash && a.flash.until > Date.now() ? a.flash.emote : a.job && a.job.mail ? '' : (a.bubble || a.emote); if (!e) return;
     var P = W.P, p = posOf(a), x = p.x + 4, y = p.y - 15 - (W.quick ? 0 : Math.floor(now / 420 + a.seed) % 2);
     var bg = e === 'x' ? P.bad : e === '!' ? P.amber : P.paper, fg = e === 'x' || e === '!' ? '#ffffff' : P.metalD;
     r(c, P.line, x + 2, y, 5, 1); r(c, P.line, x + 1, y + 1, 7, 1); r(c, P.line, x, y + 2, 9, 5); r(c, P.line, x + 1, y + 7, 7, 1); r(c, P.line, x + 2, y + 8, 5, 1); r(c, P.line, x + 4, y + 9, 1, 1);
@@ -996,11 +1003,11 @@
       a.next ? 'next run ' + etTime(a.next) : ''].filter(Boolean).join(' · ');
     say(a.name, sub, a.said);
     W.dialog = a.code;
-    choices([
+    choices((a.code === 'pa' && W.api.mail ? [{ label: 'Mail day' + (W.needN ? ' (' + W.needN + ')' : ''), icon: 'mail', fn: function () { endTalk(); W.api.mail(); } }] : []).concat([
       { label: 'Open desk', icon: 'external', fn: function () { endTalk(); W.api.open(a.code); } },
       { label: 'Chat', icon: 'chat', fn: function () { endTalk(); W.api.talk(a.code); } },
       { label: 'Close', icon: 'x', fn: function () { endTalk(); showFacing(); } }
-    ]);
+    ]));
     if (W.quick) draw(performance.now());
   }
   function endTalk() { W.dialog = null; choices([]); }
@@ -1032,16 +1039,19 @@
   }
   /** A press on the pad or an arrow key: the first press turns MK, the next ones walk. */
   function stepMe(d) {
+    if (W.scene) { mailSkip(); return; }
     var me = W.me; if (me.path.length) { W.queued = d; return; }
     if (me.dir !== d) { me.dir = d; showFacing(); if (W.quick) draw(performance.now()); return; }
     tryStep(d);
   }
   function pressA() {
+    if (W.scene) { mailSkip(); return; }
     buzz();
     if (W.dialog) { var f = W.box.c.querySelector('button'); if (f) f.click(); return; }
     var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press ' + (W.full ? 'Enter' : 'A') + '.', '');
   }
   function pressB() {
+    if (W.scene) { mailSkip(); return; }
     buzz();
     if (W.menuOn) { menu(false); return; }
     if (W.dialog) { endTalk(); showFacing(); return; }
@@ -1056,11 +1066,11 @@
     else say('MK', 'Tap a desk or a sign, or walk with the pad. A opens; B shows Needs you' + (W.needN ? ' (' + W.needN + ')' : '') + '.', '');
   }
   /** The text box's portrait: the bot MK faces (its standing frame), the thing (its art), or MK himself. */
-  function portrait(head) {
+  function boxFace(head) {
     var pc = W.box.p; if (!pc) return;
     var c = pc.getContext('2d'), th = W.dialog && W.byCode[W.dialog] ? thingOfBot(W.byCode[W.dialog]) : facing();
     c.clearRect(0, 0, pc.width, pc.height); c.imageSmoothingEnabled = false;
-    var a = th && th.bot && th.label === head ? th.bot : null, ob = th && th.ob && th.label === head ? th.ob : null;
+    var a = W.scene ? W.byCode.pa : th && th.bot && th.label === head ? th.bot : null, ob = th && th.ob && th.label === head ? th.ob : null;
     if (ob && ob.kind) {
       var img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), k = Math.min(2, Math.floor(pc.width / img.width), Math.floor(pc.height / img.height)) || 1;
       c.drawImage(img, 0, 0, img.width, img.height, Math.round((pc.width - img.width * k) / 2), Math.round((pc.height - img.height * k) / 2), img.width * k, img.height * k);
@@ -1073,7 +1083,7 @@
     if (W.full && sub) sub = String(sub).replace(/\bA (opens|closes|presses|picks)\b/g, 'Enter $1'); // in full screen the keys speak
     var same = W.boxSet && W.boxKey === head && W.boxSub === sub;
     W.boxSet = true; W.boxKey = head; W.boxSub = sub;
-    portrait(head);
+    boxFace(head);
     W.box.h.textContent = head || ''; W.box.q.textContent = said ? '“' + String(said).slice(0, 160) + '”' : ''; W.box.q.hidden = !said;
     W.box.sr.textContent = [head, sub, said].filter(Boolean).join('. ');
     clearTimeout(W.typing); var full = sub || '';
@@ -1087,6 +1097,7 @@
     W.raf = 0;
     if (!W.on || document.hidden || W.visible === false) return;
     var dt = Math.min(100, now - (W.last || now)); W.last = now;
+    if (W.scene) mailTick(now, dt);
     if (!W.quick && now > (W.nextAmbient || 0)) { if (W.nextAmbient) ambient(Date.now()); W.nextAmbient = now + 9000 + Math.random() * 14000; }
     W.bots.concat([W.me]).forEach(function (a) { move(a, dt); });
     var me = W.me;
@@ -1095,14 +1106,14 @@
       else if (W.held) { if (me.dir !== W.held.d) { me.dir = W.held.d; W.held.since = now; showFacing(); } else if (W.held.moved || now - W.held.since > 140) { if (tryStep(W.held.d)) W.held.moved = true; } }
     }
     // Full speed only while someone walks; otherwise about 8 frames a second, enough for typing and blinking.
-    var moving = !!(W.held || W.queued != null || me.path.length || W.bots.some(function (a) { return a.path && a.path.length; }));
+    var moving = !!((W.scene && W.scene.step !== 'hold') || W.held || W.queued != null || me.path.length || W.bots.some(function (a) { return a.path && a.path.length; }));
     if (now - (W.drawn || 0) >= (moving ? 33 : 120)) { W.drawn = now; draw(now); }
     if (moving) W.raf = requestAnimationFrame(frame);
     else W.timer = setTimeout(function () { W.timer = 0; if (W.on && !W.raf) W.raf = requestAnimationFrame(frame); }, 120);
   }
   function move(a, dt) {
     if (a.path && a.path.length) {
-      var nx = a.path[0][0] * T, ny = a.path[0][1] * T, dx = nx - a.px, dy = ny - a.py, step = SPEED * dt * (a === W.me && W.run ? 2 : 1), dist = Math.abs(dx) + Math.abs(dy);
+      var nx = a.path[0][0] * T, ny = a.path[0][1] * T, dx = nx - a.px, dy = ny - a.py, step = SPEED * dt * (a.fast || (a === W.me && W.run ? 2 : 1)), dist = Math.abs(dx) + Math.abs(dy);
       if (dx || dy) a.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
       if (dist <= step) {
         a.px = nx; a.py = ny; a.tx = a.path[0][0]; a.ty = a.path[0][1]; a.path.shift(); a.moved += dist;
@@ -1121,13 +1132,128 @@
   }
   function stop() { if (!W) return; if (W.raf) { cancelAnimationFrame(W.raf); W.raf = 0; } if (W.timer) { clearTimeout(W.timer); W.timer = 0; } }
 
+  /* ---------- Mail day: Pia brings the mail to MK's desk ---------- */
+  /**
+   * The scene in four steps. page: a sign, Pia looks up. walk: MK sits down at his desk while Pia comes over with the
+   * mail, the view on her. zoom: the view closes in on the two of them, one whole pixel of scale at a time. hold: the
+   * cards are up (app.js), and the floor waits as it is until mailEnd(). Nothing here reads or writes the office's data.
+   */
+  function mailScene(n, done) {
+    var pia = W.byCode && W.byCode.pa, tray = objectById('tray')[0];
+    if (W.scene) return;
+    if (!W.on || W.quick || W.visible === false || document.hidden || !pia || !tray) { done(); return; }
+    if (W.menuOn) menu(false); if (W.dialog) endTalk();
+    W.pending = null; W.queued = null; W.held = null; W.keysDown = []; W.target = null;
+    var me = W.me, seat = [tray.x, tray.y + 1], beside = [tray.x - 1, tray.y + 1];
+    var sc = W.scene = { step: 'page', at: performance.now(), n: n, done: done, seat: seat, look: { px: me.px, py: me.py }, mid: { px: (tray.x - 0.25) * T, py: (tray.y + 0.6) * T } };
+    // MK takes his chair, quickly from wherever he is
+    var mp = route(me.tx, me.ty, goalMap([seat])) || []; me.path = mp; me.moved = 0; me.fast = Math.max(2, mp.length * 250 / 1500); if (!mp.length) mailArrive(me);
+    // Pia leaves whatever she was doing
+    freeMeetSeat(pia); pia.path = []; pia.bubble = ''; pia.job = { mail: true, tiles: [seat], stay: 1e9, phase: 'wait' };
+    pia.flash = { emote: '!', until: Date.now() + 900 };
+    var goals = walkable(beside[0], beside[1]) ? [beside] : standFor([seat], null);
+    sc.path = route(pia.tx, pia.ty, goalMap(goals)) || [];
+    banner('PAGING PIA'); buzz(); say(piaName(), 'On my way with the mail.', ''); W.cv.focus({ preventScroll: true });
+    setTimeout(function () { if (W.scene === sc) mailDone(); }, 9500); kick(); // whatever happens on the floor, the cards open
+  }
+  function piaName() { var a = W.byCode && W.byCode.pa; return (a && (a.name || (a.t && a.t.name))) || 'Pia'; }
+  function mailArrive(a) {
+    var sc = W.scene;
+    if (a === W.me) { a.tx = sc.seat[0]; a.ty = sc.seat[1]; a.px = a.tx * T; a.py = a.ty * T; a.path = []; a.seated = true; a.sitDir = 1; a.dir = 1; a.ox = 8; a.fast = 0; sc.sat = true; return; }
+    a.job.phase = 'stay'; a.wait = 1e9; a.fast = 0; faceToward(a, a.job.tiles); sc.here = true;
+  }
+  function mailTick(now, dt) {
+    var sc = W.scene, pia = W.byCode.pa, age = now - sc.at;
+    if (!pia || age > 9000) { mailDone(); return; }
+    if (sc.step === 'page' && age > 520) {
+      sc.step = 'walk'; pia.seated = false; pia.ox = 0; pia.carry = true; pia.moved = 0; pia.job.phase = 'go'; pia.lastJob = Date.now();
+      pia.fast = Math.max(1.5, sc.path.length * 250 / 2600); pia.path = sc.path; if (!pia.path.length) mailArrive(pia);
+    }
+    // the view: to Pia, then with her; to the middle of the desk once she is there
+    var to = sc.here ? sc.mid : posOf(pia), k = Math.min(1, dt * (sc.here ? 0.008 : 0.012));
+    if (sc.step !== 'hold') { sc.look.px += ((to.px == null ? to.x : to.px) - sc.look.px) * k; sc.look.py += ((to.py == null ? to.y : to.py) - sc.look.py) * k; }
+    if (sc.step === 'walk' && sc.here && sc.sat) { sc.step = 'zoom'; sc.z = now; mailZoom(0); pia.speech = { text: 'MAIL DAY', until: Date.now() + 60000 }; say(piaName(), sc.n ? 'Mail day. ' + sc.n + (sc.n === 1 ? ' thing needs you.' : ' things need you.') : 'Nothing needs you. The tray is empty.', ''); }
+    if (sc.step === 'zoom') { var f = Math.min(1, (now - sc.z) / 750); mailZoom(f * f * (3 - 2 * f)); if (now - sc.z > 1350) mailDone(); }
+  }
+  /** Close in by f (0 to 1): the screen keeps its size, the scale goes up a whole pixel at a time. */
+  function mailZoom(f) {
+    var sc = W.scene;
+    if (!sc.S0) { sc.S0 = W.S; sc.cw = W.cv.width * W.S; sc.ch = W.cv.height * W.S; sc.S1 = Math.max(W.S + 1, Math.min(12, Math.floor(sc.cw / (4.6 * T)))); W.screen.style.height = W.screen.offsetHeight + 'px'; W.screen.style.alignItems = 'center'; }
+    var S = Math.round(sc.S0 + (sc.S1 - sc.S0) * f); if (S === sc.S && f) return; sc.S = S;
+    W.cv.width = Math.floor(sc.cw / S); W.cv.height = Math.floor(sc.ch / S); W.cols = W.cv.width / T; W.rows = W.cv.height / T;
+    W.cv.style.width = W.cv.width * S + 'px'; W.cv.style.height = W.cv.height * S + 'px'; W.ctx.imageSmoothingEnabled = false;
+  }
+  function mailDone() { var sc = W.scene; if (!sc || sc.step === 'hold') return; sc.step = 'hold'; stop(); sc.done(); }
+  /** A key or a tap while the scene plays: straight to the cards. */
+  function mailSkip() { mailDone(); }
+  function mailEnd() {
+    var sc = W.scene; if (!sc) return; W.scene = null;
+    W.screen.style.height = ''; W.screen.style.alignItems = '';
+    var me = W.me, pia = W.byCode.pa, tray = objectById('tray')[0]; // the floor may have grown since
+    me.path = []; me.tx = tray ? tray.x : sc.seat[0]; me.ty = tray ? tray.y + 1 : sc.seat[1]; me.px = me.tx * T; me.py = me.ty * T; me.seated = false; me.ox = 0; me.fast = 0; me.dir = 1;
+    if (pia) { pia.speech = null; pia.carry = false; pia.fast = 0; if (pia.job && pia.job.mail) { if (sc.here) { delete pia.job.mail; goHome(pia); } else home(pia); } }
+    if (!W.on) return;
+    fit(); showFacing(); if (W.quick) draw(performance.now()); else kick();
+  }
+
+  /**
+   * The close-up over the cards, for every layout: MK at his desk, Pia beside him with the mail, and the pile on the
+   * desk as tall as what is left. Draws on the canvas it is given; needs no World to be open.
+   * o: { pia: a team member, n: how many wait, here: Pia is already at the desk }. Returns { left(n), clear(), stop() }.
+   */
+  function deskScene(cv, o) {
+    var P = palette(), quick = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches), c = cv.getContext('2d');
+    var pia = sheetFor(specFor(o.pia, P), P), mk = sheetFor(meSpec(), P), desk = canvas(32, 24), plant = canvas(16, 24), tree = etMonth() === 12;
+    DRAW.mkdesk(desk.getContext('2d'), P); outline(desk, P.line); DRAW[tree ? 'tree' : 'plant'](plant.getContext('2d'), P); outline(plant, P.line);
+    var H = 50, st = { n: o.n, x: o.here ? null : -20, hop: -1e9, clear: false, raf: 0, on: true, t0: performance.now() };
+    function size() { var w = cv.clientWidth || 360, S = window.innerHeight >= 760 ? 3 : 2; cv.width = Math.max(100, Math.floor(w / S)); cv.height = H; cv.style.height = H * S + 'px'; c.imageSmoothingEnabled = false; }
+    function person(sh, pose, dir, x, y) { c.drawImage(sh, POSES.indexOf(pose) * T, dir * PH, T, PH, x, y - (PH - T), T, PH); }
+    function paint(now) {
+      var w = cv.width, dx = Math.round(w / 2) - 6, dy = 24, stand = dx - 21, i;
+      // wall, skirting, floor
+      r(c, P.wallT, 0, 0, w, 4); r(c, P.wallTL, 0, 4, w, 1); r(c, P.face, 0, 5, w, 13); r(c, P.faceD, 0, 16, w, 1); r(c, P.base, 0, 17, w, 2); r(c, P.floor, 0, 19, w, H - 19);
+      for (i = 0; i < 4; i++) { r(c, P.floorD, 0, 26 + i * 8, w, 1); for (var q = (i % 2) * 12 + 6; q < w; q += 24) r(c, P.floorD, q, 19 + i * 8 - (i ? 0 : 0), 1, 7); }
+      r(c, P.cpa, dx - 30, 36, 72, 12); r(c, P.cpaD, dx - 30, 36, 72, 1); r(c, P.cpaD, dx - 30, 47, 72, 1);
+      // the sign on the wall
+      var sw = 9 * 4 + 5, sx = Math.max(2, dx - 35); r(c, P.line, sx, 6, sw, 9); r(c, P.pa, sx + 1, 7, sw - 2, 7); text(c, st.clear ? 'ALL CLEAR' : 'MAIL DAY', sx + (st.clear ? 3 : 5), 8, P.scheme === 'dark' ? P.line : '#ffffff');
+      c.drawImage(plant, 6, 18);
+      // MK behind his desk, the desk, the pile
+      r(c, P.dark, dx + 11, dy - 7, 10, 10);
+      person(mk, !quick && (now % 4600 < 140) ? 'blink' : 'sit1', 0, dx + 8, dy - 6);
+      r(c, P.shadow, dx + 2, dy + 22, 28, 2); c.drawImage(desk, 0, 0, 32, 24, dx, dy, 32, 24);
+      var h = Math.min(st.n, 14); for (i = 0; i < h; i++) r(c, i % 2 ? shade(P.paper, -0.08) : P.paper, dx + 4 + (i % 3 === 1 ? 1 : 0), dy + 13 - i, 8, 1); if (h) r(c, P.pa, dx + 7, dy + 13 - h + 1, 2, 1);
+      // Pia
+      var walk = false, x = stand; if (st.x != null) { x = st.x; walk = true; }
+      var hop = now - st.hop, up = !quick && hop < 260 ? Math.round(Math.sin(hop / 260 * Math.PI) * 4) : 0, ph = Math.floor(Math.abs(x + 40) / 7) % 4, step = ph === 0 ? 1 : ph === 2 ? 2 : 0;
+      r(c, P.shadow, Math.round(x) + 3, dy + 20, 10, 2);
+      person(pia, walk ? 'carry' + step : st.n && !st.clear ? 'carry0' : 'stand', walk ? 3 : hop < 420 ? 3 : 0, Math.round(x), dy + 6 - up);
+      if (st.clear) for (i = 0; i < 9; i++) if (quick || (Math.floor(now / 220) + i) % 3) r(c, [P.amber, P.pa, P.good, P.c5][i % 4], (dx - 34 + i * 11 + (i % 2) * 3) | 0, 21 + ((i * 7) % 12), 1 + (i % 2), 1 + (i % 2));
+    }
+    var last = 0;
+    function loop(now) {
+      st.raf = 0; if (!st.on || document.hidden) return;
+      if (st.x != null) { st.x += Math.min(60, now - (st.seen || now)) * 0.075; if (st.x >= Math.round(cv.width / 2) - 27) { st.x = null; st.hop = now; } } st.seen = now;
+      if (now - last > (st.x != null || now - st.hop < 500 || st.clear ? 33 : 120)) { last = now; paint(now); }
+      st.raf = requestAnimationFrame(loop);
+    }
+    function wake() { if (st.on && !quick && !st.raf && !document.hidden) { st.seen = 0; st.raf = requestAnimationFrame(loop); } }
+    function resize() { size(); paint(performance.now()); }
+    if (quick) st.x = null; resize(); wake();
+    window.addEventListener('resize', resize); document.addEventListener('visibilitychange', wake);
+    return {
+      left: function (n) { st.n = n; st.hop = performance.now(); if (quick) paint(st.hop); },
+      clear: function () { st.n = 0; st.clear = true; st.hop = performance.now(); if (quick) paint(st.hop); },
+      stop: function () { st.on = false; if (st.raf) cancelAnimationFrame(st.raf); window.removeEventListener('resize', resize); document.removeEventListener('visibilitychange', wake); }
+    };
+  }
+
   /* ---------- the page around the screen ---------- */
   /**
    * Size the screen in whole tiles at a whole-number scale. In full screen it fills the space it has: the whole floor
    * when it fits at 3x or more, else about 20 x 12 tiles, then MK's zoom (+ and -, kept on the device).
    */
   function fit() {
-    if (!W.map) return;
+    if (!W.map || (W.scene && W.scene.S0)) return;
     var m = W.map, S;
     if (W.full) {
       var aw = W.screen.clientWidth || 320, ah = W.screen.clientHeight || 240;
@@ -1162,6 +1288,7 @@
     if (!W.navBots) return;
     W.bots.forEach(function (a) { var b = W.navBots[a.code]; if (b) b.textContent = a.name + ', ' + [a.title, a.state, a.needs ? a.needs + ' waiting on you' : ''].filter(Boolean).join(', '); });
     if (W.navNeeds) W.navNeeds.textContent = 'Needs you' + (W.needN ? ', ' + W.needN + ' waiting' : '');
+    if (W.mailN) { W.mailN.hidden = !W.needN; W.mailN.textContent = W.needN > 99 ? '99+' : String(W.needN || ''); }
   }
   /** The Start menu: Needs you, Go to a person, every list, My look and the map, as a pixel box over the screen. */
   function menu(on, page) {
@@ -1209,6 +1336,7 @@
       add('chevL', 'Back', function () { menu(true); }, 'wback');
     } else {
       add('inbox', 'Needs you' + (W.needN ? ' (' + W.needN + ')' : ''), function () { menu(false); W.api.open('tray'); });
+      if (W.api.mail) add('mail', 'Mail day: page Pia', function () { menu(false); W.api.mail(); });
       add('chevR', 'Go to…', function () { menu(true, 'go'); });
       [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board'], ['grid', 'tools', 'Tools']].forEach(function (x) {
         add(x[0], x[2], function () { menu(false); W.api.open(x[1]); });
@@ -1252,6 +1380,7 @@
   function onKey(ev) {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var k = ev.key, d = DIRKEY[k];
+    if (W.scene) { if (!ev.repeat && k !== 'Shift') { ev.preventDefault(); mailSkip(); } return; }
     W.run = !!ev.shiftKey;
     if (d != null) {
       ev.preventDefault();
@@ -1264,11 +1393,12 @@
     if (k === 'Enter' || k === ' ' || k === 'e' || k === 'E') { ev.preventDefault(); pressA(); }
     else if (k === 'Escape' && W.full && !W.dialog && !W.menuOn) { ev.preventDefault(); setFull(false); }
     else if (k === 'b' || k === 'B' || k === 'q' || k === 'Q' || k === 'Escape') { ev.preventDefault(); pressB(); }
-    else if ((k === '1' || k === '2' || k === '3') && W.dialog) { var c = W.box.c.querySelectorAll('button')[+k - 1]; if (c) { ev.preventDefault(); c.click(); } }
+    else if ((k === '1' || k === '2' || k === '3' || k === '4') && W.dialog) { var c = W.box.c.querySelectorAll('button')[+k - 1]; if (c) { ev.preventDefault(); c.click(); } }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); menu(true); }
     else if (k === 'g' || k === 'G') { ev.preventDefault(); menu(true, 'go'); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); menu(true, 'controls'); }
     else if (k === 'n' || k === 'N') { ev.preventDefault(); W.mapBtn.click(); }
+    else if ((k === 'p' || k === 'P') && W.api.mail) { ev.preventDefault(); W.api.mail(); }
     else if (k === 'l' || k === 'L') { ev.preventDefault(); setLamp(W.lamp === false); }
     else if ((k === 'f' || k === 'F') && W.api.full) { ev.preventDefault(); setFull(!W.full); }
     else if ((k === '+' || k === '=') && W.full) { ev.preventDefault(); zoom(1); }
@@ -1316,6 +1446,12 @@
       fsBtn.addEventListener('click', function () { setFull(!W.full); });
       W.screen.appendChild(fsBtn); W.fsBtn = fsBtn;
     }
+    // Mail day: the envelope under the Map button, with how many things wait
+    if (api.mail) {
+      var mb0 = document.createElement('button'); mb0.type = 'button'; mb0.className = 'wmap wmail'; api.label(mb0, 'mail', ''); mb0.setAttribute('aria-label', 'Mail day: page Pia (P)');
+      W.mailN = document.createElement('span'); W.mailN.className = 'wmailn'; W.mailN.hidden = true; mb0.appendChild(W.mailN);
+      mb0.addEventListener('click', function () { api.mail(); }); W.screen.appendChild(mb0); W.mailBtn = mb0;
+    }
     var pad = document.createElement('div'); pad.className = 'wpad';
     var dp = document.createElement('div'); dp.className = 'dpad';
     [['up', 'chevU', 'Walk up', 1], ['left', 'chevL', 'Walk left', 2], ['right', 'chevR', 'Walk right', 3], ['down', 'chevD', 'Walk down', 0]].forEach(function (x) { dp.appendChild(padButton(api, 'dp-' + x[0], x[1], x[2], x[3])); });
@@ -1343,6 +1479,7 @@
     W.nav = document.createElement('nav'); W.nav.className = 'wnav'; W.nav.setAttribute('aria-label', 'People and places in the office world'); host.appendChild(W.nav);
     // input
     W.cv.addEventListener('click', function (ev) {
+      if (W.scene) { mailSkip(); return; }
       var rc = W.cv.getBoundingClientRect(); if (!rc.width) return;
       var sx = (ev.clientX - rc.left) / rc.width * W.cv.width, sy = (ev.clientY - rc.top) / rc.height * W.cv.height, mb = W.miniBox;
       if (W.mini && mb && sx >= mb[0] && sx < mb[0] + mb[2] && sy >= mb[1] && sy < mb[1] + mb[3]) {
@@ -1385,9 +1522,12 @@
       if (mq.addEventListener) { mq.addEventListener('change', onMq); cs.addEventListener('change', onCs); }
     }
     W.face = {
-      show: function (on) { W.on = !!on; if (on) { sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else stop(); },
+      show: function (on) { W.on = !!on; if (on) { sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else { stop(); if (W.scene) mailDone(); } },
       sync: function () { sync(); },
       event: event,
+      /** Mail day: play Pia's walk to MK's desk and the zoom, then call done. mailEnd() puts the floor back. */
+      mail: function (n, done) { mailScene(n, done); },
+      mailEnd: function () { mailEnd(); },
       /** app.js tells the World when full screen starts or ends (the button, F, Escape or the browser's own exit). */
       full: function (on) {
         W.full = !!on; W.held = null; W.keysDown = []; W.run = false;
@@ -1413,5 +1553,5 @@
     cv.className = 'px'; cv.setAttribute('aria-hidden', 'true');
     return cv;
   }
-  window.MKCWorld = { mount: mount, portrait: portrait };
+  window.MKCWorld = { mount: mount, portrait: portrait, desk: deskScene };
 })();
