@@ -39,6 +39,7 @@
     v36 2026-12-20  World art pass 1: people 16 by 24 with larger heads and faces, round badges, a lighter floor (world.js v8, WORLD.md v8).
     v37 2026-12-20  World art passes 2 and 3 (furniture, shadows, daylight, rugs, the run card), the bots' pixel faces on the Office and Team layouts, chunkier cards; the action book's starter rows match what is live (world.js v9, app.js v40, app.css v27, WORLD.md v9).
     v38 2026-12-22  In sync: Pia's and Sloane's sweeps in the Activity hub, office_sources and office_sweeps (migration office_sweeps). Item descriptions show their Markdown.
+    v39 2026-12-23  Question cards with choices to tap, Yes and No on approvals, and the new asking rules in playbooks.
 -->
 # Office MKP
 
@@ -353,18 +354,19 @@ holds the working parts:
 
 Since MKC Core's sql/025 an item's updates are its **activity**: each bot
 finding is its own comment (`core.office_post`) with a bold one-line headline
-that names the person or company, up to three bullets, and a tag when it needs
-MK: **Question**, **Approval** or **FYI**. An item's description stays at three
-lines: what it is, who owns it, when it is due.
+that names the person or company and up to three bullets. Since sql/037 anything
+that needs someone's input is a **question card** instead (`core.hub_ask`): one
+plain question, up to six choices to tap, and up to three lines on why, the
+recommendation among them. A description opens with what is needed.
 
 **Needs you** (the tile, and MK's desk in the room) is the one inbox: every
 open question and approval in MKC Core, the asks waiting at the Hanger's gate,
-and what MK's chats left for him, urgent first (red **Overdue** past 48 hours,
-**Urgent** with a deadline in the next 72; a gate ask within 24 hours of
-expiring), then by deadline, then oldest. Each card shows who asked, how long
+and what MK's chats left for him, urgent first (red **Late** past its deadline,
+**Waiting N days** past 48 hours, **Due soon** with a deadline in the next 72; a
+gate ask within 24 hours of expiring), then by deadline, then oldest. Each card shows who asked, how long
 ago, the headline, the bullets, who or what it is about, the item it came from
-and its deadline, with **Answer**, **Approve**, **Skip** and **Resolve** right
-on it (the gate keeps its own **Approve** and **Deny**; a hard-to-undo ask takes
+and its deadline, with its choices to tap, or **Yes** and **No** on an approval,
+then **Something else**, **Skip** and **Resolve** right on it (the gate keeps its own **Approve** and **Deny**; a hard-to-undo ask takes
 a second tap). An answer goes through MKC Core's `core.office_answer` with
 source `office`; Claude Duet answers through the same function with source
 `duet`, so a question answered in one place leaves the other. Items still

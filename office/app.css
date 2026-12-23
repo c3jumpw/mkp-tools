@@ -41,6 +41,7 @@
                     avatars and the chart; chunkier cards and tiles with a bottom ledge, rounder corners.
     v28 2026-12-22  In sync: the two leads' sweep cards in the Activity hub, with the list of places.
                     Item descriptions: spacing for their sections, lists and rules.
+    v29 2026-12-23  Question cards: the choices as full-width buttons, the recommended one marked.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -738,3 +739,11 @@ body.wfull-on .stage.wfull .wmenu{width:min(310px,calc(100% - 16px))}
 .syncplaces li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;border-left:3px solid var(--line);padding-left:8px;font-size:13px}
 .syncplaces li strong{font-weight:600}.syncplaces li span{color:var(--muted);overflow-wrap:anywhere}
 .syncplaces li.go{border-left-color:var(--good)}.syncplaces li.wait{border-left-color:var(--warn)}.syncplaces li.bad{border-left-color:var(--bad)}
+
+/* v29 Question cards */
+.npick{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.nchoice{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:9px 13px;text-align:left;font:inherit;font-size:14.5px;font-weight:600;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;cursor:pointer;overflow-wrap:anywhere}
+.nchoice small{flex:none;font-size:11.5px;font-weight:600;color:var(--good)}
+.nchoice.rec{border-color:var(--good)}
+.nchoice:hover{border-color:var(--ink)}.nchoice:focus-visible{outline:2px solid var(--focus,var(--ink));outline-offset:2px}.nchoice:disabled{opacity:.55;cursor:default}
+.idesc .pic{color:var(--muted)}
