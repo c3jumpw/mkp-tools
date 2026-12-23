@@ -14,6 +14,7 @@
                     bob; §15 step 1 done.
     v9  2026-12-20  §15 steps 2 to 4 done: furniture with a top and a front, oval shadows, daylight
                     on the carpet, rug tassels, the run card; §16 the same faces on every layout.
+    v10 2026-12-23  §17 Mail day: the one scripted scene, and the close-up over the cards.
 -->
 # The World: art and animation standard
 
@@ -248,8 +249,8 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
   fewer than 8 x 6 tiles.
 - **Keys**: arrows or WASD walk (the first press turns, holding walks on,
   like the pad); Shift runs at twice the walking speed; Enter, Space or E
-  is A; B or Q is B; 1, 2 and 3 pick a talk's choices; M the Start menu,
-  G Go to, N the map, F full screen, ? the Controls page.
+  is A; B or Q is B; 1 to 4 pick a talk's choices; M the Start menu,
+  G Go to, N the map, P Mail day, F full screen, ? the Controls page.
   In full screen the keys work from anywhere but a field, the menu, the
   talk's choices and the sheet's own controls.
 - **Key strip**: in full screen on a desktop, a row of key caps (ink
@@ -314,3 +315,22 @@ The next pass, in order:
 frame) on a 32 x 32 canvas, without opening the World. The Team layout's cards, avatars and the
 Office layout's desks use it, so a bot looks the same everywhere. Pia and Sloane keep their drawn
 portraits on the big cards. A new look (`sprite`) shows on every tab at once.
+
+## 17. Mail day
+
+The World's one scripted scene. It plays only when MK pages Pia, in about four and a half seconds:
+
+1. **Page** (0.5 s): a PAGING PIA banner and a `!` over Pia. MK goes to his chair and sits.
+2. **Walk** (about 2.6 s, whatever the distance): Pia crosses the floor with the mail in her hands
+   and the view follows her. Her other emotes are hidden, so only the scene speaks.
+3. **Zoom** (0.75 s): the view closes in on the two of them until about five tiles fill the width.
+   The scale changes in whole pixels only (2x, 3x, 4x), never between; the screen keeps its size.
+4. **Hold**: a MAIL DAY speech card, then app.js opens the cards. Closing them puts the view back.
+
+- Any key or tap skips to the cards. After nine seconds they open whatever the floor is doing.
+- Under reduced motion there is no scene: the cards open at once.
+- **The close-up** (`MKCWorld.desk`) sits above the cards on every layout: MK at his desk facing out,
+  Pia beside him, the pile one line per card and shorter with each answer. She hops when one goes.
+  With nothing left the sign reads ALL CLEAR, with confetti in the palette's own colours.
+- Scale 3x on a tall screen, 2x on a short one. The December tree stands in for the plant.
+- The World only plays the scene. It never reads a card or sends an answer; app.js does both.

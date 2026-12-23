@@ -40,6 +40,7 @@
     v37 2026-12-20  World art passes 2 and 3 (furniture, shadows, daylight, rugs, the run card), the bots' pixel faces on the Office and Team layouts, chunkier cards; the action book's starter rows match what is live (world.js v9, app.js v40, app.css v27, WORLD.md v9).
     v38 2026-12-22  In sync: Pia's and Sloane's sweeps in the Activity hub, office_sources and office_sweeps (migration office_sweeps). Item descriptions show their Markdown.
     v39 2026-12-23  Question cards with choices to tap, Yes and No on approvals, and the new asking rules in playbooks.
+    v40 2026-12-23  Mail day: page Pia and answer Needs you as a stack of cards (app.js v43, world.js v10, app.css v30; no database change).
 -->
 # Office MKP
 
@@ -125,8 +126,8 @@ Three layouts, switched at the top and remembered on each device:
   of view. On a wide screen it sits beside the open sheet. On a desktop the
   Full screen button (or F) fills the screen with the World and the sheet;
   arrows or WASD walk and keep walking while held, Shift runs, Enter opens,
-  B shows Needs you, 1 to 3 pick a talk's choice, M, G and N open the menu,
-  Go to and the map, + and - zoom, and ? lists every key. F or Escape
+  B shows Needs you, 1 to 4 pick a talk's choice, M, G and N open the menu,
+  Go to and the map, P pages Pia for Mail day, + and - zoom, and ? lists every key. F or Escape
   leaves. A quiet Controls link beside Start says what every button, tap
   and key does.
 
@@ -371,6 +372,27 @@ a second tap). An answer goes through MKC Core's `core.office_answer` with
 source `office`; Claude Duet answers through the same function with source
 `duet`, so a question answered in one place leaves the other. Items still
 marked waiting on MK from before the feed sit in their own fold.
+
+### Mail day
+
+Page Pia and she brings everything in Needs you to MK's desk as a stack of
+cards, one at a time: the band in the colour and with the face of whoever asks,
+the question, why, and the choices. Page her with the envelope in the World (or
+P, the Start menu, or Pia herself), with the button at the top of Needs you, or
+with the address `#mail`, which a link from Claude Duet can use.
+
+- **Swipe right** gives the recommended choice, or Yes on an approval (No if No
+  is recommended). A card with no recommendation has no swipe answer: tap a
+  choice or write one. **Swipe left**, or Later, keeps it: nothing is sent.
+- **Not needed** skips the question. **Open the task** leaves Mail day for it.
+- An answer waits **five seconds** with **Undo** before it is sent. The next
+  answer, closing, or leaving the page sends it at once. One that MKC Core does
+  not take comes back to the top, and says so.
+- **An ask at the Hanger's gate is never approved by a swipe.** It keeps its own
+  buttons and the second tap for what is hard to undo. The same goes for what
+  MK's chats left him.
+- Keys: right and left arrows swipe, 1 to 6 pick a choice, Z undoes, Esc closes.
+- The same `op: answer` call as Needs you; no new table, function or right.
 
 Tap where a card came from to open the **item**: its short description, owner,
 due date and state, then its activity newest first. An answered question folds
