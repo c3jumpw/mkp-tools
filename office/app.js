@@ -4111,7 +4111,7 @@
   /** An item's name without the code older titles carry in front ("EA · Report · …"): the card says whose it is. */
   function plainTitle(t) { return String(t || '').replace(/^[A-Z]{2,12} · /, ''); }
   /** The red tag on a card: late, or how long it has waited, or due soon. */
-  function waitTag(c) {
+  function lateTag(c) {
     if (!c.urgent) return '';
     if (c.due > 0 && c.due < Date.now()) return 'Late';
     if (!c.overdue) return 'Due soon';
@@ -4147,7 +4147,7 @@
   /** One card in Needs you: who, how old, the tag, the bold headline, up to 3 bullets, where it came from, and the buttons. */
   function needCard(c, onDone) {
     var li = el('li', 'need' + (c.urgent ? ' urgent' : '') + ' k-' + c.kind);
-    li.appendChild(cardTop(c.bot, c.bot ? botName(c.bot) : 'The office', c.at, c.kind, waitTag(c)));
+    li.appendChild(cardTop(c.bot, c.bot ? botName(c.bot) : 'The office', c.at, c.kind, lateTag(c)));
     li.appendChild(el('p', 'nhead', c.head));
     if (c.bullets.length) li.appendChild(bulletsOf(c.bullets));
     var meta = el('div', 'nmeta');
