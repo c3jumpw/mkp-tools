@@ -201,7 +201,7 @@
  *                   time, each with the face of whoever asks. Swipe right for the recommended answer, left for later,
  *                   or tap a choice; an answer waits five seconds, with Undo, before it is sent. A gate ask is never
  *                   approved by a swipe. Opens from the World (world.js plays the walk and the zoom), from Needs you,
- *                   and from the address #mail.
+ *                   and from the address #mail. Fix: switching layouts before the lists had loaded failed.
  * =========================================================================
  */
 (function () {
@@ -1871,6 +1871,8 @@
         playbook: x.playbook || '', homeId: x.home_list_id || '', source: x.source || 'hired', boss: x.reports_to === 'pa' ? 'pa' : 'ea', reportsTo: 'ea',
         checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '', waitsOn: x.waits_on || '', voice: x.voice === 'male' || x.voice === 'female' ? x.voice : '' };
     });
+    // A layout can be drawn before the lists arrive, so every seat has its (empty) tray from the start.
+    Object.keys(WHO).forEach(function (k) { if (!S.per[k]) S.per[k] = blank(); });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
     if (view !== 'tray' && view !== 'item' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && view !== 'hanger' && !WHO[view]) view = 'pa';
