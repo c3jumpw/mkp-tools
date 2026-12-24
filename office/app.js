@@ -209,6 +209,7 @@
  *                   office_sync_note() (migration office_meetings); until they do, or before the migration, the cards
  *                   show their last check and today's run. Opens from the call, the World (J), Needs you, the hub and
  *                   the address #sync (a phone notification's link). worldApi().meetings() lists who is meeting now.
+ *                   Phone notifications: a card in the Activity hub, and a line on Needs you, lead to the switch in MKC Core.
  * =========================================================================
  */
 (function () {
@@ -342,6 +343,7 @@
     activity: '<path d="M3 12h4l2.5-6.5 5 13L17 12h4"/>',
     userplus: '<circle cx="9" cy="8" r="3.8"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+    bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4M12 5V3"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>'
@@ -4278,6 +4280,7 @@
       });
       sd.appendChild(su); body.appendChild(sd);
     }
+    var nl = ibtn('linkbtn nlinkbell', 'bell', 'Get these on your phone'); nl.addEventListener('click', function () { openView('hub'); setTimeout(function () { var x = document.querySelector('.notifycard'); if (x) x.scrollIntoView({ block: 'center' }); }, 60); }); body.appendChild(nl);
   }
   /** Open one MKC Core item: its short description, owner, due date, state and its activity, newest first. */
   function openItem(id) {
@@ -4752,6 +4755,19 @@
     }
     body.appendChild(c);
   }
+  /**
+   * Where MK turns on notifications for a phone or computer. MKC Core sends every one of them (one place for his
+   * devices, quiet hours and choices), so the switch is there; the office only shows the way.
+   */
+  var NOTIFY_URL = 'https://core.mkcworkspace.com/#/profile/settings/notifications';
+  function notifyPanel(body) {
+    body.appendChild(el('h3', null, 'Phone notifications'));
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), c = el('div', 'hcard notifycard'), hd = el('div', 'hhead'), b = el('div', 'nbell'), t = el('div', 'htext');
+    setLabel(b, 'bell', ''); hd.appendChild(b); t.appendChild(el('strong', null, 'Hear about it when something needs you')); t.appendChild(el('small', null, 'MKC Core sends them, so you turn them on there, once on each phone or computer. You also pick what you hear about, and your quiet hours.')); hd.appendChild(t); c.appendChild(hd);
+    if (ios) { var ol = el('ol', 'nsteps'); ['Open the MKC Core app from your Home Screen.', 'Go to My Profile, then Settings, then Notifications.', 'Turn on the switch and choose Allow.'].forEach(function (x) { ol.appendChild(el('li', null, x)); }); c.appendChild(ol); }
+    var act = el('div', 'meetacts'), a = setLabel(el('a', 'btn' + (ios ? '' : ' primary')), 'external', ios ? 'Open MKC Core' : 'Turn on notifications'); a.href = NOTIFY_URL; a.target = '_blank'; a.rel = 'noopener'; act.appendChild(a); c.appendChild(act);
+    body.appendChild(c);
+  }
   // An answer in its five seconds is sent, not lost, when the page goes away.
   document.addEventListener('visibilitychange', function () { if (document.hidden && MAIL && MAIL.hold) sendMail(); });
   /** The addresses #mail and #sync (from Duet, a phone notification, a home-screen shortcut or a link) open Mail day and the daily sync. */
@@ -4912,6 +4928,7 @@
     body.appendChild(el('h3', null, 'Needs you'));
     body.appendChild(waitList(8));
     meetPanel(body);
+    notifyPanel(body);
     syncPanel(body);
     // Each bot
     body.appendChild(el('h3', null, 'The team'));

@@ -414,6 +414,9 @@ Off, in the Activity hub.
 - **The notes cost no extra run.** Each lead writes one to four lines during a
   run she already has, with `office_sync_note(user, bot, lines, needs)`. When a
   lead wrote nothing, her card shows today's run and her last check instead.
+- **Turning notifications on**: the Activity hub's Phone notifications card, and
+  the line at the end of Needs you, lead to the switch in MKC Core's Settings.
+  On an iPhone the card lists the steps, since only the Home Screen app can ask.
 - The phone notification itself is MKC Core's (one place for quiet hours and
   devices): `office_sync_note()` returns its words, link and time. They name no
   task, person or amount, since a lock screen may show them.

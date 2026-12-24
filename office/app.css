@@ -43,7 +43,7 @@
                     Item descriptions: spacing for their sections, lists and rules.
     v29 2026-12-23  Question cards: the choices as full-width buttons, the recommended one marked.
     v30 2026-12-23  Mail day: the stack of colour cards over a close-up of MK's desk.
-    v31 2026-12-24  The daily sync: the call card at the top, the leads' notes, the hub's panel.
+    v31 2026-12-24  The daily sync: the call card at the top, the leads' notes, the hub's panel, and the way to phone notifications.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -825,3 +825,8 @@ body.mail-on{overflow:hidden}
 .meetacts select{font:inherit;font-size:16px;padding:0 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink)}
 .meetpast{padding:8px 0 2px;font-size:14px}.meetpast strong{display:block}.meetpast span{display:block;margin-top:4px;font-weight:600;color:var(--muted)}.meetpast ul{margin:2px 0 0;padding-left:18px}
 @media(prefers-reduced-motion:reduce){.callbar.in{animation:none}}
+.notifycard{margin:0 0 16px;border-left-color:var(--amber)}
+.nbell{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:color-mix(in srgb,var(--amber) 22%,var(--card));color:var(--ink)}.nbell svg{width:22px;height:22px}
+.nsteps{margin:2px 0 0;padding-left:22px;font-size:15px;line-height:1.5}
+.notifycard a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.nlinkbell{margin-top:12px;min-height:44px}
