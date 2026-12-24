@@ -18,6 +18,7 @@
     v15 2026-12-15  Rule 6: the World draws fast only while someone walks and stops out of view.
     v16 2026-12-15  Rule 7: the one thing the World can start is a chat, through worldApi().talk().
     v17 2026-12-24  Rule 7: meetings follow WORLD.md §18 and are only ever real ones.
+    v18 2026-12-24  Rule 2c: the CRM is in MKC Core; the office makes no accounts.
 -->
 
 # Working on MKC office
@@ -63,10 +64,8 @@ touch it.
 
 ## 2c. Staff
 
-CRM accounts are the one write outside the digital team's own lists: only
-Sloane proposes them, Pia's check reads the CRM for duplicates, and the ids
-in `api/_crm.js` must match `mkc-crm/index.html` in jtg-tools. If the CRM's
-fields change, update `_crm.js` first.
+The CRM lives in MKC Core (MK, Dec 24). The office makes no CRM account, links to
+no old CRM app, and never writes a lead, contact, account or deal to ClickUp.
 
 Every bot reports to Pia, Sloane or the Chief of Staff. The Chief of Staff
 (code `cos`, one at a time) is the only bot that reports to MK directly; it

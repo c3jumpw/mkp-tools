@@ -58,9 +58,9 @@
  *   v7.1 2026-12-14 On MKC Core, a team answer without waiting[] means none, not a ClickUp read.
  *   v8  2026-12-15 needs and answer: the Needs you inbox and MK's answers, through MKC Core's door
  *                   (sql/025). The office always sends them on MKC Core; ClickUp never answers them.
+ *   v9  2026-12-24  create_account is off: accounts are made in MKC Core.
  */
 const { send, member, body, secret } = require('./_lib');
-const CRM = require('./_crm');
 
 const API = 'https://api.clickup.com/api/v2';
 const TEAM = '25724879';
@@ -319,28 +319,8 @@ const handler = async (req, res) => {
   }
 
   if (op === 'create_account') {
-    // A new kind of write, asked for by MK: Sloane's CRM accounts, approved in the office, made the way the CRM makes them.
-    const v = CRM.validAccount(b.name, b);
-    if (!v.ok) return send(res, 400, { message: v.problems.join(' ') });
-    const a = v.account;
-    const r = await cu(token, 'POST', `/list/${CRM.ACCOUNTS_LIST}/task`, { name: a.name, description: a.notes || undefined });
-    if (!r.ok || !r.data || !okId(r.data.id)) return send(res, 502, { message: 'The CRM account was not created.' });
-    const id = String(r.data.id);
-    const field = (fid, value) => cu(token, 'POST', `/task/${id}/field/${fid}`, { value });
-    const steps = [await field(CRM.FIELDS.BRANCH, [CRM.BRANCHES[a.branch]])];
-    if (a.sub_index !== null) steps.push(await field(a.branch === 'MCO' ? CRM.FIELDS.SUB_BRANCH_MCO : CRM.FIELDS.SUB_BRANCH_JTG, a.sub_index));
-    steps.push(await field(CRM.FIELDS.ACCOUNT_STATUS, CRM.STATUSES.indexOf(a.status)));
-    const ts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date());
-    await cu(token, 'POST', `/task/${id}/comment`, { comment_text: `[LOG] Entry created — Sloane (MKC office), approved by MK | ${ts}`, notify_all: false });
-    // Read it back: the right list, the branch label and the status.
-    const back = await cu(token, 'GET', `/task/${id}`);
-    const t = back.ok && back.data ? back.data : null;
-    const cf = t && Array.isArray(t.custom_fields) ? t.custom_fields : [];
-    const has = (fid) => cf.find((f) => f.id === fid);
-    const inList = Boolean(t && t.list && String(t.list.id) === CRM.ACCOUNTS_LIST);
-    const branchOk = Boolean(has(CRM.FIELDS.BRANCH) && JSON.stringify(has(CRM.FIELDS.BRANCH).value || '').includes(CRM.BRANCHES[a.branch]));
-    const fieldsOk = steps.every((x) => x.ok);
-    return send(res, 200, { linked: true, done: true, id, url: String((t && t.url) || r.data.url || ''), verified: inList && branchOk && fieldsOk, now: { list: inList ? 'Companies & Accounts' : String((t && t.list && t.list.name) || ''), branch: branchOk ? a.branch : 'not set', fields: fieldsOk ? 'all set' : 'some fields were not set' } });
+    // The CRM is in MKC Core (MK, Dec 24): the office makes no account in ClickUp any more.
+    return send(res, 409, { message: 'New accounts are made in MKC Core now. Nothing was created.' });
   }
 
   return send(res, 400, { message: 'Unknown request.' });
