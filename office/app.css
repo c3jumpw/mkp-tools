@@ -43,6 +43,7 @@
                     Item descriptions: spacing for their sections, lists and rules.
     v29 2026-12-23  Question cards: the choices as full-width buttons, the recommended one marked.
     v30 2026-12-23  Mail day: the stack of colour cards over a close-up of MK's desk.
+    v31 2026-12-24  The daily sync: the call card at the top, the leads' notes, the hub's panel, and the way to phone notifications.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -801,3 +802,31 @@ body.mail-on{overflow:hidden}
 @keyframes mdeal{from{transform:translateY(-26px) scale(.96);opacity:0}}
 @media(max-height:700px){.mq{font-size:18px}.mband .face{width:46px;height:46px}.mband{padding:9px 12px}}
 @media(prefers-reduced-motion:reduce){.mail,.mcard,.mcard.in{animation:none;transition:none}.mbar span{transition:none}}
+
+/* v31 The daily sync */
+.msync{background:linear-gradient(180deg,var(--pa-soft),var(--paper) 50%,var(--ea-soft))}
+.mnote{cursor:grab}
+.mlines{margin:2px 0 10px;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+.mlines li{position:relative;padding-left:16px;font-size:16.5px;line-height:1.4;overflow-wrap:anywhere}
+.mlines li::before{content:"";position:absolute;left:0;top:.52em;width:7px;height:7px;border-radius:50%;background:var(--who)}
+.mnote .mform{margin-top:12px}.mnote .mform textarea{min-height:46px}.mnote .mform .btn{min-height:46px}
+.msent{margin:6px 0 4px;min-height:1.3em;font-size:13.5px;color:var(--good);font-weight:600}.msent.bad{color:var(--bad)}
+.callbar{position:fixed;z-index:70;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 20px));box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:0 14px 34px rgba(16,21,40,.26)}
+.callbar.in{animation:calldrop .3s ease-out}
+@keyframes calldrop{from{transform:translate(-50%,-120%)}}
+.cfaces{display:flex;flex:none}
+.cfaces>*{width:42px;height:42px;border-radius:13px;overflow:hidden;border:2px solid var(--card);box-sizing:border-box}
+.cfaces>*+*{margin-left:-12px}
+.cfaces canvas,.cfaces svg{width:100%;height:100%}
+.ctext{flex:1 1 200px;min-width:0}.ctext strong{display:block;font-size:15px;line-height:1.3}.ctext span{display:block;font-size:14px;color:var(--muted)}
+.cacts{display:flex;gap:8px;flex:1 1 auto}.cacts .btn{flex:1;min-height:44px;white-space:nowrap}
+.meetcard{margin:0 0 16px}
+.meetacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.meetacts .btn,.meetacts select{flex:1 1 150px;min-height:44px}
+.meetacts select{font:inherit;font-size:16px;padding:0 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink)}
+.meetpast{padding:8px 0 2px;font-size:14px}.meetpast strong{display:block}.meetpast span{display:block;margin-top:4px;font-weight:600;color:var(--muted)}.meetpast ul{margin:2px 0 0;padding-left:18px}
+@media(prefers-reduced-motion:reduce){.callbar.in{animation:none}}
+.notifycard{margin:0 0 16px;border-left-color:var(--amber)}
+.nbell{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:color-mix(in srgb,var(--amber) 22%,var(--card));color:var(--ink)}.nbell svg{width:22px;height:22px}
+.nsteps{margin:2px 0 0;padding-left:22px;font-size:15px;line-height:1.5}
+.notifycard a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.nlinkbell{margin-top:12px;min-height:44px}
