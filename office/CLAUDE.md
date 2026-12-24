@@ -17,6 +17,7 @@
     v14 2026-12-15  Rule 6: the World layout's exception (MK's ask); rule 7: the World's art standard.
     v15 2026-12-15  Rule 6: the World draws fast only while someone walks and stops out of view.
     v16 2026-12-15  Rule 7: the one thing the World can start is a chat, through worldApi().talk().
+    v17 2026-12-24  Rule 7: meetings follow WORLD.md §18 and are only ever real ones.
 -->
 
 # Working on MKC office
@@ -234,7 +235,9 @@ environment variable, redeploy.
   that meets `WORLD.md` §8, and only if it is original: nothing from any
   game, show or brand.
 - Moods come from live data (`botHealth()`, `needsYou()`, the hub's events
-  and directives), never invented. Errands are drawn from a bot's tools and
+  and directives), never invented. So do meetings: `worldApi().meetings()` lists
+  them, and `roomFor()` picks the place (WORLD.md §18). The daily sync's notes
+  are the leads' own lines (`office_sync_note()`), never made up by the page. Errands are drawn from a bot's tools and
   role. Check the World at 390px and desktop, light and dark, and with
   reduced motion (browser checks: the canvas paints, A opens
   what MK faces, the list opens a bot, no sideways scroll, no page errors).

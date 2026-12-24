@@ -41,6 +41,7 @@
     v38 2026-12-22  In sync: Pia's and Sloane's sweeps in the Activity hub, office_sources and office_sweeps (migration office_sweeps). Item descriptions show their Markdown.
     v39 2026-12-23  Question cards with choices to tap, Yes and No on approvals, and the new asking rules in playbooks.
     v40 2026-12-23  Mail day: page Pia and answer Needs you as a stack of cards (app.js v43, world.js v10, app.css v30; no database change).
+    v41 2026-12-24  The daily sync and two boardrooms (app.js v44, world.js v11, app.css v31, WORLD.md v11; migration office_meetings).
 -->
 # Office MKP
 
@@ -78,7 +79,7 @@ Three layouts, switched at the top and remembered on each device:
   the list tiles.
 - **World**: a top-down pixel office in the style of an old handheld game,
   drawn in code by `world.js` (original art; the standard is `WORLD.md`).
-  Pia's office, Sloane's office and the board room sit along the top; the
+  Pia's office, Sloane's office, the small and the large boardroom sit along the top; the
   open floor has a desk with a nameplate for every bot, each team in its
   own columns on a rug with its lead's name (Pia's on the left), and a
   spare desk (Help wanted, the hiring desk); the
@@ -93,15 +94,15 @@ Three layouts, switched at the top and remembered on each device:
   in quiet hours the lamps go off. The Hanger's lamp blinks while asks wait
   at the gate, and a filing drawer slides out while a bot files. Bots get up for the work their tools
   imply (the filing cabinets for Gmail, the phones for Quo, the server rack
-  for the technical assistant, the board-room screen for Fathom, Mission Control for Pia's
+  for the technical assistant, the large boardroom's screen for Fathom, Mission Control for Pia's
   team), report to their lead's desk when a run finishes, take a draft to
-  MK's tray, and meet at the board-room table when one sends the other a
+  MK's tray, and walk to each other's desks when one sends the other a
   directive. MK walks with a tap, the pad or the arrow keys; A (or Enter)
   opens whatever MK faces, B shows Needs you. A room's name slides in as
   MK enters it, a marker shows where he is headed, and walking bots carry
   their names. The Map button (top right of the screen, remembered on the
   device) shows the whole floor in the corner with everyone's state; tap it
-  to walk there. Sloane walks to the board-room screen when a sync starts.
+  to walk there. Sloane walks to the large boardroom's screen when a run starts.
   December brings a holiday tree; winter puts snow on the windows.
   A (or a tap) on a bot opens a little talk in the text box: its state,
   last line, what waits on MK and its next run, with Open desk, Chat (its
@@ -110,7 +111,7 @@ Three layouts, switched at the top and remembered on each device:
   skin, hair, style and shirt, kept on the device) and the map. When a bot
   starts, finishes, drafts or fails, it says so in a pixel bubble for a
   few seconds; a sign slides in when something new needs MK. The
-  board-room screen shows today's run board, one square per run, and its
+  large boardroom's screen shows today's run board, one square per run, and its
   text box counts what is done, due, to come and missed. Seated bots blink.
   The ticker on the corridor wall turns every 5 seconds through what waits
   on MK, the next run, today's runs done and bots that need a look. A talk
@@ -211,7 +212,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). `office_sources` and `office_sweeps` (once approved, migration `office_sweeps`) keep the two leads in step: a source is one place to check, with its `lane` (`work` for Sloane, `personal` for Pia), `how`, and `max_hours` it may go unchecked; a sweep is one check of a lane. `office_sweep_start(user, lane)` gives the time since the lane's last sweep, its sources, what the office recorded since then and the other lead's last sweep; `office_log_sweep()` closes it, and refuses a source that is not on the lane's list. MKC Core's side of the feed is `core.office_changes(since, lane)` (jtg-tools `frontrow-manager/sql/035`). Bots read `office_sources` and never change it. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). `office_sources` and `office_sweeps` (once approved, migration `office_sweeps`) keep the two leads in step: a source is one place to check, with its `lane` (`work` for Sloane, `personal` for Pia), `how`, and `max_hours` it may go unchecked; a sweep is one check of a lane. `office_sweep_start(user, lane)` gives the time since the lane's last sweep, its sources, what the office recorded since then and the other lead's last sweep; `office_log_sweep()` closes it, and refuses a source that is not on the lane's list. MKC Core's side of the feed is `core.office_changes(since, lane)` (jtg-tools `frontrow-manager/sql/035`). `office_meetings` (once approved, migration `office_meetings`) holds the daily sync: one row per weekday with its time, each lead's lines (`agenda`, keyed `pa` and `ea`), how many things waited on MK, and when he joined or passed; the leads write it with `office_sync_note()`, and the time comes from `office_settings` (`data.sync`). Bots read `office_sources` and never change it. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -393,6 +394,29 @@ with the address `#mail`, which a link from Claude Duet can use.
   MK's chats left him.
 - Keys: right and left arrows swipe, 1 to 6 pick a choice, Z undoes, Esc closes.
 - The same `op: answer` call as Needs you; no new table, function or right.
+
+### The daily sync
+
+On weekdays at 8:15 am Eastern Pia and Sloane meet in the small boardroom and
+the office asks MK to join: a card at the top of any layout says how many
+things wait on him, with **Join** and **Not today**. MK picks another time, or
+Off, in the Activity hub.
+
+- **Joining** walks MK in (in the World), then shows Pia's notes, then Sloane's,
+  then what waits on him as Mail day cards. Each lead's card has a line back to
+  her: it is saved as a directive for her next run.
+- **Not joining** changes nothing: they meet for twenty minutes, and the notes
+  stay in the Activity hub, which keeps the last five.
+- It also opens from the World (J, the small boardroom's screen or table, the
+  Start menu), from Needs you, and from the address `#sync`, which a phone
+  notification uses. `#sync` shows the World for that visit and leaves the
+  chosen layout alone.
+- **The notes cost no extra run.** Each lead writes one to four lines during a
+  run she already has, with `office_sync_note(user, bot, lines, needs)`. When a
+  lead wrote nothing, her card shows today's run and her last check instead.
+- The phone notification itself is MKC Core's (one place for quiet hours and
+  devices): `office_sync_note()` returns its words, link and time. They name no
+  task, person or amount, since a lock screen may show them.
 
 Tap where a card came from to open the **item**: its short description, owner,
 due date and state, then its activity newest first. An answered question folds

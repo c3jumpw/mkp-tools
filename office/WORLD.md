@@ -15,6 +15,7 @@
     v9  2026-12-20  §15 steps 2 to 4 done: furniture with a top and a front, oval shadows, daylight
                     on the carpet, rug tassels, the run card; §16 the same faces on every layout.
     v10 2026-12-23  §17 Mail day: the one scripted scene, and the close-up over the cards.
+    v11 2026-12-24  §18 where people meet, and the daily sync; §5 and §7 follow: two boardrooms.
 -->
 # The World: art and animation standard
 
@@ -113,7 +114,8 @@ Every person is drawn from a short spec; nobody needs new art.
 | Emote dots, rack lights, a failing desk's light | every 380–500 ms |
 | Drawing | about 30 frames a second while anyone walks, about 8 otherwise; none when the World is scrolled away, hidden or not the layout |
 | A bot's errand | stays 2–4 s at the cabinet, phone, rack, screen or lead's desk |
-| A board-room meeting | 26–38 s, for a directive less than 30 minutes old |
+| A directive | the sender stands at the other's desk for 26–38 s, when it is less than 30 minutes old |
+| A meeting | as long as it really lasts (§18); one person speaks at a time, 3.6 s each |
 | Ambient errands | one every 9–23 s at most, two bots away at a time, 45 s apart per bot |
 
 Under reduced motion nothing animates: still frames, no errands, and MK's
@@ -138,12 +140,12 @@ not caught up yet.
 ## 7. The map
 
 Tiles in `buildMap()`: `X` wall top, `w` wall face (windows by the hour:
-day, dusk, night), `d` doorway with a mat, `p` / `e` / `b` the carpets of
-Pia's office, Sloane's office and the board room, `r` the records room's
+day, dusk, night), `d` doorway with a mat, `p` / `e` / `s` / `b` the carpets of
+Pia's office, Sloane's office, the small and the large boardroom, `r` the records room's
 floor, `H` the Hanger's bay door, `.` wood floor.
 
-Rows: the three offices (rows 1–7), a wall with three doors and the
-MKC OFFICE plaque (row 8), the open floor of eight desk columns (each desk
+Rows: the four rooms (rows 1–7), a wall with four doors, the
+MKC OFFICE plaque and a plate by each boardroom's door (row 8), the open floor of eight desk columns (each desk
 row is seat, desk, aisle), then the records room, MK's desk and the bay
 door, and the outer wall. Each team keeps its own columns, Pia's on the
 left, on a rug in its office's carpet colours with "TEAM <lead>" on it. The
@@ -223,7 +225,7 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
   border and tail, 5 seconds, above the emote: STARTED, WORKING, DRAFT FOR
   YOU, DONE (green), FAILED or FLAGGED (red). It replaces the name tag
   while it shows.
-- **Run board** (board-room screen): today's runs as 2 x 2 squares in time
+- **Run board** (the large boardroom's screen): today's runs as 2 x 2 squares in time
   order, green done, amber due (blinking), red failed or missed, dark red
   not seen, grey to come.
 - **Ticker** (corridor wall, 120 x 7 px inside an ink frame): one line of
@@ -334,3 +336,35 @@ The World's one scripted scene. It plays only when MK pages Pia, in about four a
   With nothing left the sign reads ALL CLEAR, with confetti in the palette's own colours.
 - Scale 3x on a tall screen, 2x on a short one. The December tree stands in for the plant.
 - The World only plays the scene. It never reads a card or sends an answer; app.js does both.
+
+## 18. Where people meet
+
+MK's rule (Dec 24). `roomFor(n)` in `world.js` is the only place it lives:
+
+| People | Where |
+|---|---|
+| 2 | at a desk: one keeps their chair, the other comes over |
+| 3 or 4 | the small boardroom: four seats, and MK's in the middle of the near side |
+| 5 or more | the large boardroom: twelve seats, then standing room along both walls |
+
+- **The daily sync always has the small boardroom**, whether or not MK comes. Another meeting there
+  gives it up.
+- If the small boardroom is taken, a meeting of three or four uses the large one.
+- **Only real meetings show.** The list comes from `worldApi().meetings()`: the daily sync while it is
+  on, and assistants whose jobs share a start time, from that time until their runs are logged (15
+  minutes at most). Friday's scorecard run is the whole team's meeting.
+- A meeting that began over a minute ago is already seated when the World opens. A new one walks in.
+- One person speaks at a time (the `…` badge moves round the table); other badges and name tags are
+  hidden while they sit. The plate by the door says MEETING in amber, or the room's name.
+- The small boardroom's screen says SYNC and the time, SYNC NOW, NOTES IN, SYNC DONE or NO SYNC.
+
+**Seats.** A person facing us hides their chair. One seen from behind has the chair's back drawn over
+them, seven pixels down, so the head stays clear. One seen from the side sits in front of the chair.
+
+**Joining the sync** is the second scripted scene and follows §17's rules (whole-pixel zoom, any key or
+tap skips, a time limit, none under reduced motion): MK walks to his seat while the view follows him,
+Pia and Sloane take theirs if they are not there yet, the view closes in on the table, and app.js opens
+the cards. The close-up over the cards (`MKCWorld.room`) shows the two of them across the table from
+MK, three dots beside whoever's card is up, and a paper for each thing that waits on him.
+
+Daylight (§15) stops at a room's wall.

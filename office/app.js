@@ -202,6 +202,13 @@
  *                   or tap a choice; an answer waits five seconds, with Undo, before it is sent. A gate ask is never
  *                   approved by a swipe. Opens from the World (world.js plays the walk and the zoom), from Needs you,
  *                   and from the address #mail. Fix: switching layouts before the lists had loaded failed.
+ *   v44 2026-12-24  The daily sync (MK, Dec 24): on weekdays at 8:15 am Eastern (MK picks the time, or Off) Pia and
+ *                   Sloane meet in the small boardroom and the office asks MK to join. Joining walks him in, then
+ *                   each lead's notes come up as a card, with a line back to her, and what waits on him follows as
+ *                   Mail day cards. Not joining keeps the notes in the Activity hub. The leads write their notes with
+ *                   office_sync_note() (migration office_meetings); until they do, or before the migration, the cards
+ *                   show their last check and today's run. Opens from the call, the World (J), Needs you, the hub and
+ *                   the address #sync (a phone notification's link). worldApi().meetings() lists who is meeting now.
  * =========================================================================
  */
 (function () {
@@ -3951,7 +3958,7 @@
       var reload = function () {
         clearTimeout(ACT.timer);
         ACT.timer = setTimeout(async function () {
-          await loadActivity(); await loadSweeps();
+          await loadActivity(); await loadSweeps(); await loadMeetings();
           var a = document.activeElement;
           if ((view === 'hub' || view === 'tray') && !busy && !REC && !(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) render();
         }, 1500);
@@ -4248,6 +4255,7 @@
     $('sheetStamp').textContent = all.length ? all.length + ' open' + (urgent ? ' · ' + urgent + ' urgent' : '') : 'all clear';
     if (NEEDS.state === 'error') body.appendChild(el('p', 'empty', 'MKC Core did not answer: ' + (NEEDS.msg || 'it will be tried again shortly') + '. The gate and your chats are below.'));
     if (NEEDS.state === 'off' && taskSystem() !== 'core') body.appendChild(el('p', 'stamp', 'Questions and approvals from MKC Core show here once the routing map is on MKC Core.'));
+    var si = syncInfo(); if (si.state === 'now' || si.state === 'ready') { var sb0 = ibtn('btn mailbtn', 'calendar', si.state === 'now' ? 'Join the daily sync' : 'Read today’s sync'); sb0.addEventListener('click', pageSync); body.appendChild(sb0); }
     if (all.length) { var md = ibtn('btn primary mailbtn', 'mail', 'Mail day: go through ' + (all.length === 1 ? 'it' : 'all ' + all.length) + ' with Pia'); md.addEventListener('click', pageMail); body.appendChild(md); }
     var now = all.filter(function (c) { return c.kind !== 'waiting'; }), older = all.filter(function (c) { return c.kind === 'waiting'; });
     var ul = el('ul', 'needs');
@@ -4406,25 +4414,30 @@
     var no = c.bullets.some(function (b) { return /^recommended:\s*no\b/i.test(b); });
     return no ? { label: 'No', action: 'deny', text: '' } : { label: 'Yes', action: 'approve', text: '' };
   }
-  function openMail(arrived) {
-    var back = document.activeElement, root = el('div', 'mail'), top = el('div', 'mtop'), x = ibtn('mx', 'x', ''), ttl = el('h2', null, 'Mail day'), cnt = el('span', 'mcount');
-    root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Mail day'); root.tabIndex = -1;
-    x.setAttribute('aria-label', 'Close Mail day'); x.addEventListener('click', closeMail);
+  function openMail(arrived, sync) {
+    var name = sync ? 'Daily sync' : 'Mail day';
+    var back = document.activeElement, root = el('div', 'mail' + (sync ? ' msync' : '')), top = el('div', 'mtop'), x = ibtn('mx', 'x', ''), ttl = el('h2', null, name), cnt = el('span', 'mcount');
+    root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', name); root.tabIndex = -1;
+    x.setAttribute('aria-label', sync ? 'Leave the daily sync' : 'Close Mail day'); x.addEventListener('click', closeMail);
     top.appendChild(ttl); top.appendChild(cnt); top.appendChild(x); root.appendChild(top);
     var bar = el('div', 'mbar'), fill = el('span'); bar.appendChild(fill); root.appendChild(bar);
     var cv = el('canvas', 'mscene'); cv.setAttribute('aria-hidden', 'true'); root.appendChild(cv);
     var stack = el('div', 'mstack'), foot = el('div', 'mfoot'), said = el('p', 'msaid'), undo = ibtn('btn mundo', 'undo', 'Undo'), live = el('p', 'wsr'); live.setAttribute('aria-live', 'polite');
     undo.hidden = true; undo.addEventListener('click', undoMail); foot.appendChild(said); foot.appendChild(undo);
     root.appendChild(stack); root.appendChild(foot); root.appendChild(live);
-    MAIL = { root: root, stack: stack, fill: fill, cnt: cnt, said: said, undo: undo, live: live, back: back, order: [], later: [], sent: [], gone: {}, hold: null, key: '', total: 0, scene: null };
+    MAIL = { root: root, stack: stack, fill: fill, cnt: cnt, said: said, undo: undo, live: live, back: back, order: [], later: [], sent: [], gone: {}, hold: null, key: '', total: 0, scene: null, sync: sync || null, intro: sync ? ['pa', 'ea'] : [], met: 0 };
     mailOrder(); MAIL.total = MAIL.order.length;
     (fsElement() || document.body).appendChild(root); document.body.classList.add('mail-on');
-    if (window.MKCWorld && window.MKCWorld.desk) {
+    var lead = function (k, v) { var m = WHO[k] || {}; return { code: k, color: m.color || 0, voice: v, sprite: (m.row && m.row.sprite) || null }; };
+    if (sync && window.MKCWorld && window.MKCWorld.room) {
+      try { MAIL.scene = window.MKCWorld.room(cv, { pia: lead('pa', 'female'), sloane: lead('ea', 'female'), n: MAIL.order.length }); } catch (e) { cv.hidden = true; }
+    } else if (window.MKCWorld && window.MKCWorld.desk) {
       try { var pm = WHO.pa || {}; MAIL.scene = window.MKCWorld.desk(cv, { pia: { code: 'pa', color: pm.color || 0, voice: 'female', sprite: (pm.row && pm.row.sprite) || null }, n: MAIL.order.length, here: arrived }); } catch (e) { cv.hidden = true; }
     } else cv.hidden = true;
     root.addEventListener('keydown', mailKey);
     var all = needsYou(true), late = all.filter(function (c) { return c.due > 0 && c.due < Date.now(); }).length;
-    said.textContent = MAIL.total ? 'Pia: ' + MAIL.total + (MAIL.total === 1 ? ' thing needs you' : ' things need you') + (late ? ', ' + late + (late === 1 ? ' is late' : ' are late') : '') + '.' : 'Pia: nothing needs you.';
+    if (sync) said.textContent = WHO.pa.name + ' and ' + WHO.ea.name + ' first, then ' + (MAIL.total ? MAIL.total + (MAIL.total === 1 ? ' thing' : ' things') + ' for you' : 'you are done') + '.';
+    else said.textContent = MAIL.total ? 'Pia: ' + MAIL.total + (MAIL.total === 1 ? ' thing needs you' : ' things need you') + (late ? ', ' + late + (late === 1 ? ' is late' : ' are late') : '') + '.' : 'Pia: nothing needs you.';
     root.focus({ preventScroll: true }); dealMail('in');
   }
   /** The cards still to do, in Needs you order; anything new joins at the back. */
@@ -4433,9 +4446,9 @@
     MAIL.by = by; MAIL.order = MAIL.order.filter(function (k) { return by[k] && !MAIL.gone[k]; }); MAIL.later = MAIL.later.filter(function (k) { return by[k] && !MAIL.gone[k]; });
   }
   /** After any refresh: the count moves on, but the card in MK's hands is never redrawn under him. */
-  function syncMail() { if (!MAIL || !MAIL.root) return; mailOrder(); if (MAIL.order[0] !== MAIL.key) dealMail('in'); else mailCount(); }
+  function syncMail() { if (!MAIL || !MAIL.root) return; mailOrder(); if (MAIL.intro.length) { mailCount(); return; } if (MAIL.order[0] !== MAIL.key) dealMail('in'); else mailCount(); }
   function mailCount() {
-    var left = MAIL.order.length, done = MAIL.sent.length + (MAIL.hold ? 1 : 0) + MAIL.later.length, all = left + done;
+    var left = MAIL.order.length + MAIL.intro.length, done = MAIL.sent.length + (MAIL.hold ? 1 : 0) + MAIL.later.length + MAIL.met, all = left + done;
     MAIL.cnt.textContent = left ? (done + 1) + ' of ' + all : ''; MAIL.fill.style.width = (all ? Math.round(done / all * 100) : 100) + '%';
   }
   /** The colour of whoever asks, for the card's band, with ink that reads on it. */
@@ -4448,6 +4461,7 @@
   function dealMail(how) {
     if (!MAIL) return;
     mailOrder(); mailCount(); MAIL.stack.textContent = ''; var deck = el('div', 'mdeck');
+    if (MAIL.intro.length) { dealNote(deck, how); return; }
     var keys = MAIL.order.slice(0, 3); MAIL.key = keys[0] || '';
     if (!keys.length) { mailClear(); return; }
     keys.slice(1).reverse().forEach(function (k, i, a) { var c = MAIL.by[k], pk = el('div', 'mpeek p' + (a.length - i)); pk.setAttribute('aria-hidden', 'true'); mailTint(pk, c.bot); deck.appendChild(pk); });
@@ -4486,18 +4500,18 @@
     if (sw) { var rb = el('button', 'linkbtn mgo'); rb.type = 'button'; rb.appendChild(el('span', null, sw.label)); var ar = el('span'); setLabel(ar, 'chevR', ''); rb.appendChild(ar); rb.addEventListener('click', function () { answerMail(c, sw.action, sw.text, sw.label); }); row.appendChild(rb); }
     art.appendChild(row);
     var sl = el('span', 'mstamp left', 'Later'), sr = el('span', 'mstamp right', sw ? sw.label : 'Pick one below'); [sl, sr].forEach(function (t) { t.setAttribute('aria-hidden', 'true'); art.appendChild(t); });
-    swipeMail(art, c, sw, sl, sr);
+    swipeMail(art, function () { laterMail(c); }, sw ? function () { answerMail(c, sw.action, sw.text, sw.label); } : null, sl, sr);
     return art;
   }
   /** Drag the card: right answers, left keeps it for later. A drag that starts up or down scrolls the card instead. */
-  function swipeMail(art, c, sw, sl, sr) {
+  function swipeMail(art, left, right, sl, sr) {
     var g = null;
     art.addEventListener('pointerdown', function (ev) { if (ev.button || (ev.target.closest && ev.target.closest('textarea,input,a'))) return; g = { x: ev.clientX, y: ev.clientY, dx: 0, at: Date.now(), id: ev.pointerId, on: false }; });
     art.addEventListener('pointermove', function (ev) {
       if (!g || ev.pointerId !== g.id) return;
       var dx = ev.clientX - g.x, dy = ev.clientY - g.y;
       if (!g.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; } if (Math.abs(dx) < 9) return; g.on = true; art.classList.add('drag'); try { art.setPointerCapture(g.id); } catch (e) { /* the drag still works inside the card */ } }
-      g.dx = dx; var pull = !sw && dx > 0 ? dx * 0.35 : dx; art.style.transform = 'translateX(' + pull + 'px) rotate(' + (pull / 26) + 'deg)';
+      g.dx = dx; var pull = (!right && dx > 0) || (!left && dx < 0) ? dx * 0.35 : dx; art.style.transform = 'translateX(' + pull + 'px) rotate(' + (pull / 26) + 'deg)';
       sl.style.opacity = String(Math.min(1, Math.max(0, -dx / MAIL_SWIPE))); sr.style.opacity = String(Math.min(1, Math.max(0, dx / MAIL_SWIPE)));
     });
     var end = function (ev) {
@@ -4506,8 +4520,8 @@
       // the click that follows a drag must not press what is under the finger
       art.addEventListener('click', function (e2) { e2.stopPropagation(); e2.preventDefault(); }, { capture: true, once: true }); setTimeout(function () { art.dispatchEvent(new Event('click')); }, 0);
       var fast = Math.abs(k.dx) > 45 && Math.abs(k.dx) / Math.max(1, Date.now() - k.at) > 0.6, far = Math.abs(k.dx) > MAIL_SWIPE;
-      if (ev.type !== 'pointercancel' && (far || fast) && k.dx < 0) { laterMail(c); return; }
-      if (ev.type !== 'pointercancel' && (far || fast) && sw) { answerMail(c, sw.action, sw.text, sw.label); return; }
+      if (ev.type !== 'pointercancel' && (far || fast) && k.dx < 0 && left) { left(); return; }
+      if (ev.type !== 'pointercancel' && (far || fast) && k.dx > 0 && right) { right(); return; }
       art.style.transform = ''; sl.style.opacity = sr.style.opacity = '0';
     };
     art.addEventListener('pointerup', end); art.addEventListener('pointercancel', end);
@@ -4560,7 +4574,7 @@
   function mailClear() {
     if (MAIL.scene) { if (MAIL.later.length) MAIL.scene.left(MAIL.later.length); else MAIL.scene.clear(); }
     var d = el('div', 'mend'), list = MAIL.sent.concat(MAIL.hold ? [MAIL.hold] : []);
-    d.appendChild(el('h3', null, MAIL.later.length ? 'That is the stack' : 'All clear'));
+    d.appendChild(el('h3', null, MAIL.sync ? 'That is the sync' : MAIL.later.length ? 'That is the stack' : 'All clear'));
     d.appendChild(el('p', null, (list.length ? list.length + ' answered' : 'Nothing answered') + (MAIL.later.length ? ', ' + MAIL.later.length + ' kept for later' : '') + '.'));
     if (list.length) { var ul = el('ul', 'mdone'); list.forEach(function (h) { var li = el('li'); mailTint(li, h.c.bot); li.appendChild(el('strong', null, String(h.c.head).slice(0, 110))); li.appendChild(el('span', null, String(h.label).slice(0, 110))); ul.appendChild(li); }); d.appendChild(ul); }
     var r = el('div', 'myn');
@@ -4582,16 +4596,174 @@
     if (k === 'Escape') { ev.preventDefault(); if (typing) MAIL.root.focus({ preventScroll: true }); else closeMail(); return; }
     if (typing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if ((k === 'z' || k === 'Z' || k === 'u' || k === 'U') && MAIL.hold) { ev.preventDefault(); undoMail(); return; }
+    if (MAIL.intro.length) { if (k === 'ArrowRight') { ev.preventDefault(); noteNext(1); } else if (k === 'ArrowLeft') { ev.preventDefault(); noteNext(-1); } return; }
     if (!c) return; var sw = swipeOf(c);
     if (k === 'ArrowRight' && sw) { ev.preventDefault(); answerMail(c, sw.action, sw.text, sw.label); }
     else if (k === 'ArrowLeft') { ev.preventDefault(); laterMail(c); }
     else if (/^[1-6]$/.test(k) && c.src === 'core' && (c.options || [])[+k - 1]) { ev.preventDefault(); answerMail(c, 'answer', c.options[+k - 1], c.options[+k - 1]); }
   }
+  /* ---------- the daily sync: Pia, Sloane and MK in the small boardroom ---------- */
+  var MEET = { ready: false, rows: [] }, SYNC_MIN = 20, SYNC_TIMES = ['08:00', '08:15', '08:30', '09:00', '09:30', '10:00', '12:00'];
+  async function loadMeetings() {
+    var r = await sb.from('office_meetings').select('id,kind,day,at,agenda,needs,joined_at,skipped_at').eq('kind', 'daily-sync').order('day', { ascending: false }).limit(8);
+    MEET.ready = !r.error; MEET.rows = r.error ? [] : (r.data || []);
+  }
+  /** A date and weekday (0 Sunday) in Eastern time, n days from now. */
+  function etDay(n) {
+    var o = {}; new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.now() + (n || 0) * 864e5)).forEach(function (x) { o[x.type] = x.value; });
+    var key = o.year + '-' + o.month + '-' + o.day; return { key: key, dow: new Date(key + 'T12:00:00Z').getUTCDay() };
+  }
+  /** The moment an Eastern date and clock time happen, whatever the device's own zone. */
+  function etMs(key, hm) {
+    var want = Date.parse(key + 'T' + hm + ':00Z'), t = want + 5 * 3600e3;
+    for (var i = 0; i < 2; i++) { var o = {}; new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t)).forEach(function (x) { o[x.type] = x.value; }); t += want - Date.parse(o.year + '-' + o.month + '-' + o.day + 'T' + o.hour + ':' + o.minute + ':00Z'); }
+    return t;
+  }
+  function etClock(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); }
+  function syncCfg() { var c = settings.sync || {}; return { off: c.off === true, at: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.at || '') ? c.at : '08:15' }; }
+  function syncMark(day, v) { var k = 'mkc-sync'; try { if (v) localStorage.setItem(k, day + ' ' + v); var g = (localStorage.getItem(k) || '').split(' '); return g[0] === day ? g[1] : ''; } catch (e) { return ''; } }
+  /**
+   * Today's sync: next (later today), now (for twenty minutes), ready (it was held without MK), joined, skipped,
+   * none (a weekend) or off. A tap is kept on the device too, so the call never comes back while the save is on its way.
+   */
+  function syncInfo() {
+    var cfg = syncCfg(), d = etDay(0), row = MEET.rows.filter(function (r) { return String(r.day).slice(0, 10) === d.key; })[0] || null, at = row && row.at ? Date.parse(row.at) : etMs(d.key, cfg.at), now = Date.now();
+    var mine = syncMark(d.key), n = 0, seen = row && row.joined_at ? Date.parse(row.joined_at) : 0, late = mine === 'read' || (seen > at + SYNC_MIN * 60000 && mine !== 'joined'); try { n = needsYou(true).length; } catch (e) { n = 0; }
+    var st = cfg.off ? 'off' : (d.dow === 0 || d.dow === 6) && !row ? 'none' : mine === 'joined' || mine === 'read' || seen ? 'joined' : now < at ? 'next' : mine === 'skipped' || (row && row.skipped_at) ? 'skipped' : now < at + SYNC_MIN * 60000 ? 'now' : 'ready';
+    var who = WHO.pa.name + ' and ' + WHO.ea.name, tm = etClock(at);
+    var line = { off: 'The daily sync is off. Turn it on in the Activity hub.', none: 'No sync today. The next one is Monday at ' + etClock(etMs(d.key, cfg.at)) + '.', next: who + ' meet here at ' + tm + '.', now: who + ' are in. ' + (n ? n + (n === 1 ? ' thing' : ' things') + ' for you.' : 'Nothing waits on you.'), ready: 'They met at ' + tm + '. The notes are in.', skipped: 'They met at ' + tm + '. The notes are in.', joined: late ? 'You read today’s notes.' : 'You joined today.' }[st];
+    return { state: st, late: late, at: at, time: tm, day: d.key, row: row, n: n, line: line };
+  }
+  /**
+   * One lead's part of the sync: what she wrote for today, or, when she wrote nothing, her last check and today's run
+   * in the office's own words. { lines, own, when }.
+   */
+  function syncNotes(code, row) {
+    var said = row && row.agenda && row.agenda[code]; said = Array.isArray(said) ? said : said && Array.isArray(said.lines) ? said.lines : [];
+    said = said.map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 4);
+    if (said.length) return { lines: said, own: true, when: '' };
+    var out = [], s = laneState(code === 'ea' ? 'work' : 'personal'), last = s.last, k = etDay(0).key;
+    var run = (ACT.runs || []).filter(function (r) { return r.bot === code && r.summary && Date.parse(r.finished_at || r.started_at) > etMs(k, '00:00'); })[0];
+    if (run) out.push(String(run.summary));
+    if (last) {
+      String(last.summary || '').split('\n').forEach(function (l) { l = l.trim(); if (l && out.length < 3) out.push(l); });
+      var miss = s.places.filter(function (x) { return x.state === 'bad'; }).map(function (x) { return x.name; }); if (miss.length && out.length < 4) out.push('Could not open: ' + miss.join(', ') + '.');
+    }
+    return { lines: out, own: false, when: last ? 'From her check ' + ago(Date.parse(last.to_at)) : '' };
+  }
+  /** Who meets now: the sync while it is on, and assistants whose jobs share a start time and are still running. */
+  function meetingsNow() {
+    var out = [], now = Date.now(), i = syncInfo(), by = {}; if (i.state === 'now') out.push({ id: 'sync-' + i.day, kind: 'sync', codes: ['pa', 'ea'], from: i.at });
+    boardFor(0).forEach(function (s) { if (WHO[s.bot] && s.due <= now && now - s.due < 15 * 60000) (by[s.due] = by[s.due] || []).push(s); });
+    Object.keys(by).forEach(function (k) {
+      if (!by[k].some(function (s) { return /^(due|running)$/.test(s.state); })) return;
+      var codes = by[k].map(function (s) { return s.bot; });
+      // Friday's scorecard is the whole team's meeting
+      if (by[k].some(function (s) { return s.job === 'weekly-scorecard'; })) codes = codes.concat(Object.keys(WHO).filter(function (w) { return (WHO[w].status || 'active') === 'active'; }));
+      codes = codes.filter(function (c, n, a) { return a.indexOf(c) === n; }).sort(function (a, b) { var o = { ea: 0, pa: 1 }; return (a in o ? o[a] : 2) - (b in o ? o[b] : 2); });
+      if (codes.length > 1) out.push({ id: 'run-' + k, kind: 'run', codes: codes, from: Number(k) });
+    });
+    return out;
+  }
+  /** Save that MK joined, or let it pass, for the day. */
+  async function syncSave(what, i) {
+    syncMark(i.day, what); if (!MEET.ready) return;
+    var f = {}; f[(what === 'skipped' ? 'skipped' : 'joined') + '_at'] = new Date().toISOString();
+    var r = i.row ? await sb.from('office_meetings').update(f).eq('id', i.row.id) : await sb.from('office_meetings').insert(Object.assign({ kind: 'daily-sync', day: i.day, at: new Date(i.at).toISOString() }, f));
+    if (!r.error) { await loadMeetings(); if (!MAIL) render(); }
+  }
+  /** Join the sync: in the World MK walks in first; anywhere else the notes come straight up. */
+  function pageSync() {
+    if (MAIL) return;
+    var i = syncInfo(); MAIL = { opening: true }; callBar();
+    if (i.state !== 'joined' && Date.now() > i.at - 15 * 60000 && i.state !== 'off' && i.state !== 'none') syncSave(Date.now() > i.at + SYNC_MIN * 60000 ? 'read' : 'joined', i);
+    if (LAYOUT === 'world' && worldOn && WORLD && WORLD.join) WORLD.join(i.n, function () { openMail(true, i); }); else openMail(false, i);
+  }
+  /** One lead's card: her lines, how fresh they are, and a line back to her. */
+  function dealNote(deck, how) {
+    var code = MAIL.intro[0], m = WHO[code], note = syncNotes(code, MAIL.sync.row), art = el('article', 'mcard mnote'), hd = el('div', 'mband'), who = el('div', 'mwho'), tags = el('div', 'mtags');
+    MAIL.key = 'note:' + code; if (MAIL.scene && MAIL.scene.say) MAIL.scene.say(code);
+    MAIL.intro.slice(1).concat(MAIL.order).slice(0, 2).reverse().forEach(function (k, i, a) { var pk = el('div', 'mpeek p' + (a.length - i)); pk.setAttribute('aria-hidden', 'true'); mailTint(pk, WHO[k] ? k : (MAIL.by[k] || {}).bot); deck.appendChild(pk); });
+    mailTint(art, code); hd.appendChild(avatarOf(code, '')); who.appendChild(el('strong', null, m.name)); who.appendChild(el('small', null, m.title)); hd.appendChild(who);
+    tags.appendChild(el('span', null, code === 'pa' ? 'Personal and MKP' : 'Work')); hd.appendChild(tags); art.appendChild(hd);
+    var b = el('div', 'mbody');
+    if (note.lines.length) { var ul = el('ul', 'mlines'); note.lines.forEach(function (t) { ul.appendChild(el('li', null, t)); }); b.appendChild(ul); } else b.appendChild(el('p', 'mq', 'Nothing to report since the last sync.'));
+    if (note.when) b.appendChild(el('div', 'nmeta', note.when));
+    var f = el('form', 'mform'), ta = el('textarea'), ok = setLabel(el('button', 'btn'), 'send', 'Send'), done = el('p', 'msent'); ok.type = 'submit'; ta.rows = 1; ta.maxLength = 600; done.setAttribute('role', 'status'); ta.placeholder = 'Tell ' + m.name + ' something'; ta.setAttribute('aria-label', ta.placeholder);
+    f.appendChild(ta); f.appendChild(ok);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); var t = ta.value.trim(); if (!t) { ta.focus(); return; }
+      ok.disabled = true; var r = await sb.from('office_directives').insert({ audience: code, body: t.slice(0, 600) }); ok.disabled = false;
+      if (r.error) { done.className = 'msent bad'; done.textContent = 'That was not saved. Check your connection and try again.'; return; }
+      ta.value = ''; done.className = 'msent'; done.textContent = m.name + ' has it for her next run.'; loadHub();
+    });
+    b.appendChild(f); b.appendChild(done); art.appendChild(b);
+    var row = el('div', 'mlast'), first = !MAIL.met, last = MAIL.intro.length === 1;
+    if (!first) { var bk = ibtn('linkbtn', 'chevL', 'Back'); bk.addEventListener('click', function () { noteNext(-1); }); row.appendChild(bk); }
+    var nx = el('button', 'linkbtn mgo'), ar = el('span'); nx.type = 'button'; nx.appendChild(el('span', null, !last ? WHO[MAIL.intro[1]].name : MAIL.order.length ? 'What waits on you' : 'Finish')); setLabel(ar, 'chevR', ''); nx.appendChild(ar); nx.addEventListener('click', function () { noteNext(1); }); row.appendChild(nx); art.appendChild(row);
+    var sl = el('span', 'mstamp left', 'Back'), sr = el('span', 'mstamp right', 'Next'); [sl, sr].forEach(function (t) { t.setAttribute('aria-hidden', 'true'); art.appendChild(t); });
+    swipeMail(art, first ? null : function () { noteNext(-1); }, function () { noteNext(1); }, sl, sr);
+    if (how) art.classList.add(how); deck.appendChild(art); MAIL.stack.appendChild(deck);
+    MAIL.live.textContent = m.name + ': ' + (note.lines.join(' ') || 'Nothing to report since the last sync.');
+  }
+  function noteNext(d) {
+    if (!MAIL || !MAIL.intro.length || MAIL.turning) return; if (d < 0 && !MAIL.met) return;
+    var card = MAIL.stack.querySelector('.mcard'), quick = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (d > 0) { MAIL.intro.shift(); MAIL.met++; } else { MAIL.met--; MAIL.intro = ['pa', 'ea'].slice(MAIL.met); }
+    var go = function () { if (!MAIL || !MAIL.root) return; MAIL.turning = false; if (!MAIL.intro.length) { if (MAIL.scene && MAIL.scene.say) MAIL.scene.say(''); MAIL.said.textContent = MAIL.order.length ? 'Your answers now.' : ''; } dealMail('in'); MAIL.root.focus({ preventScroll: true }); };
+    if (!card || quick) { go(); return; }
+    MAIL.turning = true; card.classList.add(d > 0 ? 'outr' : 'outl'); setTimeout(go, 190);
+  }
+  /** The call: while the sync is on, a card at the top of any layout asks MK to join. Not today keeps it quiet for the day. */
+  function callBar() {
+    var i = ME && !$('app').hidden && !MAIL ? syncInfo() : null, box = $('callbar'), host = fsElement() || document.body;
+    if (!i || i.state !== 'now') { if (box) box.remove(); return; }
+    if (box && box.parentNode === host && box.getAttribute('data-n') === String(i.n)) return;
+    var fresh = !box; if (box) box.remove();
+    box = el('section', 'callbar' + (fresh ? ' in' : '')); box.id = 'callbar'; box.setAttribute('data-n', String(i.n)); box.setAttribute('aria-label', 'Daily sync');
+    var fc = el('div', 'cfaces'); fc.appendChild(avatarOf('pa', '')); fc.appendChild(avatarOf('ea', '')); box.appendChild(fc);
+    var t = el('div', 'ctext'); t.setAttribute('role', 'status'); t.appendChild(el('strong', null, WHO.pa.name + ' and ' + WHO.ea.name + ' are in the small boardroom')); t.appendChild(el('span', null, (i.n ? i.n + (i.n === 1 ? ' thing' : ' things') + ' for you' : 'Nothing waits on you') + '. Join the daily sync?')); box.appendChild(t);
+    var a = el('div', 'cacts'), j = ibtn('btn primary', 'check', 'Join'), n = ibtn('btn', '', 'Not today');
+    j.addEventListener('click', pageSync); n.addEventListener('click', function () { syncSave('skipped', i); render(); });
+    a.appendChild(j); a.appendChild(n); box.appendChild(a); host.appendChild(box);
+  }
+  /** Twice a minute or so: show the call when the time comes, and let the World seat the leads. */
+  var syncSeen = '';
+  function syncTick() { if (!ME || document.hidden) return; var st = syncInfo().state; callBar(); if (st !== syncSeen) { syncSeen = st; if (WORLD && worldOn && !MAIL) WORLD.sync(); } }
+  /** The daily sync in the Activity hub: today's, a way in, the time, and the last few. */
+  function meetPanel(body) {
+    var i = syncInfo(), cfg = syncCfg(), chip = { off: ['Off', ''], none: ['Weekend', ''], next: ['Today at ' + i.time, 'wait'], now: ['On now', 'go'], ready: ['Notes are in', 'wait'], skipped: ['Notes are in', ''], joined: [i.late ? 'Read' : 'You joined', 'go'] }[i.state];
+    body.appendChild(el('h3', null, 'Daily sync'));
+    var c = el('div', 'hcard meetcard ' + chip[1]), hd = el('div', 'hhead'), fc = el('div', 'cfaces'), t = el('div', 'htext');
+    fc.appendChild(avatarOf('pa', '')); fc.appendChild(avatarOf('ea', '')); hd.appendChild(fc); t.appendChild(el('strong', null, WHO.pa.name + ', ' + WHO.ea.name + ' and you')); t.appendChild(el('span', 'st ' + chip[1], chip[0])); t.appendChild(el('small', null, i.line)); hd.appendChild(t); c.appendChild(hd);
+    var act = el('div', 'meetacts');
+    if (i.state !== 'off') { var go = ibtn('btn' + (i.state === 'now' ? ' primary' : ''), 'calendar', i.state === 'now' ? 'Join' : i.state === 'next' || i.state === 'none' ? 'Open it now' : 'Open today’s sync'); go.addEventListener('click', pageSync); act.appendChild(go); }
+    var sel = el('select'); sel.id = 'sync-at'; sel.setAttribute('aria-label', 'When the daily sync is'); var list = SYNC_TIMES.slice(); if (list.indexOf(cfg.at) < 0) list.push(cfg.at); list.sort();
+    list.forEach(function (v) { var o = el('option', null, 'Weekdays at ' + etClock(etMs(i.day, v))); o.value = v; sel.appendChild(o); }); var off = el('option', null, 'Off'); off.value = 'off'; sel.appendChild(off); sel.value = cfg.off ? 'off' : cfg.at;
+    sel.addEventListener('change', async function () { settings.sync = sel.value === 'off' ? { off: true, at: cfg.at } : { at: sel.value }; await saveSettings(); render(); }); act.appendChild(sel); c.appendChild(act);
+    var past = MEET.rows.filter(function (r) { return String(r.day).slice(0, 10) !== i.day && r.agenda && (r.agenda.pa || r.agenda.ea); }).slice(0, 5);
+    if (past.length) {
+      var d = el('details', 'syncmore'); d.appendChild(el('summary', null, 'The last ' + (past.length === 1 ? 'one' : past.length)));
+      past.forEach(function (r) {
+        var q = el('div', 'meetpast'); q.appendChild(el('strong', null, new Date(String(r.day).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) + (r.joined_at ? ' · you joined' : '')));
+        ['pa', 'ea'].forEach(function (k) { var n = r.agenda[k] ? syncNotes(k, r) : null; if (!n || !n.own) return; q.appendChild(el('span', null, WHO[k].name)); var ul = el('ul'); n.lines.forEach(function (l) { ul.appendChild(el('li', null, l)); }); q.appendChild(ul); }); d.appendChild(q);
+      });
+      c.appendChild(d);
+    }
+    body.appendChild(c);
+  }
   // An answer in its five seconds is sent, not lost, when the page goes away.
   document.addEventListener('visibilitychange', function () { if (document.hidden && MAIL && MAIL.hold) sendMail(); });
-  /** The address #mail (from Duet, a home-screen shortcut or a link) opens Mail day. */
-  function mailFromAddress() { if (location.hash !== '#mail') return; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* the address stays */ } pageMail(); }
-  window.addEventListener('hashchange', function () { if (ME) mailFromAddress(); });
+  /** The addresses #mail and #sync (from Duet, a phone notification, a home-screen shortcut or a link) open Mail day and the daily sync. */
+  function fromAddress() {
+    var h = location.hash; if (h !== '#mail' && h !== '#sync') return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* the address stays */ }
+    if (h === '#mail') { pageMail(); return; }
+    // the sync is worth the walk: show the World for this visit, without changing the layout MK chose
+    if (window.MKCWorld && LAYOUT !== 'world') { LAYOUT = 'world'; render(); }
+    setTimeout(pageSync, 350);
+  }
+  window.addEventListener('hashchange', function () { if (ME) fromAddress(); });
 
   /** The combined list, cut to max rows with a way to see the rest. */
   function waitList(max) {
@@ -4739,6 +4911,7 @@
     // Everything waiting on MK, once each
     body.appendChild(el('h3', null, 'Needs you'));
     body.appendChild(waitList(8));
+    meetPanel(body);
     syncPanel(body);
     // Each bot
     body.appendChild(el('h3', null, 'The team'));
@@ -4976,6 +5149,7 @@
   /* ---------- drawing: the page ---------- */
   function render() {
     if (MAIL && MAIL.root) syncMail();
+    callBar();
     if (REC && REC.w !== view && !REC.paused) recPause(); // looking elsewhere pauses; the recording waits with its person
     function go(v) { return function () { openView(v); }; }
     var pp = $('people'); pp.textContent = '';
@@ -5055,7 +5229,11 @@
       directives: function () { return HUB.directives || []; },
       talking: function (k) { return !!CONV[k]; },
       stateLabel: function (s) { return (BOTST[s] || [''])[0]; },
-      open: function (v) { openView(v); },
+      open: function (v) { if (v === 'sync') pageSync(); else openView(v); },
+      /** The daily sync, for the boardroom's screen: { state, time, line }. */
+      sync: function () { var i = syncInfo(); return { state: i.state, time: i.time, line: i.line }; },
+      /** Who is meeting right now: the daily sync, and assistants working the same scheduled run. */
+      meetings: function () { try { return meetingsNow(); } catch (e) { return []; } },
       /** Mail day: the World plays the walk, then the cards come up. */
       mail: function () { pageMail(); },
       /** Today's and tomorrow's run board, for the board-room screen and each bot's next run. */
@@ -5108,7 +5286,7 @@
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -5131,9 +5309,9 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
-    render(); mailFromAddress();
+    render(); fromAddress(); setInterval(syncTick, 20000);
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.
     api('/api/health').then(function (h) {
       var bad = [];

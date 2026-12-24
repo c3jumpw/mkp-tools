@@ -3,8 +3,8 @@
   PURPOSE  Shows the digital team as small people in a Game Boy-style office. Each bot
            sits at its desk and works, sleeps or waves for help as its live state says;
            bots walk to the filing cabinets, the phones or the server rack for their
-           work, and two bots meet in the board room when one sends the other a
-           directive. MK walks the floor (tap or the pad) and opens any desk, room or
+           work, one walks to another's desk with a directive, and people who share a
+           meeting sit down in the small or the large boardroom. MK walks the floor (tap or the pad) and opens any desk, room or
            list with A. Every person and object is drawn here from a short spec on a
            16-pixel grid, so new bots look like the rest without new art (WORLD.md).
   DATA     app.js mounts it with an api: read-only views of what the office already
@@ -81,6 +81,15 @@
                     ahead; under reduced motion the cards open at once. MKCWorld.desk(canvas) is the close-up
                     over the cards on every layout: MK at his desk, Pia beside him, the pile shrinking.
                     Fix: the face in the text box was blank since v9 (two functions shared one name).
+    v11 2026-12-24  Two boardrooms and the daily sync (MK, Dec 24). The board room is the large boardroom (twelve
+                    seats and standing room); a small one with four seats, and one for MK, sits beside it, and the
+                    leads' offices are a little narrower to make the space. roomFor(n) picks the place: two meet
+                    at a desk, three or four in the small boardroom, five or more in the large one. Only real
+                    meetings show (worldApi().meetings()): the daily sync, always in the small boardroom, and
+                    assistants who work the same scheduled run. A directive is now a visit to a desk. Join (J, the
+                    small boardroom's screen or the Start menu) walks MK in and closes in on the table; app.js
+                    holds the sync. MKCWorld.room(canvas) is the close-up over its cards on every layout. A plate
+                    by each boardroom door says MEETING while it is in use.
 */
 (function () {
   'use strict';
@@ -99,7 +108,7 @@
   var DIRKEY = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3, s: 0, w: 1, a: 2, d: 3, S: 0, W: 1, A: 2, D: 3 };
   var KEYS = [['Arrows or WASD', 'walk; hold to keep walking'], ['Shift', 'run'], ['Enter, Space or E', 'A: open, talk, choose'],
     ['B or Q', 'B: Needs you; closes a talk or the menu'], ['1, 2, 3', 'pick a choice in a talk'], ['M', 'the Start menu'], ['G', 'go to a person'],
-    ['N', 'the map'], ['P', 'Mail day: page Pia'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
+    ['N', 'the map'], ['P', 'Mail day: page Pia'], ['J', 'the daily sync: walk into the small boardroom'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
   var BUTTONS = [['Pad', 'walk; the first press turns MK, holding walks on'], ['A', 'open what MK faces, talk, or press the dark choice'],
     ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'], ['Envelope', 'Mail day: page Pia, who brings what waits on you as cards'],
     ['Full screen', 'fill the screen, with the sheet beside the World'], ['Start', 'the menu: Needs you, Go to, the lists, My look, the map, controls']];
@@ -109,11 +118,11 @@
   var STYLE = { pa: 'long', ea: 'tail', maker: 'cap' };            // fixed looks for a few seats
   var ACC = { tech: 'glasses', plan: 'glasses', calls: 'headset', reports: 'tie' };
   var PAL = {
-    light: { floor: '#dcbf95', floorD: '#c8a67a', floorL: '#ead3ad', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3',
+    light: { floor: '#dcbf95', floorD: '#c8a67a', floorL: '#ead3ad', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3', small: '#e4d8ee', smallD: '#cfbfe0',
       rec: '#dde1e9', recD: '#c9ced9', wallT: '#46557f', wallTL: '#66769f', face: '#f4eee2', faceD: '#e0d7c5', base: '#8b7a62', mat: '#7d5a8c', wood: '#9a6a3e', woodL: '#bf8d5e',
       woodD: '#6f4b2a', metal: '#9aa4b8', metalL: '#c8cfdc', metalD: '#687188', dark: '#2a3247', screen: '#1d2738', glow: '#8fe0ff', bad: '#e5483a', good: '#38b26a', amber: '#e89a12',
       leaf: '#3f8f4a', leafL: '#66b86d', pot: '#b4643b', paper: '#fbfbf7', line: '#1b2133', shadow: 'rgba(20,25,40,.22)', pants: '#3b4256' },
-    dark: { floor: '#6e5a44', floorD: '#5a4936', floorL: '#7d6750', cpa: '#4c3442', cpaD: '#3e2a36', cea: '#27423f', ceaD: '#1e3532', board: '#333b53', boardD: '#2a3146',
+    dark: { floor: '#6e5a44', floorD: '#5a4936', floorL: '#7d6750', cpa: '#4c3442', cpaD: '#3e2a36', cea: '#27423f', ceaD: '#1e3532', board: '#333b53', boardD: '#2a3146', small: '#44375e', smallD: '#372c4e',
       rec: '#3b4151', recD: '#323746', wallT: '#121826', wallTL: '#262f45', face: '#3f4458', faceD: '#353a4c', base: '#23262f', mat: '#5c4068', wood: '#6e4a2c', woodL: '#8c613b',
       woodD: '#4b311c', metal: '#606a82', metalL: '#808aa3', metalD: '#434a5e', dark: '#151a26', screen: '#0d131d', glow: '#7fd6ff', bad: '#ff7464', good: '#5fdc8f', amber: '#ffc04d',
       leaf: '#2f6e39', leafL: '#47924f', pot: '#87492a', paper: '#e1e1d9', line: '#0a0d16', shadow: 'rgba(0,0,0,.38)', pants: '#2b3042' }
@@ -243,9 +252,9 @@
   /* ---------- objects: drawn once per palette, then reused ---------- */
   var ART = { // w, h and the offset above the object's first tile, in art pixels
     desk: [32, 24, -8], mkdesk: [32, 24, -8], chair: [16, 16, 0], plant: [16, 24, -8], shelf: [32, 24, -8], term: [16, 24, -8], sofa: [32, 16, 0],
-    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8], kiosk: [16, 24, -8]
+    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], stable: [48, 32, 0], agenda: [48, 16, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8], kiosk: [16, 24, -8]
   };
-  var SHADOWED = { desk: 1, mkdesk: 1, plant: 1, shelf: 1, term: 1, sofa: 1, table: 1, rack: 1, cooler: 1, cab: 1, tree: 1, kiosk: 1 };
+  var SHADOWED = { desk: 1, mkdesk: 1, plant: 1, shelf: 1, term: 1, sofa: 1, table: 1, stable: 1, rack: 1, cooler: 1, cab: 1, tree: 1, kiosk: 1 };
   var DRAW = {
     desk: function (c, P) {
       // the monitor's back, a rounded box; the mood light is drawn live at (3, 7)
@@ -313,6 +322,16 @@
       r(c, shade(P.woodL, 0.3), 1, 23, 62, 1);
       r(c, P.wood, 0, 24, 64, 4); r(c, shade(P.wood, -0.18), 0, 24, 64, 1); r(c, P.woodD, 3, 28, 3, 3); r(c, P.woodD, 58, 28, 3, 3);
       clip(c, [[0, 2], [63, 2], [0, 27], [63, 27], [1, 2], [62, 2], [0, 3], [63, 3]]); },
+    // the small boardroom's table: a round-cornered top with a runner in Pia's colour, three cups and a note
+    stable: function (c, P) {
+      r(c, P.woodD, 0, 2, 48, 23); r(c, P.woodL, 1, 3, 46, 20); r(c, shade(P.woodL, 0.2), 2, 3, 44, 1);
+      r(c, shade(P.pa, 0.35), 8, 11, 32, 4); r(c, shade(P.pa, 0.55), 8, 11, 32, 1);
+      r(c, P.paper, 6, 5, 6, 4); r(c, P.metalL, 7, 6, 4, 1); r(c, P.paper, 36, 5, 6, 4); r(c, P.metalL, 37, 6, 4, 1);
+      r(c, P.amber, 14, 6, 2, 2); r(c, P.c5, 32, 6, 2, 2); r(c, P.good, 27, 18, 2, 2); r(c, P.paper, 20, 17, 5, 4);
+      r(c, shade(P.woodL, 0.3), 1, 23, 46, 1);
+      r(c, P.wood, 0, 24, 48, 4); r(c, shade(P.wood, -0.18), 0, 24, 48, 1); r(c, P.woodD, 3, 28, 3, 3); r(c, P.woodD, 42, 28, 3, 3);
+      clip(c, [[0, 2], [47, 2], [0, 27], [47, 27], [1, 2], [46, 2], [0, 3], [47, 3]]); },
+    agenda: function (c, P) { r(c, P.dark, 0, 1, 48, 13); r(c, P.screen, 2, 2, 44, 10); r(c, P.metalD, 21, 14, 6, 2); }, // the words are drawn live
     rack: function (c, P) { r(c, P.dark, 1, 0, 14, 31); r(c, shade(P.dark, 0.14), 2, 1, 12, 29); for (var y = 3; y < 28; y += 5) r(c, P.metalD, 3, y, 10, 3); r(c, P.metalD, 2, 30, 12, 1); },
     cooler: function (c, P) { r(c, '#7cc4f2', 4, 0, 8, 9); r(c, '#a8dcff', 5, 1, 2, 6); clip(c, [[4, 0], [11, 0]]); r(c, P.metalL, 3, 9, 10, 14); r(c, P.metal, 3, 9, 10, 2); r(c, P.bad, 5, 13, 2, 2); r(c, P.c5, 9, 13, 2, 2); r(c, P.metalD, 4, 18, 8, 3); },
     cab: function (c, P) { r(c, P.metalD, 1, 0, 14, 23); r(c, P.metal, 2, 1, 12, 21); r(c, P.metalL, 2, 1, 12, 2); clip(c, [[1, 0], [14, 0]]); for (var i = 0; i < 3; i++) { r(c, P.metalD, 2, 7 + i * 7, 12, 1); r(c, P.metalL, 6, 3 + i * 7, 4, 1); r(c, P.paper, 4, 4 + i * 7, 8, 1); } },
@@ -325,22 +344,23 @@
 
   /* ---------- the map ---------- */
   /**
-   * The floor plan with R rows of desks: three offices across the top (Pia's, Sloane's, the board room), an
-   * open floor of eight desk columns (one spare desk at least: Help wanted), and the
+   * The floor plan with R rows of desks: four rooms across the top (Pia's, Sloane's, the small and the large
+   * boardroom), an open floor of eight desk columns (one spare desk at least: Help wanted), and the
    * records room, MK's desk and the Hanger's bay door along the bottom. X wall, w wall face, d door,
-   * p/e/b office carpets, r records floor, H bay door, . wood floor.
+   * p/e office carpets, s/b boardroom carpets, r records floor, H bay door, . wood floor.
    */
   function buildMap(R) {
     var w = 28, h = 15 + 3 * R, t = [], x, y;
     for (y = 0; y < h; y++) { t.push([]); for (x = 0; x < w; x++) t[y].push(y === 0 || y === h - 1 || x === 0 || x === w - 1 ? 'X' : '.'); }
-    for (x = 1; x < w - 1; x++) t[1][x] = x === 9 || x === 18 ? 'X' : 'w';
-    for (y = 2; y <= 7; y++) for (x = 1; x < w - 1; x++) t[y][x] = x === 9 || x === 18 ? 'X' : x < 9 ? 'p' : x < 18 ? 'e' : 'b';
-    for (x = 1; x < w - 1; x++) t[8][x] = x === 5 || x === 14 || x === 22 ? 'd' : 'X';
+    var wall = function (x) { return x === 7 || x === 14 || x === 20; };
+    for (x = 1; x < w - 1; x++) t[1][x] = wall(x) ? 'X' : 'w';
+    for (y = 2; y <= 7; y++) for (x = 1; x < w - 1; x++) t[y][x] = wall(x) ? 'X' : x < 7 ? 'p' : x < 14 ? 'e' : x < 20 ? 's' : 'b';
+    for (x = 1; x < w - 1; x++) t[8][x] = x === 3 || x === 12 || x === 17 || x === 24 ? 'd' : 'X';
     var ry = 10 + 3 * R;
     for (x = 1; x <= 9; x++) t[ry][x] = x === 4 ? 'd' : 'X';
     for (y = ry + 1; y <= ry + 3; y++) { t[y][9] = 'X'; for (x = 1; x <= 8; x++) t[y][x] = 'r'; }
     t[ry + 1][w - 1] = 'H'; t[ry + 2][w - 1] = 'H';
-    return { w: w, h: h, t: t, R: R, ry: ry, windows: [2, 6, 16, 20, 25] };
+    return { w: w, h: h, t: t, R: R, ry: ry, windows: [3, 4, 12, 15, 19, 22, 25] };
   }
 
   /* ---------- the world ---------- */
@@ -391,23 +411,31 @@
     function add(id, kind, x, y, w, h, o) { var ob = Object.assign({ id: id, kind: kind, x: x, y: y, w: w || 1, h: h || 1, solid: true }, o || {}); objs.push(ob); return ob; }
     // Pia's office
     add('shelf', 'shelf', 1, 2, 2, 1, { open: 'tools', label: 'Tool shelf', hint: '' });
-    add('plan', 'term', 7, 2, 1, 1, { open: 'plan', label: 'Mission Control', hint: "Pia's plan, habits and money. A opens it." });
-    add('plant-p', 'plant', 8, 2);
-    add('sofa', 'sofa', 1, 6, 2, 1, { label: 'Sofa', hint: 'Somewhere to think.' });
+    add('plan', 'term', 5, 2, 1, 1, { open: 'plan', label: 'Mission Control', hint: "Pia's plan, habits and money. A opens it." });
+    add('plant-p', 'plant', 6, 2);
+    add('sofa', 'sofa', 5, 6, 2, 1, { label: 'Sofa', hint: 'Somewhere to think.' });
     // Sloane's office
-    add('todos', 'board', 11, 1, 2, 1, { wall: true, open: 'todos', label: 'To-dos', hint: 'Your to-do list. A opens it.' });
-    add('clock', 'clock', 14, 1, 1, 1, { wall: true, label: 'Clock', hint: 'Eastern time.' });
-    add('org', 'chart', 16, 1, 1, 1, { wall: true, open: 'org', label: 'Team chart', hint: 'Who reports to whom. A opens it.' });
-    add('plant-e', 'plant', 17, 2);
-    // the board room
-    add('hub', 'tv', 22, 1, 2, 1, { wall: true, open: 'hub', label: 'Live activity', hint: "The team's feed and run board. A opens it." });
-    add('table', 'table', 21, 4, 4, 2, { open: 'hub', label: 'Board room', hint: 'Two bots meet here when one sends the other a directive.' });
-    add('plant-b1', 'plant', 19, 2); add('plant-b2', 'plant', 26, 2);
-    W.meet = [];
-    for (var i = 0; i < 4; i++) { W.meet.push({ x: 21 + i, y: 3, dir: 0, sit: true }); W.meet.push({ x: 21 + i, y: 6, dir: 1, sit: false }); }
-    W.meet.forEach(function (s, k) { s.chair = add('mchair' + k, 'chair', s.x, s.y, 1, 1, { solid: false, decor: true, seat: s }); });
+    add('todos', 'board', 8, 1, 2, 1, { wall: true, open: 'todos', label: 'To-dos', hint: 'Your to-do list. A opens it.' });
+    add('clock', 'clock', 10, 1, 1, 1, { wall: true, label: 'Clock', hint: 'Eastern time.' });
+    add('org', 'chart', 11, 1, 1, 1, { wall: true, open: 'org', label: 'Team chart', hint: 'Who reports to whom. A opens it.' });
+    add('plant-e', 'plant', 13, 2);
+    // the small boardroom: four seats round a table, and MK's in the middle of the near side
+    add('agenda', 'agenda', 16, 1, 3, 1, { wall: true, open: 'sync', label: 'Daily sync', hint: 'Pia and Sloane meet here each weekday morning. A opens it.' });
+    add('stable', 'stable', 16, 4, 3, 2, { open: 'sync', label: 'Small boardroom', hint: 'Meetings of three or four, and the daily sync.' });
+    // the large boardroom: twelve seats, and standing room for the rest of the team
+    add('hub', 'tv', 23, 1, 2, 1, { wall: true, open: 'hub', label: 'Live activity', hint: "The team's feed and run board. A opens it." });
+    add('table', 'table', 22, 4, 4, 2, { open: 'hub', label: 'Large boardroom', hint: 'Meetings of five or more. Two assistants meet at a desk instead.' });
+    add('plant-b1', 'plant', 21, 2); add('plant-b2', 'plant', 26, 2);
+    var spot = function (x, y, dir, sit) { return { x: x, y: y, dir: dir, sit: sit !== false }; };
+    W.halls = {
+      small: [spot(16, 3, 0), spot(18, 3, 0), spot(16, 6, 1), spot(18, 6, 1), spot(17, 6, 1)], // the last one is MK's
+      large: [spot(22, 3, 0), spot(25, 3, 0), spot(22, 6, 1), spot(25, 6, 1), spot(21, 4, 3), spot(26, 4, 2), spot(23, 3, 0), spot(24, 3, 0), spot(23, 6, 1), spot(24, 6, 1), spot(21, 5, 3), spot(26, 5, 2)],
+      stand: [spot(22, 7, 1, false), spot(23, 7, 1, false), spot(25, 7, 1, false), spot(26, 7, 1, false), spot(21, 7, 1, false), spot(22, 2, 0, false), spot(25, 2, 0, false), spot(23, 2, 0, false), spot(24, 2, 0, false)]
+    };
+    W.meet = W.halls.small.concat(W.halls.large, W.halls.stand); W.gath = {}; W.laid = true;
+    W.halls.small.concat(W.halls.large).forEach(function (s, k) { s.chair = add('mchair' + k, 'chair', s.x, s.y, 1, 1, { solid: false, decor: true, seat: s }); });
     // leads' desks
-    [['pa', 4, 4], ['ea', 13, 4]].forEach(function (d) {
+    [['pa', 3, 4], ['ea', 10, 4]].forEach(function (d) {
       var t = leads.filter(function (x) { return x.code === d[0]; })[0];
       var desk = add('desk-' + d[0], 'desk', d[1], d[2], 2, 1, { owner: d[0], plate: t ? plate(t.name) : '' });
       seats[d[0]] = { x: d[1], y: d[2] - 1, ox: 8, desk: desk };
@@ -470,7 +498,7 @@
   }
   /** MK's look: the ME spec with any choices made in My look on this device. */
   function meSpec() { var o = {}; try { o = JSON.parse(localStorage.getItem('mkc-world-me') || '{}') || {}; } catch (e) { o = {}; } return Object.assign({}, ME, o); }
-  function home(a) { a.job = null; a.path = []; a.tx = a.home.x; a.ty = a.home.y; a.px = a.tx * T; a.py = a.ty * T; a.seated = true; a.ox = a.home.ox; a.sitDir = 0; a.dir = 0; a.carry = false; a.moved = 0; }
+  function home(a) { a.job = null; a.gid = null; a.fast = 0; a.path = []; a.tx = a.home.x; a.ty = a.home.y; a.px = a.tx * T; a.py = a.ty * T; a.seated = true; a.ox = a.home.ox; a.sitDir = 0; a.dir = 0; a.carry = false; a.moved = 0; }
 
   /** A sign that slides in at the top left. Under reduced motion nothing redraws by itself, so it clears itself. */
   function banner(t) {
@@ -494,16 +522,22 @@
   }
   /** The LED ticker on the corridor wall: one line at a time, a new one every 5 seconds. */
   function drawTicker(c, now) {
-    var P = W.P, list = W.tick || [['MKC OFFICE', 0]], m = list[W.quick ? 0 : Math.floor(now / 5000) % list.length], str = m[0].slice(0, 29), x0 = 6 * T + 4, w = 120, y = 8 * T + 6;
+    var P = W.P, list = W.tick || [['MKC OFFICE', 0]], m = list[W.quick ? 0 : Math.floor(now / 5000) % list.length], str = m[0].slice(0, 29), x0 = 4 * T + 4, w = 120, y = 8 * T + 6;
     r(c, P.line, x0 - 1, y, w + 2, 9); r(c, P.dark, x0, y + 1, w, 7);
     text(c, str, x0 + Math.round((w - (str.length * 4 - 1)) / 2), y + 2, m[1] === 2 ? P.bad : m[1] === 3 ? P.glow : P.amber);
+  }
+  /** The plate beside a boardroom's door: its name, or MEETING in amber while it is in use. */
+  function doorPlate(c, x, room, name) {
+    var on = hallBusy(room) || (room === 'small' && W.scene && W.scene.kind === 'sync'), s = on ? 'MEETING' : name, X = x * T + 1, y = 8 * T + 6;
+    r(c, W.P.line, X - 1, y, 31, 9); r(c, W.P.dark, X, y + 1, 29, 7); text(c, s, X + Math.round((29 - (s.length * 4 - 1)) / 2), y + 2, on ? W.P.amber : W.P.metalL);
   }
   /** The name of the room a tile is in, for the sign that slides in when MK enters it. */
   function roomOf(x, y) {
     var ch = tileAt(x, y), nm = function (k) { var b = W.byCode && W.byCode[k]; return b ? plate(b.name) : ''; };
     if (ch === 'p') return (nm('pa') || 'PIA') + "'S OFFICE";
     if (ch === 'e') return (nm('ea') || 'SLOANE') + "'S OFFICE";
-    if (ch === 'b') return 'BOARD ROOM';
+    if (ch === 's') return 'SMALL BOARDROOM';
+    if (ch === 'b') return 'LARGE BOARDROOM';
     if (ch === 'r') return 'RECORDS ROOM';
     if (ch === '.') return y >= W.map.ry ? 'FRONT DESK' : 'OPEN FLOOR';
     return '';
@@ -554,21 +588,23 @@
   }
   function arrive(a) {
     var j = a.job;
-    if (W.scene && (a === W.me || (j && j.mail))) { mailArrive(a); return; }
+    if (W.scene && W.scene.kind === 'sync') { if (a === W.me) { syncSat(); return; } }
+    else if (W.scene && (a === W.me || (j && j.mail))) { mailArrive(a); return; }
     if (a === W.me) {
       var rm = roomOf(a.tx, a.ty); if (rm && rm !== W.room) { if (W.room) banner(rm); W.room = rm; }
       W.target = null;
       try { localStorage.setItem('mkc-world-pos', JSON.stringify([a.tx, a.ty, a.dir])); } catch (e) { /* this device only */ } if (W.pending) { var th = W.pending; W.pending = null; faceToward(a, th.tiles); use(th); } else showFacing(); return; }
     if (!j) return;
     if (j.phase === 'go') {
-      j.phase = 'stay'; a.wait = j.stay; faceToward(a, j.tiles);
+      j.phase = 'stay'; a.wait = j.stay; a.fast = 0; faceToward(a, j.tiles);
+      if (j.spot) a.dir = j.spot.dir;
       if (j.seat) { a.seated = !!j.seat.sit; a.sitDir = j.seat.dir; a.dir = j.seat.dir; a.ox = 0; }
       if (j.emote) a.bubble = j.emote;
     } else if (j.phase === 'back') { home(a); }
   }
   function goHome(a) {
     var j = a.job; if (!j) return;
-    j.phase = 'back'; a.bubble = ''; a.seated = false; a.sitDir = 0; a.carry = !!j.carryBack; a.moved = 0;
+    j.phase = 'back'; a.gid = null; a.bubble = ''; a.seated = false; a.sitDir = 0; a.carry = !!j.carryBack; a.moved = 0;
     a.path = route(a.tx, a.ty, goalMap([[a.home.x, a.home.y]])) || [];
     if (!a.path.length) home(a);
   }
@@ -588,21 +624,60 @@
     return out;
   }
   function ambient(now) {
-    var away = W.bots.filter(function (a) { return a.job; }).length; if (away >= 2) return;
-    var pool = W.bots.filter(function (a) { return !a.job && (a.mood === 'idle' || a.mood === 'work') && now - (a.lastJob || 0) > 45000; });
+    var away = W.bots.filter(function (a) { return a.job && !a.gid; }).length; if (away >= 2) return;
+    var pool = W.bots.filter(function (a) { return !a.job && !a.gid && (a.mood === 'idle' || a.mood === 'work') && now - (a.lastJob || 0) > 45000; });
     if (!pool.length) return;
     var a = pool[Math.floor(Math.random() * pool.length)], opts = errandsFor(a), e = opts[Math.floor(Math.random() * opts.length)];
     if (e) errand(a, e[0], e[1] + Math.random() * 1200, e[2]);
   }
-  /** Two bots meet at the board-room table: one sits on the far side, the other stands across from them. */
-  function meet(A, B) {
-    var free = []; for (var i = 0; i < 4; i++) if (!W.meet[i * 2].used) free.push(i);
-    if (!free.length) return;
-    var i0 = free[0], top = W.meet[i0 * 2], bot = W.meet[i0 * 2 + 1], stay = 26000 + Math.random() * 12000;
-    [[A, top], [B, bot]].forEach(function (p) {
-      var a = p[0], s = p[1], g = goalMap([[s.x, s.y]]), path = route(a.tx, a.ty, g); if (!path) return;
-      s.used = a.code; a.job = { tiles: [[s.x, s.y + (s.dir === 0 ? 1 : -1)]], stay: stay, phase: 'go', seat: s, emote: '.' };
-      a.seated = false; a.ox = 0; a.path = path; a.moved = 0; a.lastJob = Date.now();
+  /** Where n people meet (WORLD.md §18): two at a desk, three or four in the small boardroom, five or more in the large one. */
+  function roomFor(n) { return n >= 5 ? 'large' : n >= 3 ? 'small' : 'desk'; }
+  /** One assistant takes something to another: it walks over and they talk at that desk for half a minute. */
+  function deskMeet(A, B) {
+    var stay = 26000 + Math.random() * 12000;
+    if (B.job || B.gid || !errand(A, tilesOf(B.home.desk), stay, { emote: '.' })) return;
+    B.flash = { emote: '.', until: Date.now() + A.path.length * 250 + stay };
+  }
+  function hallBusy(room) { return Object.keys(W.gath).some(function (k) { return W.gath[k].room === room; }); }
+  /** Send one person to a seat (or a standing place): on foot, or straight there when the meeting is already going. */
+  function takeSeat(a, s, gid, placed) {
+    freeMeetSeat(a); s.used = a.code; a.gid = gid; a.bubble = ''; a.carry = false;
+    a.job = { gid: gid, tiles: [[s.x + DX[s.dir], s.y + DY[s.dir]]], stay: 1e12, phase: 'go', spot: s, seat: s.sit ? s : null };
+    var p = placed ? null : route(a.tx, a.ty, goalMap([[s.x, s.y]]));
+    a.seated = false; a.ox = 0; a.moved = 0; a.lastJob = Date.now(); a.path = p || [];
+    if (!p) { a.tx = s.x; a.ty = s.y; a.px = s.x * T; a.py = s.y * T; }
+    if (!a.path.length) arrive(a);
+  }
+  /**
+   * The meetings going on now, from worldApi().meetings(): [{ id, kind, codes, from }]. Each gets a place by its size;
+   * the daily sync always has the small boardroom. A meeting that is no longer on the list is over, and people go home.
+   */
+  function holdMeetings(list) {
+    if (W.scene) return;
+    var live = {}, laid = W.laid; W.laid = false; list.forEach(function (m) { live[m.id] = true; });
+    Object.keys(W.gath).forEach(function (id) { if (!live[id]) adjourn(id); });
+    list.slice().sort(function (a, b) { return (b.kind === 'sync') - (a.kind === 'sync'); }).forEach(function (m) {
+      if (W.gath[m.id]) return;
+      var who = m.codes.map(function (k) { return W.byCode[k]; }).filter(function (a) { return a && !a.gid && !/sleep|build/.test(a.mood) && !(a.job && a.job.mail); });
+      if (who.length < 2) return;
+      var room = m.kind === 'sync' ? 'small' : roomFor(who.length), placed = W.quick || laid || Date.now() - m.from > 60000;
+      if (room !== 'desk' && hallBusy(room)) { if (m.kind === 'sync') Object.keys(W.gath).forEach(function (k) { if (W.gath[k].room === 'small') adjourn(k); }); else if (room === 'small' && !hallBusy('large')) room = 'large'; else return; }
+      W.gath[m.id] = { id: m.id, kind: m.kind, room: room, codes: who.map(function (a) { return a.code; }) };
+      if (room !== 'desk') {
+        var seats = (room === 'small' ? W.halls.small.slice(0, 4) : W.halls.large.concat(W.halls.stand)).filter(function (s) { return !s.used; });
+        who.forEach(function (a, i) { if (seats[i]) takeSeat(a, seats[i], m.id, placed); });
+        return;
+      }
+      // two: the first keeps their chair, the other comes over
+      var host = who[0], near = standFor(tilesOf(host.home.desk), seatKeys())[0]; if (host.job) home(host); host.gid = m.id;
+      if (near) { takeSeat(who[1], { x: near[0], y: near[1], dir: 0, sit: false }, m.id, placed); who[1].job.spot = null; who[1].job.tiles = tilesOf(host.home.desk); faceToward(who[1], who[1].job.tiles); }
+    });
+  }
+  function adjourn(id) {
+    var g = W.gath[id]; if (!g) return; delete W.gath[id];
+    g.codes.forEach(function (k) {
+      var a = W.byCode[k]; if (!a || a.gid !== id) return; a.gid = null;
+      if (a.job && a.job.gid === id) { freeMeetSeat(a); if (W.quick) home(a); else goHome(a); }
     });
   }
   function freeMeetSeat(a) { W.meet.forEach(function (s) { if (s.used === a.code) s.used = null; }); }
@@ -635,7 +710,7 @@
       var td = W.today.filter(function (x) { return x.bot === a.code; });
       a.today = [td.filter(function (x) { return DONE.test(x.state); }).length, td.length];
       a.state = W.api.stateLabel(st) || ''; a.said = h && h.said ? String(h.said) : (last ? String(last.what || '') : '');
-      if ((a.mood === 'sleep' || a.mood === 'build') && a.job && a.job.phase !== 'back') { freeMeetSeat(a); goHome(a); }
+      if ((a.mood === 'sleep' || a.mood === 'build') && a.job && a.job.phase !== 'back' && !W.scene) { freeMeetSeat(a); goHome(a); }
     });
     W.tick = ticker(now);
     if (!W.quick) {
@@ -644,10 +719,12 @@
         var age = now - Date.parse(d.created_at); if (!(age >= 0 && age < 30 * 60000)) return;
         var A = W.byCode[d.from_who], B = W.byCode[d.audience];
         W.met[d.id] = true;
-        if (!A || !B || A === B || A.job || B.job || /sleep|build/.test(A.mood + B.mood)) return;
-        meet(A, B);
+        if (!A || !B || A === B || A.job || A.gid || B.job || /sleep|build/.test(A.mood + B.mood)) return;
+        deskMeet(A, B);
       });
     }
+    W.syncNow = W.api.sync ? W.api.sync() : null;
+    holdMeetings(W.api.meetings ? W.api.meetings() : []);
     var dk = W.P.scheme + '|' + skyOf(hr); if (dk !== W.bgKey) drawBackground();
     lights();
     updateNav(); if (!W.dialog) showFacing(true);
@@ -665,7 +742,7 @@
       if (W.quick) setTimeout(function () { if (W.card && W.card.name === nm) { W.card = null; if (W.on) draw(performance.now()); } }, 4000);
     }
     if (W.quick && W.on) { draw(performance.now()); setTimeout(function () { if (W.on) draw(performance.now()); }, 5200); }
-    if (W.quick || !W.on || a.job || a.mood === 'sleep') return;
+    if (W.quick || !W.on || a.job || a.gid || a.mood === 'sleep') return;
     if (row.kind === 'done') { var lead = W.byCode[a.t.lead]; if (lead) errand(a, tilesOf(lead.home.desk), 2400, { emote: '.' }); }
     else if (row.kind === 'draft') errand(a, [].concat.apply([], objectById('tray').map(tilesOf)), 2000, { emote: '!' });
     else if (row.kind === 'start' && a.code === 'ea') errand(a, [].concat.apply([], objectById('hub').map(tilesOf)), 4200, { emote: '.' });
@@ -683,8 +760,8 @@
         r(c, P.floor, X, Y, T, T);
         for (var k = 0; k < 4; k++) { r(c, P.floorL, X, Y + k * 4, T, 1); r(c, P.floorD, X, Y + k * 4 + 3, T, 1); r(c, P.floorD, X + (k * 7 + x * 5 + y * 3) % 16, Y + k * 4 + 1, 1, 2); }
         if (ch === 'd') { r(c, P.mat, X + 2, Y + 3, 12, 10); r(c, shade(P.mat, 0.18), X + 3, Y + 4, 10, 1); }
-      } else if (ch === 'p' || ch === 'e' || ch === 'b') {
-        var base = ch === 'p' ? P.cpa : ch === 'e' ? P.cea : P.board, dot = ch === 'p' ? P.cpaD : ch === 'e' ? P.ceaD : P.boardD;
+      } else if (ch === 'p' || ch === 'e' || ch === 's' || ch === 'b') {
+        var base = { p: P.cpa, e: P.cea, s: P.small, b: P.board }[ch], dot = { p: P.cpaD, e: P.ceaD, s: P.smallD, b: P.boardD }[ch];
         r(c, base, X, Y, T, T); c.fillStyle = dot;
         for (var j = 0; j < T; j += 4) for (var i = (j % 8 ? 2 : 0); i < T; i += 4) c.fillRect(X + i, Y + j, 1, 1);
       } else if (ch === 'r') {
@@ -709,7 +786,7 @@
     // daylight through the office windows, falling on the carpet below (warm at dusk, none at night)
     if (sky !== 'night') {
       c.save(); c.globalAlpha = sky === 'day' ? 0.16 : 0.13; c.fillStyle = sky === 'day' ? '#fff8dc' : '#ffb27a';
-      m.windows.forEach(function (wx) { for (var k = 0; k < 34; k++) { var X0 = wx * T + 2 + Math.floor(k / 3), w0 = 12 + Math.floor(k / 4); c.fillRect(X0, 2 * T + k, w0, 1); } });
+      m.windows.forEach(function (wx) { var end = wx; while (m.t[2][end] !== 'X') end++; for (var k = 0; k < 34; k++) { var X0 = wx * T + 2 + Math.floor(k / 3), w0 = Math.min(12 + Math.floor(k / 4), end * T - X0); if (w0 > 0) c.fillRect(X0, 2 * T + k, w0, 1); } }); // it stops at the wall
       c.restore();
     }
     // a rug under each team's desks, with its lead's name
@@ -726,7 +803,7 @@
     W.bgKey = P.scheme + '|' + sky;
     // the minimap's base: one 2x2 block per tile
     var mm = W.mini0 || (W.mini0 = canvas(1, 1)); mm.width = m.w * 2; mm.height = m.h * 2; var mc = mm.getContext('2d');
-    var MC = { X: P.wallT, w: P.wallT, H: P.amber, p: P.cpaD, e: P.ceaD, b: P.boardD, r: P.recD, '.': P.floorD, d: P.floorD };
+    var MC = { X: P.wallT, w: P.wallT, H: P.amber, p: P.cpaD, e: P.ceaD, s: P.smallD, b: P.boardD, r: P.recD, '.': P.floorD, d: P.floorD };
     for (var yy = 0; yy < m.h; yy++) for (var xx = 0; xx < m.w; xx++) r(mc, W.block[yy * m.w + xx] ? P.woodD : MC[m.t[yy][xx]] || P.floorD, xx * 2, yy * 2, 2, 2);
   }
   function camera() {
@@ -738,15 +815,17 @@
   function seatEmpty(ob) {
     return !W.bots.some(function (a) {
       if (!a.seated) return false;
-      if (ob.seat) return a.job && a.job.seat === ob.seat;
+      if (ob.seat) return a.job && a.job.seat === ob.seat && ob.seat.dir === 0;
       return !a.job && a.home.x === ob.x && a.home.y === ob.y;
     });
   }
+  /** Somebody sits on this boardroom seat with their back to us: draw() puts the chair's back in front of them. */
+  function seatTaken(s) { return W.me.seat === s || W.bots.some(function (a) { return a.seated && a.job && a.job.seat === s; }); }
   function drawObj(c, ob, now) {
     var P = W.P;
     if (ob.id === 'hanger') { var lit = W.gateN && (W.quick || Math.floor(now / 500) % 2); r(c, lit ? P.amber : shade(P.amber, -0.65), W.map.w * T - 5, ob.y * T - 6, 2, 2); return; }
     if (!ob.kind) return;
-    if (ob.kind === 'chair' && !seatEmpty(ob)) return;
+    if (ob.kind === 'chair' && (!seatEmpty(ob) || (ob.seat && ob.seat.dir === 1 && seatTaken(ob.seat)))) return;
     var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
     if (!ob.wall && SHADOWED[ob.kind]) { var bw = a[0] - 4, by = Y + a[1] - 1; r(c, P.shadow, X + 4, by - 1, bw - 4, 1); r(c, P.shadow, X + 2, by, bw, 2); r(c, P.shadow, X + 4, by + 2, bw - 4, 1); }
     c.drawImage(img, X, Y);
@@ -775,6 +854,9 @@
       var runs = W.today || [], pitch = runs.length > 27 ? 2 : 3, per = Math.floor(27 / pitch) + 1;
       runs.slice(-per * 3).forEach(function (x, k) { r(c, runColor(x.state, now), X + 3 + (k % per) * pitch, Y + 3 + Math.floor(k / per) * 3, 2, 2); });
       if (!runs.length) r(c, P.glow, X + 4, Y + 6, 4, 1);
+    } else if (ob.kind === 'agenda') {
+      var sy = W.syncNow || {}, st = sy.state || 'none', lab = st === 'now' ? 'SYNC NOW' : st === 'next' ? 'SYNC ' + String(sy.time || '').replace(/ ?[AP]M$/i, '') : st === 'ready' || st === 'skipped' ? 'NOTES IN' : st === 'joined' ? 'SYNC DONE' : 'NO SYNC';
+      text(c, lab, X + 24 - Math.round((lab.length * 4 - 1) / 2), Y + 5, st === 'now' ? (blink || W.quick ? P.amber : shade(P.amber, -0.35)) : st === 'joined' ? P.good : P.glow);
     } else if (ob.kind === 'clock') {
       var d = new Date(), hh = (W.hour == null ? d.getHours() : W.hour) % 12, mm = d.getMinutes(), cx = X + 8, cy = Y + 7;
       var ha = (hh + mm / 60) / 12 * Math.PI * 2, ma = mm / 60 * Math.PI * 2, k;
@@ -809,8 +891,13 @@
     c.drawImage(a.sheet, POSES.indexOf(pose) * T, dir * PH, T, PH, p.x, p.y - (PH - T), T, PH);
     c.globalAlpha = 1;
   }
+  /** In a meeting one person speaks at a time, a few seconds each, in turn. */
+  function speaker(a, now) {
+    var g = W.gath[a.gid], who = g ? g.codes : ['pa', 'ea']; if (!a.seated && !(a.job && a.job.phase === 'stay')) return '';
+    return who[W.quick ? 0 : Math.floor(now / 3600) % who.length] === a.code ? '.' : '';
+  }
   function drawEmote(c, a, now) {
-    var e = a.flash && a.flash.until > Date.now() ? a.flash.emote : a.job && a.job.mail ? '' : (a.bubble || a.emote); if (!e) return;
+    var e = a.flash && a.flash.until > Date.now() ? a.flash.emote : a.job && a.job.mail ? '' : a.gid ? speaker(a, now) : (a.bubble || a.emote); if (!e) return;
     var P = W.P, p = posOf(a), x = p.x + 4, y = p.y - 15 - (W.quick ? 0 : Math.floor(now / 420 + a.seed) % 2);
     var bg = e === 'x' ? P.bad : e === '!' ? P.amber : P.paper, fg = e === 'x' || e === '!' ? '#ffffff' : P.metalD;
     r(c, P.line, x + 2, y, 5, 1); r(c, P.line, x + 1, y + 1, 7, 1); r(c, P.line, x, y + 2, 9, 5); r(c, P.line, x + 1, y + 7, 7, 1); r(c, P.line, x + 2, y + 8, 5, 1); r(c, P.line, x + 4, y + 9, 1, 1);
@@ -829,12 +916,13 @@
       list.push({ z: ob.wall ? -1 : (ob.y + ob.h) * T, ob: ob });
     });
     W.bots.concat([W.me]).forEach(function (a) { list.push({ z: a.py + T + (a.seated ? 5 : 0) + 0.5, a: a }); });
+    W.halls.small.concat(W.halls.large).forEach(function (s) { if (s.dir === 1 && seatTaken(s)) list.push({ z: s.y * T + T + 6, back: s }); });
     list.sort(function (p, q) { return p.z - q.z; });
     c.save(); c.translate(-cam.x, -cam.y);
-    list.forEach(function (it) { if (it.ob) drawObj(c, it.ob, now); else drawActor(c, it.a, now); });
+    list.forEach(function (it) { if (it.back) c.drawImage(art('chair'), it.back.x * T, it.back.y * T + 7); else if (it.ob) drawObj(c, it.ob, now); else drawActor(c, it.a, now); });
     if (W.shade) c.drawImage(W.shade, cam.x, cam.y, vw, vh, cam.x, cam.y, vw, vh);
-    drawTicker(c, now);
-    W.bots.forEach(function (a) { drawEmote(c, a, now); if (a.speech && a.speech.until > Date.now()) drawSpeech(c, a); else if (!a.seated) drawTag(c, a); });
+    drawTicker(c, now); doorPlate(c, 18, 'small', 'SMALL'); doorPlate(c, 25, 'large', 'LARGE');
+    W.bots.forEach(function (a) { drawEmote(c, a, now); if (a.speech && a.speech.until > Date.now()) drawSpeech(c, a); else if (!a.seated && !(a.gid && a.job && a.job.phase === 'stay')) drawTag(c, a); });
     if (W.target && W.me.path.length) { var tx0 = W.target[0] * T, ty0 = W.target[1] * T, o = W.quick ? 0 : Math.floor(now / 250) % 2; [[0, 0], [12, 0], [0, 12], [12, 12]].forEach(function (q) { r(c, W.P.amber, tx0 + q[0] + (q[0] ? -o : o), ty0 + q[1] + (q[1] ? 3 - o : o), 4, 1); r(c, W.P.amber, tx0 + q[0] + (q[0] ? 3 - o : o), ty0 + q[1] + (q[1] ? -o : o), 1, 4); }); }
     // a small marker on the tile MK faces when something can be opened there
     var f = facing(); if (f && !W.me.path.length) { var mx = (W.me.tx + DX[W.me.dir]) * T, my = (W.me.ty + DY[W.me.dir]) * T; r(c, W.P.amber, mx + 6, my - 2 + (W.quick ? 0 : Math.floor(now / 300) % 2), 4, 2); r(c, W.P.amber, mx + 7, my + (W.quick ? 2 : 2 + Math.floor(now / 300) % 2), 2, 1); }
@@ -893,7 +981,7 @@
     var dark = lamp ? (W.quiet ? 0.14 : 0) : W.quiet ? 0.58 : sky === 'night' ? 0.44 : sky === 'dusk' ? 0.2 : 0;
     if (dark) {
       var warm = '#ffd98a';
-      if (!W.quiet) { [3, 9, 15, 21].forEach(function (x) { L.push([x * T + 8, 9 * T + 8, 30, warm]); L.push([x * T + 8, (12 + 3 * (m.R - 1)) * T + 8, 30, warm]); }); [[4.5, 4.5], [13.5, 4.5], [22.5, 4.5]].forEach(function (p) { L.push([p[0] * T, p[1] * T, 40, warm]); }); }
+      if (!W.quiet) { [3, 9, 15, 21].forEach(function (x) { L.push([x * T + 8, 9 * T + 8, 30, warm]); L.push([x * T + 8, (12 + 3 * (m.R - 1)) * T + 8, 30, warm]); }); [[3.5, 4.5], [10.5, 4.5], [17.5, 4.5], [24, 4.5]].forEach(function (p) { L.push([p[0] * T, p[1] * T, 40, warm]); }); }
       W.objs.forEach(function (ob) {
         if (ob.kind === 'desk' && ob.owner && W.byCode[ob.owner]) {
           var md = W.byCode[ob.owner].mood;
@@ -904,7 +992,7 @@
         else if (ob.kind === 'term') L.push([ob.x * T + 8, ob.y * T - 2, 15, P.good]);
         else if (ob.kind === 'kiosk') L.push([ob.x * T + 8, ob.y * T - 2, 12, P.glow]);
         else if (ob.kind === 'rack') L.push([ob.x * T + 8, ob.y * T + 14, 13, P.good]);
-        else if (ob.kind === 'tv') L.push([ob.x * T + 16, ob.y * T + 14, 20, P.glow]);
+        else if (ob.kind === 'tv' || ob.kind === 'agenda') L.push([ob.x * T + ob.w * 8, ob.y * T + 14, 20, P.glow]);
         else if (ob.id === 'hanger' && W.gateN) L.push([m.w * T - 6, ob.y * T - 4, 16, P.amber]);
       });
     }
@@ -950,6 +1038,7 @@
       var ks = Object.keys(tl).sort(function (p, q) { return tl[q] - tl[p] || p.localeCompare(q); });
       sub = (ks.length ? 'The team uses ' + ks.length + ' tools. Most used: ' + ks.slice(0, 5).map(function (k) { return k + ' (' + tl[k] + ')'; }).join(', ') + '.' : 'No tools are listed on the team yet.') + ' A opens the tool shortcuts.';
     }
+    if (ob.open === 'sync' && W.syncNow && W.syncNow.line) sub = W.syncNow.line + ' A opens it.';
     if (ob.id === 'hanger' && W.gateN) sub = W.gateN + (W.gateN === 1 ? ' ask waits' : ' asks wait') + ' at the gate. A opens the Hanger.';
     if (ob.id === 'tray') sub = W.needN ? W.needN + ' waiting' + (W.needUrgent ? ', some urgent' : '') + '. A opens Needs you.' : 'Nothing waits on you. A opens Needs you.';
     if (ob.id === 'cabinet' || ob.id === 'phones') {
@@ -1097,7 +1186,7 @@
     W.raf = 0;
     if (!W.on || document.hidden || W.visible === false) return;
     var dt = Math.min(100, now - (W.last || now)); W.last = now;
-    if (W.scene) mailTick(now, dt);
+    if (W.scene) { if (W.scene.kind === 'sync') syncTick(now, dt); else mailTick(now, dt); }
     if (!W.quick && now > (W.nextAmbient || 0)) { if (W.nextAmbient) ambient(Date.now()); W.nextAmbient = now + 9000 + Math.random() * 14000; }
     W.bots.concat([W.me]).forEach(function (a) { move(a, dt); });
     var me = W.me;
@@ -1149,7 +1238,7 @@
     // MK takes his chair, quickly from wherever he is
     var mp = route(me.tx, me.ty, goalMap([seat])) || []; me.path = mp; me.moved = 0; me.fast = Math.max(2, mp.length * 250 / 1500); if (!mp.length) mailArrive(me);
     // Pia leaves whatever she was doing
-    freeMeetSeat(pia); pia.path = []; pia.bubble = ''; pia.job = { mail: true, tiles: [seat], stay: 1e9, phase: 'wait' };
+    freeMeetSeat(pia); pia.gid = null; pia.path = []; pia.bubble = ''; pia.job = { mail: true, tiles: [seat], stay: 1e9, phase: 'wait' };
     pia.flash = { emote: '!', until: Date.now() + 900 };
     var goals = walkable(beside[0], beside[1]) ? [beside] : standFor([seat], null);
     sc.path = route(pia.tx, pia.ty, goalMap(goals)) || [];
@@ -1189,11 +1278,102 @@
   function mailEnd() {
     var sc = W.scene; if (!sc) return; W.scene = null;
     W.screen.style.height = ''; W.screen.style.alignItems = '';
+    if (sc.kind === 'sync') { syncLeave(sc); return; }
     var me = W.me, pia = W.byCode.pa, tray = objectById('tray')[0]; // the floor may have grown since
     me.path = []; me.tx = tray ? tray.x : sc.seat[0]; me.ty = tray ? tray.y + 1 : sc.seat[1]; me.px = me.tx * T; me.py = me.ty * T; me.seated = false; me.ox = 0; me.fast = 0; me.dir = 1;
     if (pia) { pia.speech = null; pia.carry = false; pia.fast = 0; if (pia.job && pia.job.mail) { if (sc.here) { delete pia.job.mail; goHome(pia); } else home(pia); } }
     if (!W.on) return;
     fit(); showFacing(); if (W.quick) draw(performance.now()); else kick();
+  }
+
+  /* ---------- the daily sync: MK walks into the small boardroom ---------- */
+  /**
+   * MK goes to his seat in the small boardroom while Pia and Sloane take theirs (or already sit there), the view on
+   * him; once all three sit, the view closes in on the table and app.js opens the sync. The same steps, skip and
+   * time limit as Mail day (mailDone, mailZoom, mailEnd).
+   */
+  function syncScene(n, done) {
+    var tb = objectById('stable')[0], who = ['pa', 'ea'].map(function (k) { return W.byCode && W.byCode[k]; }).filter(Boolean);
+    if (W.scene) return;
+    if (!W.on || W.quick || W.visible === false || document.hidden || !tb || !who.length) { done(); return; }
+    if (W.menuOn) menu(false); if (W.dialog) endTalk();
+    W.pending = null; W.queued = null; W.held = null; W.keysDown = []; W.target = null;
+    Object.keys(W.gath).forEach(function (k) { if (W.gath[k].room === 'small' && W.gath[k].kind !== 'sync') adjourn(k); });
+    var me = W.me, s = W.halls.small[4], sc = W.scene = { kind: 'sync', step: 'walk', at: performance.now(), n: n, done: done, seat: [s.x, s.y], spot: s, took: [], who: who, look: { px: me.px, py: me.py }, mid: { px: (tb.x + 1) * T, py: (tb.y + 0.1) * T } };
+    who.forEach(function (a, i) {
+      if (a.job && W.halls.small.indexOf(a.job.seat) >= 0) return;
+      takeSeat(a, W.halls.small[i], 'scene', false); a.fast = Math.max(2, a.path.length * 250 / 2200); sc.took.push(a.code);
+    });
+    var mp = route(me.tx, me.ty, goalMap([sc.seat])) || []; me.path = mp; me.moved = 0; me.fast = Math.max(1.6, mp.length * 250 / 2600);
+    if (!mp.length) syncSat();
+    banner('DAILY SYNC'); buzz(); say('Daily sync', 'Into the small boardroom with ' + who.map(function (a) { return a.name; }).join(' and ') + '.', ''); W.cv.focus({ preventScroll: true });
+    setTimeout(function () { if (W.scene === sc) mailDone(); }, 8000); kick(); // whatever happens on the floor, the sync opens
+  }
+  function syncSat() {
+    var sc = W.scene, me = W.me; me.tx = sc.seat[0]; me.ty = sc.seat[1]; me.px = me.tx * T; me.py = me.ty * T; me.path = []; me.fast = 0;
+    me.seated = true; me.sitDir = 1; me.dir = 1; me.ox = 0; me.seat = sc.spot; sc.sat = true;
+  }
+  function syncTick(now, dt) {
+    var sc = W.scene, me = W.me, age = now - sc.at, in_ = sc.who.every(function (a) { return a.seated; });
+    if (age > 7600) { mailDone(); return; }
+    var to = sc.sat ? sc.mid : { px: me.px, py: me.py }, k = Math.min(1, dt * 0.01);
+    if (sc.step !== 'hold') { sc.look.px += (to.px - sc.look.px) * k; sc.look.py += (to.py - sc.look.py) * k; }
+    if (sc.step === 'walk' && sc.sat && in_) { sc.step = 'zoom'; sc.z = now; mailZoom(0); sc.who[0].speech = { text: 'DAILY SYNC', until: Date.now() + 60000 }; say('Daily sync', sc.n ? sc.n + (sc.n === 1 ? ' thing' : ' things') + ' for you today.' : 'Nothing waits on you today.', ''); }
+    if (sc.step === 'zoom') { var f = Math.min(1, (now - sc.z) / 750); mailZoom(f * f * (3 - 2 * f)); if (now - sc.z > 1350) mailDone(); }
+  }
+  /** The sync is over: MK stands by the door; the leads go home unless their meeting is still on. */
+  function syncLeave(sc) {
+    var me = W.me, at = walkable(sc.seat[0], sc.seat[1] + 1) ? [sc.seat[0], sc.seat[1] + 1] : [13, W.map.ry + 1];
+    me.path = []; me.tx = at[0]; me.ty = at[1]; me.px = me.tx * T; me.py = me.ty * T; me.seated = false; me.seat = null; me.ox = 0; me.fast = 0; me.dir = 1;
+    sc.who.forEach(function (a) { a.speech = null; a.fast = 0; if (a.gid === 'scene') { a.gid = null; freeMeetSeat(a); if (W.quick) home(a); else goHome(a); } });
+    if (!W.on) return;
+    sync(); fit(); showFacing(); if (W.quick) draw(performance.now()); else kick();
+  }
+
+  /**
+   * The close-up over the daily sync, for every layout: Pia and Sloane behind the table, MK across from them, a paper
+   * for each thing that waits on him. Whoever speaks (say(code)) has the three dots.
+   * o: { pia, sloane: team members, n: how many wait }. Returns { say(code), left(n), clear(), stop() }.
+   */
+  function roomScene(cv, o) {
+    var P = palette(), quick = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches), c = cv.getContext('2d');
+    var pia = sheetFor(specFor(o.pia, P), P), slo = sheetFor(specFor(o.sloane, P), P), mk = sheetFor(meSpec(), P), table = canvas(48, 32), chair = canvas(16, 16), plant = canvas(16, 24), tree = etMonth() === 12;
+    DRAW.stable(table.getContext('2d'), P); outline(table, P.line); DRAW.chair(chair.getContext('2d'), P); outline(chair, P.line); DRAW[tree ? 'tree' : 'plant'](plant.getContext('2d'), P); outline(plant, P.line);
+    var H = 68, st = { n: o.n, who: '', at: performance.now(), clear: false, raf: 0, on: true };
+    function size() { var w = cv.clientWidth || 360, S = window.innerHeight >= 760 ? 3 : 2; cv.width = Math.max(110, Math.floor(w / S)); cv.height = H; cv.style.height = H * S + 'px'; c.imageSmoothingEnabled = false; }
+    function person(sh, pose, dir, x, y) { c.drawImage(sh, POSES.indexOf(pose) * T, dir * PH, T, PH, x, y - (PH - T), T, PH); }
+    function dots(x, y, now) {
+      r(c, P.line, x + 1, y, 11, 1); r(c, P.line, x, y + 1, 13, 7); r(c, P.line, x + 1, y + 8, 11, 1); r(c, P.line, x + 5, y + 9, 2, 1); r(c, P.paper, x + 1, y + 1, 11, 7);
+      var k = quick ? 3 : 1 + Math.floor(now / 340) % 3; for (var i = 0; i < k; i++) r(c, P.line, x + 3 + i * 3, y + 4, 1, 1);
+    }
+    function paint(now) {
+      var w = cv.width, m = Math.round(w / 2), tx = m - 24, ty = 30, i, j;
+      r(c, P.wallT, 0, 0, w, 3); r(c, P.wallTL, 0, 3, w, 1); r(c, P.face, 0, 4, w, 13); r(c, P.faceD, 0, 15, w, 1); r(c, P.base, 0, 16, w, 2);
+      r(c, P.small, 0, 18, w, H - 18); c.fillStyle = P.smallD; for (j = 20; j < H; j += 4) for (i = (j % 8 ? 2 : 0); i < w; i += 4) c.fillRect(i, j, 1, 1);
+      // the screen on the wall
+      var lab = st.clear ? 'ALL CLEAR' : 'DAILY SYNC', sw = lab.length * 4 + 9, sx = m - Math.round(sw / 2); r(c, P.dark, sx, 3, sw, 11); r(c, P.screen, sx + 1, 4, sw - 2, 9); text(c, lab, sx + 5, 6, st.clear ? P.good : P.glow);
+      c.drawImage(plant, 5, 17); c.drawImage(plant, w - 21, 17);
+      // Pia and Sloane behind the table: whoever speaks leans up a pixel now and then
+      [[pia, 'pa', tx + 1], [slo, 'ea', tx + 31]].forEach(function (q, k) {
+        var on = st.who === q[1], up = on && !quick && Math.floor(now / 300) % 4 === 0 ? 1 : 0, shut = !quick && (now + k * 1900) % 4700 < 140;
+        c.drawImage(chair, q[2], 21); person(q[0], shut ? 'blink' : on && !quick && Math.floor(now / 280) % 2 ? 'sit2' : 'sit1', 0, q[2], 21 - up); if (on) dots(q[2] + (k ? 15 : -12), 15, now);
+      });
+      r(c, P.shadow, tx + 2, ty + 28, 44, 2); c.drawImage(table, 0, 0, 48, 32, tx, ty, 48, 32);
+      var h = Math.min(st.n, 10); for (i = 0; i < h; i++) r(c, i % 2 ? shade(P.paper, -0.08) : P.paper, tx + 20 + (i % 3 === 1 ? 1 : 0), ty + 14 - i, 8, 1); if (h) r(c, P.amber, tx + 23, ty + 14 - h + 1, 2, 1);
+      // MK on the near side, his back to us
+      person(mk, 'sit1', 1, m - 8, 49); c.drawImage(chair, m - 8, 55);
+      if (st.clear) for (i = 0; i < 11; i++) if (quick || (Math.floor(now / 220) + i) % 3) r(c, [P.amber, P.pa, P.good, P.c5][i % 4], (m - 55 + i * 11 + (i % 2) * 3) | 0, 20 + ((i * 7) % 12), 1 + (i % 2), 1 + (i % 2));
+    }
+    var last = 0;
+    function loop(now) { st.raf = 0; if (!st.on || document.hidden) return; if (now - last > 120) { last = now; paint(now); } st.raf = requestAnimationFrame(loop); }
+    function wake() { if (st.on && !quick && !st.raf && !document.hidden) st.raf = requestAnimationFrame(loop); }
+    function resize() { size(); paint(performance.now()); }
+    resize(); wake(); window.addEventListener('resize', resize); document.addEventListener('visibilitychange', wake);
+    var again = function () { paint(performance.now()); };
+    return {
+      say: function (k) { st.who = k || ''; again(); }, left: function (n) { st.n = n; again(); }, clear: function () { st.n = 0; st.who = ''; st.clear = true; again(); },
+      stop: function () { st.on = false; if (st.raf) cancelAnimationFrame(st.raf); window.removeEventListener('resize', resize); document.removeEventListener('visibilitychange', wake); }
+    };
   }
 
   /**
@@ -1337,6 +1517,7 @@
     } else {
       add('inbox', 'Needs you' + (W.needN ? ' (' + W.needN + ')' : ''), function () { menu(false); W.api.open('tray'); });
       if (W.api.mail) add('mail', 'Mail day: page Pia', function () { menu(false); W.api.mail(); });
+      if (W.api.sync) add('calendar', 'Daily sync', function () { menu(false); W.api.open('sync'); });
       add('chevR', 'Go to…', function () { menu(true, 'go'); });
       [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board'], ['grid', 'tools', 'Tools']].forEach(function (x) {
         add(x[0], x[2], function () { menu(false); W.api.open(x[1]); });
@@ -1399,6 +1580,7 @@
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); menu(true, 'controls'); }
     else if (k === 'n' || k === 'N') { ev.preventDefault(); W.mapBtn.click(); }
     else if ((k === 'p' || k === 'P') && W.api.mail) { ev.preventDefault(); W.api.mail(); }
+    else if ((k === 'j' || k === 'J') && W.api.sync) { ev.preventDefault(); W.api.open('sync'); }
     else if (k === 'l' || k === 'L') { ev.preventDefault(); setLamp(W.lamp === false); }
     else if ((k === 'f' || k === 'F') && W.api.full) { ev.preventDefault(); setFull(!W.full); }
     else if ((k === '+' || k === '=') && W.full) { ev.preventDefault(); zoom(1); }
@@ -1517,7 +1699,7 @@
     var t = 0; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { if (W.on) fit(); }, 150); });
     if (window.matchMedia) {
       var mq = window.matchMedia('(prefers-reduced-motion: reduce)'), cs = window.matchMedia('(prefers-color-scheme: dark)');
-      var onMq = function () { W.quick = mq.matches; if (W.quick) { stop(); W.bots.forEach(function (a) { if (a.job) { freeMeetSeat(a); home(a); } }); draw(performance.now()); } else kick(); };
+      var onMq = function () { W.quick = mq.matches; if (W.quick) { stop(); W.bots.forEach(function (a) { if (a.job || a.gid) { freeMeetSeat(a); home(a); } }); W.gath = {}; if (W.on) sync(); draw(performance.now()); } else kick(); };
       var onCs = function () { W.P = palette(); W.art = {}; W.sig = ''; sync(); };
       if (mq.addEventListener) { mq.addEventListener('change', onMq); cs.addEventListener('change', onCs); }
     }
@@ -1528,6 +1710,10 @@
       /** Mail day: play Pia's walk to MK's desk and the zoom, then call done. mailEnd() puts the floor back. */
       mail: function (n, done) { mailScene(n, done); },
       mailEnd: function () { mailEnd(); },
+      /** The daily sync: walk MK into the small boardroom and close in on the table, then call done. mailEnd() ends it too. */
+      join: function (n, done) { syncScene(n, done); },
+      /** For the checks: who is in which room now. */
+      rooms: function () { return Object.keys(W.gath || {}).map(function (k) { var g = W.gath[k]; return { id: g.id, kind: g.kind, room: g.room, codes: g.codes.slice(), at: g.codes.map(function (q) { var a = W.byCode[q]; return a ? [a.tx, a.ty, !!a.seated] : null; }) }; }); },
       /** app.js tells the World when full screen starts or ends (the button, F, Escape or the browser's own exit). */
       full: function (on) {
         W.full = !!on; W.held = null; W.keysDown = []; W.run = false;
@@ -1553,5 +1739,5 @@
     cv.className = 'px'; cv.setAttribute('aria-hidden', 'true');
     return cv;
   }
-  window.MKCWorld = { mount: mount, portrait: portrait, desk: deskScene };
+  window.MKCWorld = { mount: mount, portrait: portrait, desk: deskScene, room: roomScene, roomFor: roomFor };
 })();
