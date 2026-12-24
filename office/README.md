@@ -42,6 +42,7 @@
     v39 2026-12-23  Question cards with choices to tap, Yes and No on approvals, and the new asking rules in playbooks.
     v40 2026-12-23  Mail day: page Pia and answer Needs you as a stack of cards (app.js v43, world.js v10, app.css v30; no database change).
     v41 2026-12-24  The daily sync and two boardrooms (app.js v44, world.js v11, app.css v31, WORLD.md v11; migration office_meetings).
+    v42 2026-12-24  The CRM is in MKC Core: no old CRM app, no accounts made in ClickUp (app.js v45).
 -->
 # Office MKP
 
@@ -200,7 +201,7 @@ After adding or changing one, redeploy the project.
 | `api/turn.js` | One conversation turn, typed or spoken |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
-| `api/_crm.js` | The MKC CRM's list and field ids (from jtg-tools `mkc-crm`), so accounts made here match the CRM's own |
+| `api/_crm.js` | The old CRM's list and field ids, kept only to check account proposals made before Dec 24, 2026 |
 | `api/review.js` | The second assistant's check of proposed changes (reads ClickUp through `clickup.js`, never writes) |
 | `api/bridge.js` | The JSON door for outside tools: with its own bridge key in a header or POST body, a bot reads its desk and writes its events (and, with a supervisor key, asks a teammate) |
 | `api/desk.js` | The browser door for Grok bots: `/api/desk?k=<key>` is a script-free page with the bot's profile, playbook, open directives and, for a supervisor, the team's last two days; links and forms on it log events and ask teammates |
@@ -524,16 +525,12 @@ About; a bot also has Setup.
 
 ## CRM accounts
 
-Sloane can propose a new account in the MKC CRM (repo c3jumpw/jtg-tools,
-folder mkc-crm). Its records are ClickUp tasks; accounts live in the
-"Companies & Accounts" list. A proposal carries the branch (JTG, UNY, MCO,
-MKC SA), sub-branch and status. Pia's check reads every account already in
-the CRM: an exact name is stopped, a similar one flagged. On approval the
-office creates the account the CRM's way (same fields and values, and the
-CRM's "[LOG] Entry created" comment), then reads it back. Only Sloane may
-propose accounts. Note: the CRM also mirrors entries to its Google Sheet
-when it saves them, which an office-made account skips until it is next
-saved in the CRM; and Frontrow's sync picks up accounts by branch.
+The CRM lives in MKC Core (MK, Dec 24). The office makes no account and links to
+no old CRM app: a new account MK agrees to in a chat becomes a next step, "Make
+the account in MKC Core". Bots read leads, contacts, accounts and deals from
+Core only (rule "The CRM is leaving ClickUp"). `api/_crm.js` and the duplicate
+check in `api/review.js` stay only for proposals made before that day, and can
+go once none is left.
 
 ## Mission Control
 
