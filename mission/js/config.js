@@ -14,6 +14,8 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
+ *   v2  2026-12-25  Goal areas, horizons, status colors, note states, two
+ *                   more numbers to log, XP for goal work.
  * =========================================================================
  */
 
@@ -27,7 +29,7 @@ export const STATS = [
   { k: 'int', n: 'Intelligence', h: 'Reading, learning, ideas captured' },
   { k: 'com', n: 'Communication', h: 'Outreach, Toastmasters, content' },
   { k: 'loo', n: 'Looks', h: 'Hair, teeth, nails, wardrobe, physique' },
-  { k: 'hea', n: 'Health', h: 'Gym, knee, diet, sleep, staying sober' },
+  { k: 'hea', n: 'Health', h: 'Training, food, sleep, recovery' },
   { k: 'cfd', n: 'Confidence', h: 'Wins on the belt, speaking, showing up on camera' },
   { k: 'pun', n: 'Punctuality', h: 'Out on time, keeping time commitments' },
   { k: 'ski', n: 'Skills', h: 'Security+, selling, Claude Code, delivery' },
@@ -63,11 +65,32 @@ export const METRICS = [
   { k: 'credit_score', n: 'Credit score', unit: '' },
   { k: 'weight', n: 'Weight', unit: 'lbs' },
   { k: 'subs', n: 'Unywebs subscribers', unit: '' },
-  { k: 'mrr', n: 'Monthly recurring income', unit: '$' }
+  { k: 'mrr', n: 'Monthly recurring income', unit: '$' },
+  { k: 'practice', n: 'Security+ practice score', unit: '%' },
+  { k: 'contacts', n: 'Leads contacted this week', unit: '' }
 ];
 
+/** Life areas for goals and notes. */
+export const AREAS = [
+  { k: 'finance', n: 'Finance' }, { k: 'career', n: 'Career' }, { k: 'business', n: 'Business' },
+  { k: 'health', n: 'Health' }, { k: 'looks', n: 'Looks' }, { k: 'spiritual', n: 'Spiritual' },
+  { k: 'social', n: 'Social' }, { k: 'mind', n: 'Mind & habits' }, { k: 'home', n: 'Home & gear' }
+];
+/** Who a goal belongs to: personal (MKP) or the company (MKC). */
+export const SPACES = [{ k: 'MKP', n: 'MKP personal' }, { k: 'MKC', n: 'MKC business' }];
+/** How far out a goal is. */
+export const HORIZONS = [{ k: '3m', n: 'Next 3 months' }, { k: '1y', n: 'This year' }, { k: '3y', n: 'Next 3 years' }];
+/** Where a goal stands in the pipeline. */
+export const GSTATUS = [{ k: 'active', n: 'Big goals' }, { k: 'upcoming', n: 'Upcoming' }, { k: 'new', n: 'New' }, { k: 'done', n: 'Done' }, { k: 'dropped', n: 'Dropped' }];
+/** Status colors, best to worst. The label always shows with the color. */
+export const HEALTH = [{ k: 'green', n: 'On track' }, { k: 'yellow', n: 'Slipping' }, { k: 'orange', n: 'At risk' }, { k: 'red', n: 'Off track' }];
+/** States of a raw note. */
+export const NSTATES = [{ k: 'unsorted', n: 'Unsorted' }, { k: 'in_plan', n: 'In the plan' }, { k: 'archived', n: 'Archived' }];
+/** Big goals beyond this many dilute focus; the app warns but does not block. */
+export const MAX_ACTIVE = 4;
+
 /** XP rules. A floor earns FLOOR_SHARE of a habit's XP and still holds the day. */
-export const XP = { top4: 20, step: 10, quest: 50, floorShare: 0.6 };
+export const XP = { top4: 20, step: 10, quest: 50, floorShare: 0.6, action: 10, read: 5, milestone: 25, goal: 150 };
 /** Level curves: level = 1 + floor(sqrt(xp / divisor)). */
 export const LEVEL_DIV = { overall: 90, stat: 30 };
 /** Rank names by overall level (inclusive lower bound). */

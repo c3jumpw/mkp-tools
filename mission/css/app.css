@@ -10,18 +10,20 @@
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version (carried over from the Claude preview).
  *   v2  2026-12-04  Table styles for the Analytics cards.
+ *   v3  2026-12-25  Goal bars and status colors, goal page, notes, More tab.
  * =========================================================================
  */
 :root{
   --bg:#EDF0F5;--surface:#FFFFFF;--surface2:#F3F5F9;--line:#D6DCE7;--text:#101828;--muted:#58647B;
   --accent:#C99A2E;--accent-text:#7A5A0C;--on-accent:#1A1405;--good:#23804F;--warn:#A85F00;--bad:#C23B2A;
+  --hg:#23804F;--hy:#B98A00;--ho:#D0620A;--hr:#C23B2A;
   --display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
   --body:'Instrument Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0B111E;--surface:#141C2E;--surface2:#1A2439;--line:#263250;--text:#E8ECF4;--muted:#93A0BA;
-  --accent:#E3B341;--accent-text:#E3B341;--on-accent:#1A1405;--good:#4FC083;--warn:#E3A24A;--bad:#F07A68;color-scheme:dark;}}
+  --accent:#E3B341;--accent-text:#E3B341;--on-accent:#1A1405;--good:#4FC083;--warn:#E3A24A;--bad:#F07A68;--hg:#4FC083;--hy:#F2CF3B;--ho:#F58B3C;--hr:#F0604C;color-scheme:dark;}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}
 html,body{min-height:100%}
@@ -59,6 +61,7 @@ h1,h2,h3,p{margin:0;text-wrap:balance}
   main{padding-bottom:100px}
 }
 @media (max-width:480px){.lvl small{display:none}.brand{font-size:17px;letter-spacing:.05em}#hdr{gap:9px}.topin{gap:8px}.xpbar{width:46px}.lvl b{font-size:26px}}
+@media (max-width:374px){.xpbar{display:none}.topin{gap:6px}.brand{font-size:15px}}
 body.out .top,body.out .tabs{display:none}
 
 main{padding:16px 0 40px}
@@ -167,6 +170,44 @@ h2+.phase{border-top:0}
 .rules{margin:0;padding-left:22px}.rules li{margin:6px 0}
 .wnum{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:800 16px/1 var(--display);flex:none;color:var(--muted)}
 .wnum.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+
+/* goals: level bars filled by progress, colored by status (label always shown) */
+.h-green{--h:var(--hg)}.h-yellow{--h:var(--hy)}.h-orange{--h:var(--ho)}.h-red{--h:var(--hr)}.h-none{--h:var(--muted)}
+.manifesto{border-color:var(--accent)}
+.creed{font:800 24px/1.15 var(--display);letter-spacing:.02em;margin:8px 0 12px;white-space:pre-wrap;cursor:pointer}
+.goal{padding:12px 0;border-top:1px solid var(--line)}
+.goal[data-a],.goalcard,.obt,.ms .grow[data-a]{cursor:pointer}
+.gst{font-weight:700;font-size:16px;line-height:1.3}
+.gtitle{font:800 30px/1.08 var(--display);letter-spacing:.01em;margin:6px 0 4px}
+.gbar{position:relative;height:14px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}
+.gbar span{display:block;height:100%;background:var(--h);transition:width .4s ease}
+.gbar::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--surface) calc(10% - 2px) 10%)}
+.gmeta{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:6px}
+.hs{font-weight:700;color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.hs::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--h)}
+.gleft{margin-left:auto}
+.wk{margin-top:6px;border-top:1px solid var(--line);padding-top:12px}
+.sec{font:800 22px/1.1 var(--display);letter-spacing:.06em;text-transform:uppercase}
+.sec small{font:500 12px var(--body);letter-spacing:0;text-transform:none;color:var(--muted);margin-left:8px}
+.next{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.goalcard .sub{margin-top:10px}
+.chunk{display:flex;align-items:center;gap:10px;padding:6px 0}.chunk .ck{width:22px;height:22px;border-radius:6px}.chunk .done{text-decoration:line-through;color:var(--muted)}
+.inset{padding:0 0 8px 38px}
+.ms{border-top:1px solid var(--line)}.ms:first-of-type{border-top:0}.ms .row{border-top:0}
+.ob,.note{padding:12px 0;border-top:1px solid var(--line)}h2+.ob,h2+.note{border-top:0}
+.tag.plan{margin-top:8px;color:var(--good)}
+.link{border:0;background:transparent;padding:6px 0;cursor:pointer;font-weight:700;color:var(--accent-text)}
+.inl{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}.inl select{width:auto}.inl input[type=checkbox]{width:auto;flex:none}
+.addrow .datein{flex:0 0 auto;width:auto}
+.frow{display:flex;gap:8px;margin:8px 0}.frow select{flex:1;min-width:0}
+.why{margin-top:10px}.story .body{font-size:16px;line-height:1.55}
+.audit{list-style:none;margin:0;padding:0}.audit li{padding:5px 0}.audit b{display:inline-block;width:18px}.audit .ok b{color:var(--good)}.audit .no{color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.eff{padding:8px 0}.efft{display:flex;justify-content:space-between;gap:12px}.efft b{font:800 18px/1 var(--display)}
+.revgoals{margin-bottom:14px}
+.tabs .moretab{display:none}
+@media (max-width:759px){.tabs .extra{display:none}.tabs .moretab{display:block}.tabs .moretab.on{background:var(--surface2);color:var(--text);box-shadow:inset 0 -3px 0 var(--accent)}}
+@media (min-width:760px){.tabs button{min-width:0;padding:10px 14px}}
 
 /* sheet */
 #modal[hidden]{display:none}

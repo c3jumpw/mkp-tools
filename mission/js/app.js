@@ -20,11 +20,15 @@
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
  *   v2  2026-12-04  Settings: net pay per paycheck and pay frequency.
+ *   v3  2026-12-25  Goals, Notes and World tabs, More sheet, Top 4 items tied
+ *                   to a goal and a focus level. Goal behavior in goalapp.js.
  * =========================================================================
  */
 import * as store from './store.js';
 import { S } from './store.js';
 import * as V from './views.js';
+import * as GV from './goalviews.js';
+import { goalApp } from './goalapp.js';
 import * as L from './logic.js';
 import { STATS, THEMES, METRICS, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
 import { CHANGELOG } from './changelog.js';
@@ -37,7 +41,7 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 const tday = () => L.todayStr();
 
 /** Screen state that isn't saved to the database. */
-const ui = { tab: 'today', redit: false, qPhase: 'now', qTheme: 'all', mTab: 'bills', bFilter: 'all', signErr: '', busy: false, ready: false };
+const ui = { tab: 'today', redit: false, qPhase: 'now', qTheme: 'all', mTab: 'bills', bFilter: 'all', focus: 'all', wedit: false, open: null, goal: null, gf: { space: 'all', area: 'all', horizon: 'all', q: '' }, nf: { state: 'unsorted', space: 'all', area: 'all', q: '' }, signErr: '', busy: false, ready: false };
 /** The generic form currently open in the sheet, if any. */
 let modalCtx = null;
 let toastTimer = null;
@@ -53,8 +57,10 @@ function render() {
   $('#tabs').innerHTML = V.tabs(ui.tab);
   const keep = document.activeElement && document.activeElement.id === 'dn';
   if (keep) return; // never redraw under someone typing today's line
+  const nb = $('#nb') ? { v: $('#nb').value, on: document.activeElement === $('#nb') } : null; // keep a half-written note
   $('#view').innerHTML = !ui.ready ? '<div class="card"><p class="empty">Loading your plan…</p></div>' :
-    ui.tab === 'today' ? V.today(S, ui) : ui.tab === 'plan' ? V.plan(S) : ui.tab === 'hero' ? V.hero(S) : ui.tab === 'quests' ? V.quests(S, ui) : V.moneyView(S, ui);
+    ui.tab === 'today' ? GV.today(S, ui) : ui.tab === 'goals' ? GV.goals(S, ui) : ui.tab === 'notes' ? GV.notes(S, ui) : ui.tab === 'world' ? GV.world(S) : ui.tab === 'plan' ? V.plan(S) : ui.tab === 'hero' ? V.hero(S) : ui.tab === 'quests' ? V.quests(S, ui) : V.moneyView(S, ui);
+  if (nb && $('#nb')) { $('#nb').value = nb.v; if (nb.on) $('#nb').focus(); }
 }
 
 /** Show a short message. `up` styles it as a level-up. */
@@ -95,19 +101,20 @@ function syncWhen() {
 /**
  * A simple form in the sheet.
  * @param {{title:string, fields:object[], onSave:Function, del?:Function, save?:string, note?:string}} o
- *   field: {k, label, type: text|number|select|textarea|days|time|date, v, opts:[[value,label]], help, when:[key,value], ph}
+ *   field: {k, label, type: text|number|select|textarea|days|time|date, v, opts:[[value,label]], help, when:[key,value], ph, rows}
+ *   html: ready-made markup shown above the fields (must already be escaped)
  */
 function formSheet(o) {
   const f = o.fields.map((x) => {
     const id = 'f_' + x.k, v = x.v == null ? '' : x.v;
     let inp;
     if (x.type === 'select') inp = '<select id="' + id + '">' + x.opts.map(([k, n]) => '<option value="' + V.esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + V.esc(n) + '</option>').join('') + '</select>';
-    else if (x.type === 'textarea') inp = '<textarea id="' + id + '" rows="3">' + V.esc(v) + '</textarea>';
+    else if (x.type === 'textarea') inp = '<textarea id="' + id + '" rows="' + (x.rows || 3) + '">' + V.esc(v) + '</textarea>';
     else if (x.type === 'days') inp = '<div class="days" id="' + id + '">' + ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => '<label><input type="checkbox" value="' + i + '"' + ((x.v || []).includes(i) ? ' checked' : '') + ' aria-label="' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i] + '"><span>' + d + '</span></label>').join('') + '</div>';
     else inp = '<input id="' + id + '" type="' + (x.type || 'text') + '" value="' + V.esc(v) + '"' + (x.type === 'number' ? ' step="any" inputmode="decimal"' : '') + (x.ph ? ' placeholder="' + V.esc(x.ph) + '"' : '') + '>';
     return '<div class="fld"' + (x.when ? ' data-wk="' + x.when[0] + '" data-wv="' + x.when[1] + '"' : '') + '><label for="' + id + '">' + V.esc(x.label) + '</label>' + inp + (x.help ? '<small>' + V.esc(x.help) + '</small>' : '') + '</div>';
   }).join('');
-  openSheet('<h3>' + V.esc(o.title) + '</h3>' + (o.note ? '<p class="sub" style="margin-bottom:10px">' + V.esc(o.note) + '</p>' : '') + '<form id="mf">' + f +
+  openSheet('<h3>' + V.esc(o.title) + '</h3>' + (o.note ? '<p class="sub" style="margin-bottom:10px">' + V.esc(o.note) + '</p>' : '') + (o.html || '') + '<form id="mf">' + f +
     '<div class="btns">' + (o.del ? '<button type="button" class="btn danger" data-a="mdel">Delete</button>' : '') + '<span class="sp"></span><button type="button" class="btn" data-a="mclose">Cancel</button><button type="submit" class="btn pri">' + V.esc(o.save || 'Save') + '</button></div></form>');
   modalCtx = o; syncWhen();
 }
@@ -135,7 +142,7 @@ function armOr(el, fn) {
 
 const statOpts = STATS.map((s) => [s.k, s.n]);
 const bucketOpts = [['p', 'Personal'], ['b', 'Business'], ['s', 'Shared (split)'], ['u', 'Unsorted']];
-const dayRec = (d) => (S.days[d] = S.days[d] || { done: {}, top4: [], note: '' });
+const dayRec = (d) => (S.days[d] = S.days[d] || { done: {}, top4: [], note: '', blocks: [] });
 
 /** Add or edit a bill. */
 function editBill(id) {
@@ -282,7 +289,9 @@ function maybeWhatsNew() {
 /* ---------------- actions ---------------- */
 
 const A = {
-  tab: (el, id) => { ui.tab = id; if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id); render(); window.scrollTo(0, 0); },
+  tab: (el, id) => { ui.tab = id; ui.goal = null; if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id); render(); window.scrollTo(0, 0); },
+  more: () => openSheet('<h3>More</h3>' + V.MORE.map((k) => '<button class="btn pick" data-a="moreto" data-id="' + k + '">' + V.TABS.find((t) => t[0] === k)[1] + '<div class="sub">' + { quests: 'Every project and idea, by phase', money: 'Bills, purchases, debts, analytics', plan: 'The 90-day sprint, rules, coach log', hero: 'Levels, stats and unlocks' }[k] + '</div></button>').join('') + '<div class="btns"><span class="sp"></span><button class="btn" data-a="mclose">Close</button></div>', false),
+  moreto: (el, id) => { closeSheet(); A.tab(el, id); },
   menu: () => openMenu(),
   mclose: () => closeSheet(),
   mdel: (el) => armOr(el, () => { const f = modalCtx && modalCtx.del; closeSheet(); if (f) f(); }),
@@ -353,7 +362,12 @@ const A = {
 
   /* Menu */
   howto: () => openSheet('<h3>How it works</h3><ul class="howto">' +
-    '<li><b>Today</b> shows your habits for this wave. Tap the check for the full version, or <b>Floor</b> for the minimum on a hard day. A day is held when every habit gets one of the two.</li>' +
+    '<li><b>Read the manifesto</b> when you open the app: your creed, your big goals and this week. It takes a few seconds, morning and night.</li>' +
+    '<li><b>Goal bars</b> fill as you finish chunks and milestones. Green is on track, yellow is slipping, orange is at risk, red is off track. The color compares your progress with the time used.</li>' +
+    '<li><b>Daily checklist:</b> one small step per goal. Low on energy? Tap Low focus and do those.</li>' +
+    '<li><b>Notes:</b> drop anything in, raw. Later, put it in the plan or archive it.</li>' +
+    '<li><b>World:</b> the whole picture, plus where your effort went (80/20).</li>' +
+    '<li><b>Habits</b> show for this wave. Tap the check for the full version, or <b>Floor</b> for the minimum on a hard day. A day is held when every habit gets one of the two.</li>' +
     '<li><b>Waves:</b> new habits open once you hold 10 of the last 14 days, not before the wave’s date. Start a wave from Today or Plan.</li>' +
     '<li><b>Top 4:</b> the four things that matter today. Pull them from your Now quests.</li>' +
     '<li><b>Never miss twice:</b> if yesterday slipped, Today says so. Hit every floor and the streak restarts.</li>' +
@@ -381,6 +395,10 @@ const A = {
   signout: async () => { closeSheet(); await store.signOut(); ui.ready = false; render(); }
 };
 
+/** Goals, weeks, notes and lists live in goalapp.js; their taps join A. */
+const goals = goalApp({ S, ui, store, render, mutate, formSheet, closeSheet, toast, sid, uuid, tday, dayRec, $ });
+Object.assign(A, goals.actions);
+
 /* ---------------- events ---------------- */
 
 document.addEventListener('click', (e) => {
@@ -399,13 +417,14 @@ document.addEventListener('submit', async (e) => {
   } else if (f.id === 'mf' && modalCtx) {
     const o = modalCtx, v = formValues(o); closeSheet(); o.onSave(v);
   } else if (f.id === 'padd') {
-    const v = $('#pi').value.trim(); if (!v) return; const t = tday(), s = $('#ps').value;
-    mutate(() => { const r = dayRec(t); if (r.top4.length < 4) r.top4.push({ id: sid(), t: v, s, done: false }); store.saveDay(t); });
+    const v = $('#pi').value.trim(); if (!v) return; const t = tday(), to = $('#ps').value, f4 = $('#pf').value;
+    const g = to.startsWith('g:') ? S.goals.find((x) => x.id === to.slice(2)) : null, s = g ? g.stat : to;
+    mutate(() => { const r = dayRec(t); if (r.top4.length < 4) r.top4.push({ id: sid(), t: v, s, f: f4, ...(g ? { g: g.id } : {}), done: false }); store.saveDay(t); });
   } else if (f.id === 'qsadd') {
     const id = f.dataset.id, q = S.quests.find((x) => x.id === id), tx = $('#qsn').value.trim(); if (!tx || !q) return;
     q.steps = [...(q.steps || []), { id: sid(), t: tx, d: false }]; store.updateRow('mission_quests', q.id, { steps: q.steps }); render(); openQuest(id);
     const n = $('#qsn'); if (n) n.focus();
-  }
+  } else goals.submit(f);
 });
 
 document.addEventListener('change', (e) => {
@@ -414,6 +433,7 @@ document.addEventListener('change', (e) => {
     syncWhen();
     const g = el.closest('.gate'); if (g) $('#gok').disabled = g.querySelectorAll('input:checked').length < 3;
   }
+  goals.change(el);
   if (el.dataset && el.dataset.qf) {
     const q = S.quests.find((x) => x.id === el.dataset.id); if (!q) return;
     const f = el.dataset.qf, v = el.value; if (f === 'title' && !v.trim()) return;
@@ -422,6 +442,7 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  goals.input(e.target);
   if (e.target.id === 'dn') { const t = tday(); dayRec(t).note = e.target.value; store.saveDay(t, 900); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeSheet(); });

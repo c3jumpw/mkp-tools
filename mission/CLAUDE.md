@@ -2,6 +2,7 @@
   CLAUDE.md — working rules for anyone (person or AI) changing Mission Control
   VERSION HISTORY
     v1  2026-12-04  Created with app v1.
+    v2  2026-12-25  Freeze exception recorded; checks cover the goal screens.
 -->
 
 # Working on Mission Control
@@ -14,6 +15,9 @@ The owner asked for this: once the app is live, tool work is capped at
 **1 hour a week for 30 days** so the time goes into the plan itself. Fix
 anything that blocks daily use. New features wait unless the owner asks for
 them knowing about the freeze.
+
+Exception on record: on 2026-12-25 the owner asked for app v3 (goals, notes,
+World, weekly review) to be built right away. The cap applies again after it.
 
 ## 2. Every change gets a change log entry
 
@@ -59,6 +63,8 @@ it configured by CNAME). If it ever needs its own record, Vercel recommends
 ## 6. Checks before shipping
 
 - `node --check` every changed JS file.
-- Open the app signed in: Today (check, Floor, Top 4), Plan, Hero, Quests
+- Open the app signed in: Today (manifesto, goal step, check, Floor, Top 4,
+  checklist, recovery), Goals (filter, search, open one, finish a chunk),
+  Notes (save, put in the plan), World (weekly review), Plan, Hero, Quests
   (open one, add a step), Money (all four sections), the menu, What's new.
 - Phone width (390px) and desktop, light and dark: no sideways scrolling.

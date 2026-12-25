@@ -24,6 +24,8 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
+ *   v2  2026-12-25  XP also comes from goal actions, milestones, reached
+ *                   goals and reading the manifesto.
  * =========================================================================
  */
 import { XP, LEVEL_DIV, RANKS, WAVE_NEED, WAVE_WINDOW, STATS } from './config.js';
@@ -162,6 +164,16 @@ export function statXp(st) {
       x[h.stat] = (x[h.stat] || 0) + gain;
     }
     for (const p of rec.top4 || []) if (p.done) x[p.s || 'cns'] = (x[p.s || 'cns'] || 0) + XP.top4;
+  }
+  const goals = {}; (st.goals || []).forEach((g) => { goals[g.id] = g; });
+  for (const date of Object.keys(st.days)) {
+    for (const k of Object.keys(st.days[date].done || {})) {
+      if (k.startsWith('g:')) { const g = goals[k.split(':')[1]]; if (g) x[g.stat] = (x[g.stat] || 0) + XP.action; }
+      else if (k.startsWith('m:')) x.cns += XP.read;
+    }
+  }
+  for (const g of st.goals || []) {
+    x[g.stat] = (x[g.stat] || 0) + (g.milestones || []).filter((m) => m.d).length * XP.milestone + (g.status === 'done' ? XP.goal : 0);
   }
   for (const q of st.quests) {
     for (const s of q.steps || []) if (s.d) x[q.stat] = (x[q.stat] || 0) + XP.step;

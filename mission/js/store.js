@@ -27,6 +27,7 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
+ *   v2  2026-12-25  Loads and saves goals, weeks, notes and recovery blocks.
  * =========================================================================
  */
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -43,7 +44,7 @@ export function setErrorHandler(fn) { onError = fn; }
 
 /** A blank state for a fresh account. */
 function emptyState() {
-  return { profile: { wave: 1, settings: {}, plan: {} }, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [] };
+  return { profile: { wave: 1, settings: {}, plan: {} }, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [], goals: [], weeks: {}, notes: [] };
 }
 
 /**
@@ -101,7 +102,7 @@ export async function loadAll() {
   const since = new Date(); since.setDate(since.getDate() - 120);
   const sinceStr = since.toISOString().slice(0, 10);
   const q = (t) => sb.from(t).select('*');
-  const [profile, routine, days, quests, bills, debts, payments, purchases, metrics, coach] = await Promise.all([
+  const [profile, routine, days, quests, bills, debts, payments, purchases, metrics, coach, goals, weeks, notes] = await Promise.all([
     q('mission_profile').maybeSingle(),
     q('mission_routine').order('sort'),
     q('mission_days').gte('day', sinceStr),
@@ -111,13 +112,19 @@ export async function loadAll() {
     q('mission_debt_payments').order('paid_on'),
     q('mission_purchases').order('created_at'),
     q('mission_metrics').order('measured_on'),
-    sb.from('mission_coach_log').select('*').order('created_at', { ascending: false }).limit(30)
+    sb.from('mission_coach_log').select('*').order('created_at', { ascending: false }).limit(30),
+    q('mission_goals').order('sort'),
+    q('mission_weeks').order('week'),
+    q('mission_notes').order('noted_on', { ascending: false })
   ]);
   const p = check(profile);
   S.profile = p ? { wave: p.wave, settings: p.settings || {}, plan: p.plan || {} } : { wave: 1, settings: {}, plan: {} };
   S.hasProfile = !!p;
   S.routine = check(routine).map((r) => ({ ...r, at: r.at ? String(r.at).slice(0, 5) : '' }));
-  S.days = {}; for (const d of check(days)) S.days[d.day] = { done: d.done || {}, top4: d.top4 || [], note: d.note || '' };
+  S.days = {}; for (const d of check(days)) S.days[d.day] = { done: d.done || {}, top4: d.top4 || [], note: d.note || '', blocks: d.blocks || [] };
+  S.goals = check(goals);
+  S.weeks = {}; for (const w of check(weeks)) S.weeks[w.week] = { priorities: w.priorities || [], review: w.review || {} };
+  S.notes = check(notes);
   S.quests = check(quests);
   S.bills = check(bills).map(num('amount'));
   S.debts = check(debts).map(num('owed'));
@@ -145,7 +152,7 @@ export function saveDay(date, wait = 400) {
   clearTimeout(dayTimers[date]);
   dayTimers[date] = setTimeout(() => {
     const r = S.days[date] || { done: {}, top4: [], note: '' };
-    run(sb.from('mission_days').upsert({ user_id: user.id, day: date, done: r.done, top4: r.top4, note: r.note }, { onConflict: 'user_id,day' }));
+    run(sb.from('mission_days').upsert({ user_id: user.id, day: date, done: r.done, top4: r.top4, note: r.note, blocks: r.blocks || [] }, { onConflict: 'user_id,day' }));
   }, wait);
 }
 
@@ -157,6 +164,12 @@ export function updateRow(table, id, patch) { return run(sb.from(table).update(p
 
 /** Delete one row by id. */
 export function deleteRow(table, id) { return run(sb.from(table).delete().eq('id', id)); }
+
+/** Save one week's priorities and review (created if missing). */
+export function saveWeek(week) {
+  const w = S.weeks[week] || { priorities: [], review: {} };
+  return run(sb.from('mission_weeks').upsert({ user_id: user.id, week, priorities: w.priorities, review: w.review }, { onConflict: 'user_id,week' }));
+}
 
 /** Update the profile row (created if missing). */
 export function saveProfile() {

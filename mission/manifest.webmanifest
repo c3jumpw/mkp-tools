@@ -1,7 +1,7 @@
 {
   "name": "Mission Control",
   "short_name": "Mission",
-  "description": "Daily habits, quests and money, kept as a game.",
+  "description": "Big goals, daily steps, habits and money, kept as a game.",
   "start_url": "./index.html#today",
   "scope": "./",
   "display": "standalone",
@@ -15,6 +15,8 @@
   ],
   "shortcuts": [
     { "name": "Today", "url": "./index.html#today", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Goals", "url": "./index.html#goals", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Drop a note", "url": "./index.html#notes", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Money", "url": "./index.html#money", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

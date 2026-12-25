@@ -17,9 +17,11 @@
  *                   newest daily check-in, so reviews aren't buried.
  *   v3  2026-12-04  Analytics: paycheck split card and a Unywebs earnings
  *                   table (per product) replace the single-price calculator.
+ *   v4  2026-12-25  Today moved to goalviews.js. Eight tabs with a More
+ *                   button on phones. Rules can be edited on Plan.
  * =========================================================================
  */
-import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, MOTTOS, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
+import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
 import * as L from './logic.js';
 
 /* ---------------- formatting ---------------- */
@@ -40,10 +42,13 @@ export function fmtT(t) {
 }
 /** 'YYYY-MM-DD' or Date -> 'Dec 7'. */
 export const fmtD = (d) => (typeof d === 'string' ? L.parseYmd(d) : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const statN = (k) => (STATS.find((s) => s.k === k) || { n: k }).n;
+/** Name of a stat code. */
+export const statN = (k) => (STATS.find((s) => s.k === k) || { n: k }).n;
 const themeN = (k) => (THEMES.find((t) => t.k === k) || { n: k }).n;
-const CK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
-const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+/** Check mark. */
+export const CK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
+/** '1 day', '2 days'. */
+export const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 /* ---------------- chrome ---------------- */
 
@@ -56,9 +61,12 @@ export function header(st) {
     '<button class="iconbtn" data-a="menu" aria-label="Menu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button>';
 }
 
-export const TABS = [['today', 'Today'], ['plan', 'Plan'], ['hero', 'Hero'], ['quests', 'Quests'], ['money', 'Money']];
-/** Tab bar (top on desktop, bottom on phones). */
-export const tabs = (active) => TABS.map(([k, n]) => '<button role="tab" aria-selected="' + (active === k) + '" data-a="tab" data-id="' + k + '">' + n + '</button>').join('');
+export const TABS = [['today', 'Today'], ['goals', 'Goals'], ['notes', 'Notes'], ['world', 'World'], ['quests', 'Quests'], ['money', 'Money'], ['plan', 'Plan'], ['hero', 'Hero']];
+/** Tabs that sit behind More on a phone. */
+export const MORE = ['quests', 'money', 'plan', 'hero'];
+/** Tab bar: all eight on desktop; on phones four plus More. */
+export const tabs = (active) => TABS.map(([k, n]) => '<button role="tab" class="' + (MORE.includes(k) ? 'extra' : '') + '" aria-selected="' + (active === k) + '" data-a="tab" data-id="' + k + '">' + n + '</button>').join('') +
+  '<button class="moretab' + (MORE.includes(active) ? ' on' : '') + '" data-a="more" aria-haspopup="dialog">' + (MORE.includes(active) ? TABS.find(([k]) => k === active)[1] : 'More') + '</button>';
 
 /** Sign-in screen. */
 export function signIn(err, busy) {
@@ -68,46 +76,6 @@ export function signIn(err, busy) {
     (err ? '<p class="bad" role="alert">' + esc(err) + '</p>' : '') +
     '<button class="btn pri wide" type="submit"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Signing in…' : 'Sign in') + '</button>' +
     '<p class="sub">Use the same email and password as PingPath and Circuit Book.</p></form></div>';
-}
-
-/* ---------------- Today ---------------- */
-
-/** Today screen. */
-export function today(st, ui) {
-  const now = new Date(), t = L.ymd(now), rec = st.days[t] || { done: {}, top4: [], note: '' };
-  const c = L.dayCredit(st, t), pd = L.planDay(st.profile.plan), ph = L.currentPhase(st.profile.plan, t);
-  const motto = MOTTOS[Math.floor(now / 864e5) % MOTTOS.length];
-  const ws = L.waveStatus(st, t), due = L.dueSoon(st);
-  const sched = L.scheduled(st, t), wave = st.profile.wave || 1;
-  const locked = sched.filter((h) => !h.info && (h.wave || 1) > wave);
-
-  const rows = sched.filter((h) => h.info || (h.wave || 1) <= wave).map((h) => {
-    if (h.info) return '<div class="row"><div class="time">' + esc(fmtT(h.at)) + '</div><div class="grow"><div class="t muted">' + esc(h.label) + '</div></div>' + (ui.redit ? '<button class="btn sm" data-a="redit" data-id="' + h.id + '">Edit</button>' : '') + '</div>';
-    const v = rec.done[h.id];
-    return '<div class="row"><button class="ck" aria-pressed="' + (v === 'full') + '" aria-label="Done: ' + esc(h.label) + '" data-a="hfull" data-id="' + h.id + '">' + CK + '</button>' +
-      '<div class="time">' + (h.at ? esc(fmtT(h.at)) : 'Any') + '</div><div class="grow"><div class="t' + (v ? ' done' : '') + '">' + esc(h.label) + '</div>' +
-      '<div class="sub">' + esc(statN(h.stat)) + ' · +' + h.xp + ' XP' + (h.floor ? ' · Floor: ' + esc(h.floor) : '') + '</div></div>' +
-      (h.floor ? '<button class="chip floor" aria-pressed="' + (v === 'floor') + '" data-a="hfloor" data-id="' + h.id + '">Floor</button>' : '') +
-      (ui.redit ? '<button class="btn sm" data-a="redit" data-id="' + h.id + '">Edit</button>' : '') + '</div>';
-  }).join('');
-
-  const pri = (rec.top4 || []).map((p) => '<div class="row"><button class="ck" aria-pressed="' + !!p.done + '" aria-label="Done: ' + esc(p.t) + '" data-a="ptoggle" data-id="' + esc(p.id) + '">' + CK + '</button><div class="grow"><div class="t' + (p.done ? ' done' : '') + '">' + esc(p.t) + '</div><div class="sub">' + esc(statN(p.s)) + ' · +' + XP.top4 + ' XP' + (p.q ? ' · from a quest' : '') + '</div></div><button class="x" data-a="pdel" data-id="' + esc(p.id) + '" aria-label="Remove">×</button></div>').join('');
-  const full = (rec.top4 || []).length >= 4;
-
-  return '<div class="stack">' +
-    '<section class="card"><div class="dline">' + esc(now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '</div>' +
-    '<div class="motto">' + (pd && pd.n >= 1 && pd.n <= pd.len ? 'Day ' + pd.n + ' of ' + pd.len + (ph ? ' · ' + esc(ph.name) : '') + ' · ' : '') + esc(motto) + '</div>' +
-    '<div class="daystat"><span class="pill ' + (c.held ? 'good' : '') + '">' + (c.held ? 'Day held' : c.total ? c.hit + ' of ' + c.total + ' habits' : 'No habits today') + '</span><span class="sub">' + Math.round(c.pct * 100) + '% of today’s XP</span></div>' +
-    '<div class="mbar"><span style="width:' + Math.round(c.pct * 100) + '%"></span></div></section>' +
-    (L.missedYesterday(st, t) && !c.held ? '<div class="notice">Yesterday slipped. Never miss twice: hit every floor today and the streak starts again.</div>' : '') +
-    (ws.ready ? '<section class="card accent"><h2>Wave ' + ws.next.n + ' is ready</h2><p>You held ' + ws.held + ' of the last 14 days. Next up: ' + esc(ws.next.title) + '.</p><div class="addrow"><button class="btn pri" data-a="wavego">Start wave ' + ws.next.n + '</button></div></section>' : '') +
-    (due.length ? '<section class="card"><h2>Bills due soon</h2>' + due.slice(0, 4).map((x) => '<div class="row" data-a="bopen" data-id="' + x.b.id + '"><div class="grow"><div class="t">' + esc(x.b.name) + '</div><div class="sub ' + (x.nd.days < 0 ? 'bad' : '') + '">' + esc(dueText(x.nd)) + '</div></div><div class="amt">' + money(x.b.amount) + '</div></div>').join('') + '</section>' : '') +
-    '<div class="grid2"><section class="card"><h2>Top 4 <small>' + (rec.top4 || []).filter((p) => p.done).length + ' of 4 done</small></h2>' + (pri || '<p class="empty">Pick the four things that matter today. Nothing else counts.</p>') +
-    (full ? '' : '<form class="addrow" id="padd"><input id="pi" maxlength="120" placeholder="What is one of your 4 things?" aria-label="New priority"><select id="ps" aria-label="Stat">' + STATS.map((s) => '<option value="' + s.k + '">' + esc(s.n) + '</option>').join('') + '</select><button class="btn pri" type="submit">Add</button></form><div class="addrow"><button class="btn" data-a="pquest">Pull from Now quests</button></div>') + '</section>' +
-    '<section class="card"><h2>Routine <small>wave ' + wave + '</small></h2>' + (rows || '<p class="empty">No routine for today.</p>') +
-    (locked.length ? '<p class="sub lockline">Coming in later waves: ' + esc(locked.map((h) => h.label).join(', ')) + '</p>' : '') +
-    '<div class="addrow"><button class="btn" data-a="redittog">' + (ui.redit ? 'Done editing' : 'Edit routine') + '</button>' + (ui.redit ? '<button class="btn" data-a="radd">Add item</button>' : '') + '</div></section></div>' +
-    '<section class="card"><h2>One line for today</h2><textarea id="dn" rows="2" maxlength="400" placeholder="Win, lesson, or what got in the way">' + esc(rec.note || '') + '</textarea></section></div>';
 }
 
 /* ---------------- Plan ---------------- */
@@ -151,7 +119,7 @@ export function plan(st) {
     '<section class="card"><h2>Phases</h2>' + phases + '</section>' +
     '<div class="grid2"><section class="card"><h2>Habit waves <small>wave ' + ws.wave + ' active</small></h2>' + waves + waveNote + '</section>' +
     '<section class="card"><h2>Where you’ll be on ' + fmtD(p.end) + ' <small>' + (p.targets || []).filter((x) => x.done).length + ' of ' + (p.targets || []).length + '</small></h2>' + targets + '</section></div>' +
-    '<section class="card"><h2>The rules</h2><ol class="rules">' + (p.rules || []).map((r) => '<li>' + esc(r) + '</li>').join('') + '</ol></section>' +
+    '<section class="card"><h2>The rules</h2><ol class="rules">' + (p.rules || []).map((r) => '<li>' + esc(r) + '</li>').join('') + '</ol><div class="addrow"><button class="btn" data-a="rulesedit">Edit the rules</button></div></section>' +
     '<section class="card"><h2>Monthly numbers</h2><div class="tiles">' + nums + '</div><div class="addrow"><button class="btn" data-a="mlog">Log a number</button></div></section>' +
     '<section class="card"><h2>Accountability</h2><p>' + (partner ? 'Every Sunday, send this line to <b>' + esc(partner) + '</b>.' : 'Every Sunday, send this line to your accountability person.') + '</p>' +
     '<p class="quote" id="wline">' + esc(line) + '</p><div class="addrow"><button class="btn pri" data-a="copyline">Copy the line</button><button class="btn" data-a="partner">' + (partner ? 'Change person' : 'Name your person') + '</button></div></section>' +
