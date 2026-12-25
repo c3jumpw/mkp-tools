@@ -19,9 +19,10 @@
  *   v4  2026-12-25  Goal and coach files and the font added to the shell; cache
  *                   name bumped.
  *   v5  2026-12-25  Shows notifications and opens the right screen on tap.
+ *   v6  2026-12-25  Cache name bumped for alertapp.js v2.
  * =========================================================================
  */
-const CACHE = 'mission-shell-v5';
+const CACHE = 'mission-shell-v6';
 /** Give up on the network after this long and answer from the cache. */
 const NETWORK_TIMEOUT_MS = 3500;
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/views.js', 'js/logic.js', 'js/goallogic.js', 'js/goalviews.js', 'js/goalapp.js', 'js/coach.js', 'js/coachviews.js', 'js/coachapp.js', 'js/icons.js', 'js/nudges.js', 'js/push.js', 'js/alertviews.js', 'js/alertapp.js', 'vendor/fonts/archivo-6.0.0.woff2', 'js/config.js', 'js/changelog.js',

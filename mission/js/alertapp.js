@@ -9,6 +9,8 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  Choices carry v:1. Anything saved without it (setup
+ *                   testing) is ignored, so the defaults apply.
  * =========================================================================
  */
 import * as push from './push.js';
@@ -20,7 +22,14 @@ export function alertApp(c) {
   const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
 
   /** Save notification choices, always with this phone's time zone. */
-  function save(change) { const p = prefs(S.profile.settings); change(p); p.tz = zone() || p.tz; S.profile.settings = { ...(S.profile.settings || {}), push: p }; store.saveProfile(); render(); }
+  function save(change) { const p = prefs(S.profile.settings); change(p); p.tz = zone() || p.tz; p.v = 1; S.profile.settings = { ...(S.profile.settings || {}), push: p }; store.saveProfile(); render(); }
+
+  /** The owner's saved choices, or null. Drops leftovers the app didn't write. */
+  function own() {
+    const s = S.profile.settings || {}; if (s.push && s.push.v) return s.push;
+    if (s.push) { const { push: _old, ...rest } = s; S.profile.settings = rest; }
+    return null;
+  }
 
   /** Look at this phone again and redraw. */
   async function check(extra = {}) { ui.push = { ...(await push.status()), ...extra }; render(); }
@@ -28,8 +37,8 @@ export function alertApp(c) {
   /** After sign-in: check this phone, keep its row and time zone current. */
   async function start() {
     try { ui.noinvite = localStorage.getItem('mission:noinvite') === '1'; } catch (e) { /* storage blocked */ }
+    const had = own();
     push.clearBadge(); await check();
-    const had = (S.profile.settings || {}).push;
     if (had && zone() && had.tz !== zone()) save(() => {}); // travelling: follow the phone's clock
     if (ui.push.state !== 'on') return;
     const row = S.subs.find((s) => s.endpoint === ui.push.endpoint);
@@ -45,7 +54,7 @@ export function alertApp(c) {
         const wait = push.enable(); render(); // the permission question must come straight from the tap
         const err = await wait;
         await check({ err: err || '' });
-        if (!err) { if (!(S.profile.settings || {}).push) save(() => {}); toast('Notifications are on', true); }
+        if (!err) { if (!own()) save(() => {}); toast('Notifications are on', true); }
       },
       pushoff: async () => { await push.disable(); await check(); toast('Off on this phone'); },
       pushtest: async () => { ui.push.busy = true; render(); const err = await push.test(ui.push.endpoint); ui.push.busy = false; ui.push.err = err || ''; render(); if (!err) toast('Sent. Look for it now.'); },
