@@ -19,6 +19,7 @@
  *   v2  2026-12-04  Release 2026-12-04.2: paycheck split, Unywebs earnings.
  *   v3  2026-12-25  Release 2026-12-25: the coach, goals, notes, Score, weekly
  *                   review.
+ *   v4  2026-12-25  Release 2026-12-25.2: notifications, I'm stuck.
  * =========================================================================
  */
 export const CHANGELOG = [
@@ -64,6 +65,19 @@ export const CHANGELOG = [
       { kind: 'new', text: 'Checklists you can reuse, recovery time after long events, and Deep focus or Low focus tags.' },
       { kind: 'improved', text: 'Today\u2019s full list is now Drills. On a phone, Notes, Quests, Money, Plan and Hero are under More.' },
       { kind: 'action', text: 'Open Goals and fix any wording that doesn\u2019t sound like you.' }
+    ]
+  },
+  {
+    id: '2026-12-25.2',
+    title: 'Your coach can call you',
+    versions: 'app v4',
+    items: [
+      { kind: 'new', text: 'Alerts: turn on phone notifications, choose which ones you want, and set the time for each. Everything stays off until you turn it on.' },
+      { kind: 'new', text: 'Six to choose from: morning check-in, evening report, first move, save the day, due dates and the Sunday review. They stay quiet when there\u2019s nothing to do.' },
+      { kind: 'new', text: 'Tapping a notification opens straight into the check-in. You can hide your goals from the lock screen.' },
+      { kind: 'new', text: 'I\u2019m stuck: tell the coach what\u2019s going on and he gets you moving with a short clock.' },
+      { kind: 'new', text: 'Score shows your check-ins for the last 28 days.' },
+      { kind: 'action', text: 'On iPhone, add Mission Control to your Home Screen and open it from there. Then go to More, Alerts, and turn it on.' }
     ]
   }
 ];

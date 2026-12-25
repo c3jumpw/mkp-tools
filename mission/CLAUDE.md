@@ -3,6 +3,7 @@
   VERSION HISTORY
     v1  2026-12-04  Created with app v1.
     v2  2026-12-25  Freeze exception recorded; checks cover the goal screens.
+    v3  2026-12-25  Notifications: redeploy rule and checks.
 -->
 
 # Working on Mission Control
@@ -63,11 +64,21 @@ resolved to Vercel when the domain was added on 2026-12-04 (Vercel reports
 it configured by CNAME). If it ever needs its own record, Vercel recommends
 `CNAME mission -> 0777a21612d95430.vercel-dns-016.com`.
 
+## 5b. The notification sender
+
+`supabase/mission-push` is a Supabase Edge Function, deployed by hand, not by
+Vercel. Changing `js/nudges.js` or a file it imports means redeploying it, or
+the phone and the app will say different things. Keep `verify_jwt` off: the
+schedule has no sign-in, and the function checks every caller itself. Never
+print, copy or log the Vault values `mission_push_vapid` and
+`mission_push_cron`.
+
 ## 6. Checks before shipping
 
 - `node --check` every changed JS file.
 - Open the app signed in: Coach (run a whole morning check-in and a whole
-  evening report, `#checkin`, Drill it), Drills (goal step, check, Floor,
+  evening report, `#checkin`, Drill it, I'm stuck), Alerts (on, test, times,
+  lock screen, off), Drills (goal step, check, Floor,
   Top 4, checklist, recovery), Goals (filter, search, open one, finish a
   chunk), Notes (save, put in the plan), Score (weekly review), Plan, Hero, Quests
   (open one, add a step), Money (all four sections), the menu, What's new.

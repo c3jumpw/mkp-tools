@@ -29,6 +29,7 @@
  *   v1  2026-12-04  Initial version.
  *   v2  2026-12-25  Loads and saves goals, weeks, notes, recovery blocks and
  *                   check-in answers.
+ *   v3  2026-12-25  Phones signed up for notifications; server function calls.
  * =========================================================================
  */
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -45,7 +46,7 @@ export function setErrorHandler(fn) { onError = fn; }
 
 /** A blank state for a fresh account. */
 function emptyState() {
-  return { profile: { wave: 1, settings: {}, plan: {} }, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [], goals: [], weeks: {}, notes: [] };
+  return { profile: { wave: 1, settings: {}, plan: {} }, routine: [], days: {}, quests: [], bills: [], debts: [], payments: [], purchases: [], metrics: [], coach: [], goals: [], weeks: {}, notes: [], subs: [] };
 }
 
 /**
@@ -103,7 +104,7 @@ export async function loadAll() {
   const since = new Date(); since.setDate(since.getDate() - 120);
   const sinceStr = since.toISOString().slice(0, 10);
   const q = (t) => sb.from(t).select('*');
-  const [profile, routine, days, quests, bills, debts, payments, purchases, metrics, coach, goals, weeks, notes] = await Promise.all([
+  const [profile, routine, days, quests, bills, debts, payments, purchases, metrics, coach, goals, weeks, notes, subs] = await Promise.all([
     q('mission_profile').maybeSingle(),
     q('mission_routine').order('sort'),
     q('mission_days').gte('day', sinceStr),
@@ -116,7 +117,8 @@ export async function loadAll() {
     sb.from('mission_coach_log').select('*').order('created_at', { ascending: false }).limit(30),
     q('mission_goals').order('sort'),
     q('mission_weeks').order('week'),
-    q('mission_notes').order('noted_on', { ascending: false })
+    q('mission_notes').order('noted_on', { ascending: false }),
+    sb.from('mission_push_subs').select('id,endpoint,device,created_at,removed')
   ]);
   const p = check(profile);
   S.profile = p ? { wave: p.wave, settings: p.settings || {}, plan: p.plan || {} } : { wave: 1, settings: {}, plan: {} };
@@ -126,6 +128,7 @@ export async function loadAll() {
   S.goals = check(goals);
   S.weeks = {}; for (const w of check(weeks)) S.weeks[w.week] = { priorities: w.priorities || [], review: w.review || {} };
   S.notes = check(notes);
+  S.subs = check(subs);
   S.quests = check(quests);
   S.bills = check(bills).map(num('amount'));
   S.debts = check(debts).map(num('owed'));
@@ -189,6 +192,24 @@ async function run(builder) {
     onError(msg); // app.js shows the message and re-renders from the reloaded state
     return false;
   }
+}
+
+/** Remember this phone's push address. @returns {Promise<boolean>} whether it was saved */
+export async function saveSub(row) {
+  const { data, error } = await sb.from('mission_push_subs').upsert({ user_id: user.id, removed: false, ...row }, { onConflict: 'user_id,endpoint' }).select('id,endpoint,device,created_at,removed');
+  if (error) return false;
+  S.subs = [...S.subs.filter((s) => s.endpoint !== row.endpoint), ...(data || [])]; saveCache(); return true;
+}
+/** Forget a phone's push address. */
+export async function dropSub(endpoint) { S.subs = S.subs.filter((s) => s.endpoint !== endpoint); saveCache(); await sb.from('mission_push_subs').delete().eq('endpoint', endpoint); }
+
+/** Call a server function as the signed-in owner. @returns {Promise<object>} its answer, or {error} */
+export async function invoke(name, body) {
+  try {
+    const { data, error } = await sb.functions.invoke(name, { body });
+    if (!error) return data || {};
+    try { return await error.context.json(); } catch (e) { return { error: '' }; }
+  } catch (e) { return { error: '' }; }
 }
 
 /** Write the cache now (after local-only changes such as a tab switch). */

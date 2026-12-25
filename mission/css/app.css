@@ -23,6 +23,7 @@
  *   v2  2026-12-04  Table styles for the Analytics cards.
  *   v3  2026-12-25  Rewritten around the coach: color bands, marks, check-in
  *                   and drill overlays, goal tiles, Archivo.
+ *   v4  2026-12-25  Alerts, switches, I'm stuck, check-in grid.
  * =========================================================================
  */
 @font-face{font-family:Archivo;src:url(../vendor/fonts/archivo-6.0.0.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -129,6 +130,17 @@ main{padding:16px 0 40px}
 .strip{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:20px;background:var(--c);color:#fff;padding:15px 16px;cursor:pointer}
 .strip>span{flex:1;min-width:0;font-size:14.5px;line-height:1.35}.strip b{display:block;font-size:16px}
 .creedblock{border:0;background:transparent;text-align:center;white-space:pre-wrap;font-weight:800;font-stretch:108%;font-size:19px;line-height:1.3;padding:14px 10px;cursor:pointer;color:var(--accent-text)}
+
+/* I'm stuck, alerts */
+.stuck{display:flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:18px;background:var(--surface);padding:15px;font-weight:750;cursor:pointer;width:100%}.stuck .ic{color:var(--accent-text);width:23px;height:23px}
+.sopen{display:flex;align-items:center;gap:14px;flex:1;min-width:0;text-align:left;border:0;background:transparent;color:#fff;padding:0;cursor:pointer;font-size:14.5px;line-height:1.35}.sopen b{display:block;font-size:16px}.strip .x{color:#fff}
+.phone .pc{display:flex;align-items:center;gap:14px;margin:-4px 0 12px}.phone .who{width:80px;height:80px;border-radius:50%;background:#2B3FE8;overflow:hidden;padding:9px 6px 0}.phone h2{margin:0;font-weight:850;font-stretch:106%;font-size:22px;line-height:1.15;flex:1}.phone.on{box-shadow:inset 0 0 0 3px var(--hg)}.phone .go{margin:0 0 14px}.phone .sub{text-align:center}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}.steps li{display:flex;gap:12px;align-items:center;background:var(--surface2);border-radius:14px;padding:12px 14px}.steps .ic{color:var(--accent-text);width:26px;height:26px}
+.switch{width:58px;height:34px;border-radius:99px;border:0;background:var(--line);padding:4px;cursor:pointer;flex:none;transition:background .15s}.switch i{display:block;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.switch[aria-checked=true]{background:var(--hg)}.switch[aria-checked=true] i{transform:translateX(24px)}@media (prefers-color-scheme:dark){.switch{background:#4A559A}}
+.nudge .ntime{width:auto;flex:none;padding:7px 9px;background:var(--surface);font-weight:700}.offn .mark{opacity:.55}.nfirst{margin:-6px 0 12px}
+@media (max-width:480px){.nudge{flex-wrap:wrap}.nudge .ntime{order:5;margin-left:54px}}
+.lock{display:flex;gap:12px;background:#1B2244;color:#fff;border-radius:18px;padding:13px 14px;margin-top:10px;font-size:15px;line-height:1.3}.lock p{white-space:pre-line;margin-top:3px;font-size:14.5px;opacity:.94;text-wrap:wrap}.appic{width:38px;height:38px;border-radius:10px;background:#2B3FE8;color:var(--gold);display:grid;place-items:center;flex:none}
+.cgrid{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:5px}.cgrid i{display:grid;gap:2px;aspect-ratio:1;max-height:40px}.cgrid b{background:var(--line);border-radius:3px}.cgrid b:first-child{border-radius:7px 7px 2px 2px}.cgrid b:last-child{border-radius:2px 2px 7px 7px}.cgrid .on{background:var(--gold)}.cgrid .on.pm{background:#4F46D8}@media (max-width:480px){.cgrid{grid-template-columns:repeat(7,minmax(0,1fr))}.cgrid i{aspect-ratio:1.3}}
 
 /* ---- check-in and drill overlays ---- */
 #flow{position:fixed;inset:0;z-index:55;overflow:auto;background:var(--bg)}#flow[hidden]{display:none}

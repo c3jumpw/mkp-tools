@@ -21,6 +21,7 @@
  *                   (Drills). Nine tabs with icons and a More button on
  *                   phones, a colored band per screen, icons on every row.
  *                   Rules can be edited.
+ *   v5  2026-12-25  Alerts tab.
  * =========================================================================
  */
 import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE, TAB_LOOK, STAT_LOOK, THEME_LOOK, BUCKET_LOOK } from './config.js';
@@ -70,9 +71,9 @@ export function header(st) {
 }
 
 /** Every screen: address name and label. 'today' stays the Coach's address so old home-screen icons still open on him. */
-export const TABS = [['today', 'Coach'], ['drills', 'Drills'], ['goals', 'Goals'], ['world', 'Score'], ['notes', 'Notes'], ['quests', 'Quests'], ['money', 'Money'], ['plan', 'Plan'], ['hero', 'Hero']];
+export const TABS = [['today', 'Coach'], ['drills', 'Drills'], ['goals', 'Goals'], ['world', 'Score'], ['alerts', 'Alerts'], ['notes', 'Notes'], ['quests', 'Quests'], ['money', 'Money'], ['plan', 'Plan'], ['hero', 'Hero']];
 /** Tabs that sit behind More on a phone. */
-export const MORE = ['notes', 'quests', 'money', 'plan', 'hero'];
+export const MORE = ['alerts', 'notes', 'quests', 'money', 'plan', 'hero'];
 /** Tab bar: all of them on desktop; on phones four plus More. */
 export const tabs = (active) => TABS.map(([k, n]) => '<button role="tab" class="' + (MORE.includes(k) ? 'extra' : '') + '" aria-selected="' + (active === k) + '" data-a="tab" data-id="' + k + '">' + icon(TAB_LOOK[k].icon) + '<span>' + n + '</span></button>').join('') +
   '<button class="moretab' + (MORE.includes(active) ? ' on' : '') + '" data-a="more" aria-haspopup="dialog">' + icon(MORE.includes(active) ? TAB_LOOK[active].icon : 'ellipsis') + '<span>' + (MORE.includes(active) ? TABS.find(([k]) => k === active)[1] : 'More') + '</span></button>';

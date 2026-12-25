@@ -28,11 +28,12 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  I'm stuck; 28-day check-in history.
  * =========================================================================
  */
 import * as L from './logic.js';
 import * as G from './goallogic.js';
-import { AREA_LOOK, STAT_LOOK, WHYS } from './config.js';
+import { AREA_LOOK, STAT_LOOK, WHYS, STUCK } from './config.js';
 
 /** Short name for a goal: its own nickname, or the first words of it. */
 export const nick = (g) => (g.short || '').trim() || String(g.statement || '').split(/\s+/).slice(0, 4).join(' ').replace(/[.,:]$/, '');
@@ -187,12 +188,22 @@ function pmSteps(st, f, ans) {
   return out;
 }
 
+/** "I'm stuck": one question, one answer, then a short clock. */
+function stuckSteps(st, f, ans) {
+  const w = STUCK.find((x) => x.k === ans.stuck);
+  return [{ id: 'stuck', mood: 'ready', color: 'coach', kind: 'choice', say: 'Talk to me. What’s going on?', opts: STUCK.map((x) => ({ v: x.k, t: x.n, icon: x.icon })) },
+    ...(w ? [{ id: 'unstick', mood: w.mins ? 'shout' : 'ready', color: w.own || !w.mins ? 'ink' : 'coach', kind: 'quote', say: w.say, text: w.fix, btn: w.mins ? 'Start ' + w.mins + ' minutes' : 'Thanks, Coach', icon: w.mins ? 'timer' : 'heart', alt: w.mins ? { v: 'ok2', t: 'That’s enough, I’m good', icon: 'check' } : null }] : [])];
+}
+
 /**
  * Steps of a check-in for the answers so far.
- * @param {'am'|'pm'} kind
+ * @param {'am'|'pm'|'sos'} kind
  * @param {object} ans answers keyed by step
  */
-export const steps = (kind, st, f, ans) => (kind === 'am' ? amSteps(st, f, ans) : pmSteps(st, f, ans));
+export const steps = (kind, st, f, ans) => (kind === 'am' ? amSteps(st, f, ans) : kind === 'sos' ? stuckSteps(st, f, ans) : pmSteps(st, f, ans));
+
+/** The last n days for the check-in grid, oldest first: which of the two check-ins were finished. */
+export const history = (st, n = 28, today = L.todayStr()) => Array.from({ length: n }, (_, i) => { const d = L.addDays(today, i - n + 1), c = (st.days[d] || {}).checkin || {}; return { d, am: !!finished(c.am), pm: !!finished(c.pm) }; });
 
 /** What got in the way over the last n days, most common first. */
 export function patterns(st, n = 14, today = L.todayStr()) {

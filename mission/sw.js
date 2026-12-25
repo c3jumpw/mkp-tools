@@ -18,12 +18,13 @@
  *   v3  2026-12-04  Cache name bumped for views.js v3 and app.js v2.
  *   v4  2026-12-25  Goal and coach files and the font added to the shell; cache
  *                   name bumped.
+ *   v5  2026-12-25  Shows notifications and opens the right screen on tap.
  * =========================================================================
  */
-const CACHE = 'mission-shell-v4';
+const CACHE = 'mission-shell-v5';
 /** Give up on the network after this long and answer from the cache. */
 const NETWORK_TIMEOUT_MS = 3500;
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/views.js', 'js/logic.js', 'js/goallogic.js', 'js/goalviews.js', 'js/goalapp.js', 'js/coach.js', 'js/coachviews.js', 'js/coachapp.js', 'js/icons.js', 'vendor/fonts/archivo-6.0.0.woff2', 'js/config.js', 'js/changelog.js',
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/views.js', 'js/logic.js', 'js/goallogic.js', 'js/goalviews.js', 'js/goalapp.js', 'js/coach.js', 'js/coachviews.js', 'js/coachapp.js', 'js/icons.js', 'js/nudges.js', 'js/push.js', 'js/alertviews.js', 'js/alertapp.js', 'vendor/fonts/archivo-6.0.0.woff2', 'js/config.js', 'js/changelog.js',
   'vendor/supabase-2.119.2.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -38,6 +39,25 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return; // Supabase, fonts: straight to the network
   e.respondWith(networkFirst(e.request));
+});
+
+/** A message from the mission-push function: show it, and mark the app icon. */
+self.addEventListener('push', (e) => {
+  let m = {}; try { m = e.data.json(); } catch (err) { /* shown with the defaults below */ }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(m.title || 'Mission Control', { body: m.body || '', tag: 'mission-' + (m.tag || 'note'), renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: /^#[a-z]+$/.test(m.url || '') ? m.url : '#today' } }),
+    self.navigator.setAppBadge && m.tag !== 'test' ? self.navigator.setAppBadge().catch(() => {}) : null
+  ]));
+});
+
+/** Tapping a notification goes to the open app if there is one, else opens it. */
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const go = (e.notification.data || {}).url || '#today';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs[0]; if (!c) return self.clients.openWindow('./index.html' + go);
+    return c.focus().then((f) => (f || c).postMessage({ go })).catch(() => self.clients.openWindow('./index.html' + go));
+  }));
 });
 
 /**

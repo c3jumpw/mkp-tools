@@ -4,6 +4,7 @@
     v1  2026-12-04  Initial version.
     v2  2026-12-25  App v3: the coach and check-ins, big goals, weeks, notes,
                     Score, weekly review.
+    v3  2026-12-25  App v4: notifications, I'm stuck, check-in history.
 -->
 # Mission Control
 
@@ -35,6 +36,10 @@ check-ins and the Sunday review, and writes notes back to the coach log.
 | `js/coach.js` | The coach's rules: what he says, the check-in steps, next rep, patterns |
 | `js/coachviews.js` | HTML for the Coach screen, check-ins and drill timer |
 | `js/coachapp.js` | Runs check-ins, saves answers, reads aloud, drill clock |
+| `js/nudges.js` | Which notifications exist and what each says; also used by the sender |
+| `js/push.js` | Turns notifications on and off for this device |
+| `js/alertviews.js`, `js/alertapp.js` | The Alerts screen and its taps |
+| `supabase/mission-push/` | The sender (Supabase Edge Function); not served by Vercel |
 | `js/icons.js` | Icon set (Lucide 1.96.0, ISC) and the coach's drawing |
 | `js/goallogic.js` | Pure rules for goals: progress, status color, audit, 80/20, what changed, filters |
 | `js/goalviews.js` | HTML for Drills, Goals, Notes, Score |
@@ -66,6 +71,8 @@ read and write only its own rows, and `anon` has no access.
 | `mission_debts`, `mission_debt_payments` | Balances and each payment logged |
 | `mission_purchases` | Purchase queue: status queue, approved, bought, dropped; optional level unlock |
 | `mission_metrics` | Monthly numbers: credit score, weight, subscribers, monthly income |
+| `mission_push_subs` | Phones signed up for notifications |
+| `mission_push_log` | One row per nudge per day, so nothing goes out twice |
 | `mission_coach_log` | Notes Claude writes after check-ins and reviews |
 
 The schema was applied as the migration `mission_init_schema`. Goals, weeks,
@@ -100,6 +107,27 @@ gets logged and answered with a next move.
 
 Color has two jobs that never mix: identity (`c-*`, what a thing belongs to)
 and status (`h-*`, green to red, always with a word beside it).
+
+## Notifications
+
+Off until the owner turns them on in Alerts. On iPhone the app must be opened
+from its Home Screen icon (iOS 16.4 or later).
+
+- `pg_cron` runs `mission_push_tick()` every 5 minutes. It looks for a nudge
+  inside its 20-minute window, in the owner's own time zone, that hasn't been
+  handled today, and only then calls the `mission-push` function.
+- The function decides what to say with `js/nudges.js`, or stays quiet, and
+  sends to every phone. Dead phones are forgotten.
+- The signing key and the schedule's password live in Supabase Vault. Neither
+  is in this repo, and signed-in accounts can't read them.
+- Choices: `settings.push = { tz, show, n: { kind: { on, at } } }`. The
+  default times appear twice, in `js/nudges.js` and `mission_push_tick()`:
+  change both.
+- After changing `nudges.js`, `coach.js`, `goallogic.js`, `logic.js` or
+  `config.js`, rebuild and redeploy the function (steps in its header).
+- Migrations: `mission_push_notifications`, `mission_push_removed_phones`.
+
+Links a message can carry: `#checkin`, `#review`, or any tab name.
 
 ## Run it locally
 

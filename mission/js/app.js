@@ -23,6 +23,7 @@
  *   v3  2026-12-25  Coach home, check-ins (also from #checkin), drill timer.
  *                   Goals, Notes and Score tabs, More sheet, Top 4 items tied
  *                   to a goal and a focus level. Goal behavior in goalapp.js.
+ *   v4  2026-12-25  Alerts, notification taps, #review link, I'm stuck.
  * =========================================================================
  */
 import * as store from './store.js';
@@ -33,6 +34,9 @@ import { goalApp } from './goalapp.js';
 import * as CV from './coachviews.js';
 import { coachApp } from './coachapp.js';
 import { icon } from './icons.js';
+import * as AV from './alertviews.js';
+import { alertApp } from './alertapp.js';
+import * as push from './push.js';
 import * as L from './logic.js';
 import { STATS, THEMES, METRICS, TAB_LOOK, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
 import { CHANGELOG } from './changelog.js';
@@ -65,7 +69,7 @@ function render() {
   const nb = $('#nb') ? { v: $('#nb').value, on: document.activeElement === $('#nb') } : null; // keep a half-written note
   $('#head').innerHTML = ui.tab === 'today' || og ? '' : V.pageHead(ui.tab);
   $('#view').innerHTML = !ui.ready ? '<div class="card"><p class="empty">Loading your plan…</p></div>' :
-    ui.tab === 'today' ? CV.home(S, ui) : ui.tab === 'drills' ? GV.drills(S, ui) : ui.tab === 'goals' ? GV.goals(S, ui) : ui.tab === 'notes' ? GV.notes(S, ui) : ui.tab === 'world' ? GV.world(S) : ui.tab === 'plan' ? V.plan(S) : ui.tab === 'hero' ? V.hero(S) : ui.tab === 'quests' ? V.quests(S, ui) : V.moneyView(S, ui);
+    ui.tab === 'today' ? CV.home(S, ui) : ui.tab === 'drills' ? GV.drills(S, ui) : ui.tab === 'goals' ? GV.goals(S, ui) : ui.tab === 'notes' ? GV.notes(S, ui) : ui.tab === 'world' ? GV.world(S) : ui.tab === 'alerts' ? AV.alerts(S, ui) : ui.tab === 'plan' ? V.plan(S) : ui.tab === 'hero' ? V.hero(S) : ui.tab === 'quests' ? V.quests(S, ui) : V.moneyView(S, ui);
   if (nb && $('#nb')) { $('#nb').value = nb.v; if (nb.on) $('#nb').focus(); }
 }
 
@@ -276,7 +280,7 @@ function openQuest(id) {
 function openMenu() {
   openSheet('<h3>Mission Control</h3><p class="sub">Signed in as ' + V.esc(store.user.email) + '</p>' +
     '<div class="menu"><button class="btn pick" data-a="howto">How Mission Control works</button><button class="btn pick" data-a="install">Add it to your home screen</button>' +
-    '<button class="btn pick" data-a="changelog">Change log</button><button class="btn pick" data-a="settings">Settings</button><button class="btn pick" data-a="refresh">Reload my data</button><button class="btn pick danger" data-a="signout">Sign out</button></div>' +
+    '<button class="btn pick" data-a="moreto" data-id="alerts">Notifications</button><button class="btn pick" data-a="changelog">Change log</button><button class="btn pick" data-a="settings">Settings</button><button class="btn pick" data-a="refresh">Reload my data</button><button class="btn pick danger" data-a="signout">Sign out</button></div>' +
     '<div class="btns"><span class="sub">' + V.esc(CHANGELOG[CHANGELOG.length - 1].versions) + '</span><span class="sp"></span><button class="btn" data-a="mclose">Close</button></div>', false);
 }
 
@@ -296,7 +300,7 @@ function maybeWhatsNew() {
 
 const A = {
   tab: (el, id) => { ui.tab = id; ui.goal = null; if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id); render(); window.scrollTo(0, 0); },
-  more: () => openSheet('<h3>More</h3>' + V.MORE.map((k) => '<button class="btn pick" data-a="moreto" data-id="' + k + '"><span class="mark c-' + TAB_LOOK[k].color + '">' + icon(TAB_LOOK[k].icon) + '</span><span class="grow">' + V.TABS.find((t) => t[0] === k)[1] + '<span class="sub">' + { notes: 'Raw, dated notes to sort later', quests: 'Every project and idea, by phase', money: 'Bills, purchases, debts, analytics', plan: 'The 90-day sprint, rules, coach log', hero: 'Levels, stats and unlocks' }[k] + '</span></span></button>').join('') + '<div class="btns"><span class="sp"></span><button class="btn" data-a="mclose">Close</button></div>', false),
+  more: () => openSheet('<h3>More</h3>' + V.MORE.map((k) => '<button class="btn pick" data-a="moreto" data-id="' + k + '"><span class="mark c-' + TAB_LOOK[k].color + '">' + icon(TAB_LOOK[k].icon) + '</span><span class="grow">' + V.TABS.find((t) => t[0] === k)[1] + '<span class="sub">' + { alerts: 'Turn on notifications and pick the times', notes: 'Raw, dated notes to sort later', quests: 'Every project and idea, by phase', money: 'Bills, purchases, debts, analytics', plan: 'The 90-day sprint, rules, coach log', hero: 'Levels, stats and unlocks' }[k] + '</span></span></button>').join('') + '<div class="btns"><span class="sp"></span><button class="btn" data-a="mclose">Close</button></div>', false),
   moreto: (el, id) => { closeSheet(); A.tab(el, id); },
   menu: () => openMenu(),
   mclose: () => closeSheet(),
@@ -370,6 +374,8 @@ const A = {
   howto: () => openSheet('<h3>How it works</h3><ul class="howto">' +
     '<li><b>Check in twice a day.</b> Tap the button under the coach. Mornings he walks you through your creed, your goals and your first move. Evenings you report what got done. About two minutes each.</li>' +
     '<li><b>The coach</b> talks from your own record: days logged, goals, obstacles, and the plans you wrote for them. Tap the speaker to hear him.</li>' +
+    '<li><b>Alerts:</b> turn on notifications and pick when he calls you.</li>' +
+    '<li><b>I\u2019m stuck:</b> one question, one answer, and a short clock to get you moving.</li>' +
     '<li><b>Next rep:</b> the one thing to do now. Tap Drill it to run a timer.</li>' +
     '<li><b>Goal bars</b> fill as you finish chunks and milestones. Green is on track, yellow is slipping, orange is at risk, red is off track. The color compares your progress with the time used.</li>' +
     '<li><b>Drills:</b> everything for today, starting with one small step per goal. Low on energy? Tap Low focus and do those.</li>' +
@@ -400,7 +406,7 @@ const A = {
     }
   }),
   refresh: async () => { closeSheet(); toast('Reloading…'); try { await store.loadAll(); render(); toast('Up to date'); } catch (e) { toast('Couldn’t reach the server.'); } },
-  signout: async () => { closeSheet(); await store.signOut(); ui.ready = false; render(); }
+  signout: async () => { closeSheet(); await push.disable(); ui.push = null; await store.signOut(); ui.ready = false; render(); }
 };
 
 /** Goals, weeks, notes and lists live in goalapp.js; their taps join A. */
@@ -409,6 +415,9 @@ Object.assign(A, goals.actions);
 /** The coach's check-ins and drill timer live in coachapp.js. */
 const coach = coachApp({ S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc: V.esc, $ });
 Object.assign(A, coach.actions);
+/** Phone notifications live in alertapp.js. */
+const bells = alertApp({ S, ui, store, render, toast });
+Object.assign(A, bells.actions);
 
 /* ---------------- events ---------------- */
 
@@ -445,7 +454,7 @@ document.addEventListener('change', (e) => {
     syncWhen();
     const g = el.closest('.gate'); if (g) $('#gok').disabled = g.querySelectorAll('input:checked').length < 3;
   }
-  goals.change(el);
+  goals.change(el); bells.change(el);
   if (el.dataset && el.dataset.qf) {
     const q = S.quests.find((x) => x.id === el.dataset.id); if (!q) return;
     const f = el.dataset.qf, v = el.value; if (f === 'title' && !v.trim()) return;
@@ -460,13 +469,17 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeSheet(); });
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !store.user) return;
-  render(); try { await store.loadAll(); render(); } catch (e) { /* stay on cached data */ }
+  push.clearBadge(); if (ui.flow || ui.drill) return; // never reload under a running check-in
+  render(); try { await store.loadAll(); render(); bells.check(); } catch (e) { /* stay on cached data */ }
 });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'checkin' && ui.ready && store.user) { openCheckin(); return; } if (V.TABS.some(([k]) => k === h)) { ui.tab = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (LINKS.includes(h) && ui.ready && store.user) { openLink(h); return; } if (V.TABS.some(([k]) => k === h)) { ui.tab = h; render(); } });
 
 /* ---------------- start-up ---------------- */
 
 /** #checkin in the address (the link in Claude's check-in messages) opens the check-in that's due. */
+const LINKS = ['checkin', 'review'];
+/** Open what a link points at: the check-in that's due, or the weekly review. */
+function openLink(h) { if (h === 'review') { ui.tab = 'today'; history.replaceState(null, '', '#today'); render(); A.review(); } else openCheckin(); }
 function openCheckin() {
   ui.tab = 'today'; history.replaceState(null, '', '#today'); render();
   const f = CV.isDue(S); if (f) coach.start(f); else toast('You already checked in. Good.');
@@ -477,12 +490,15 @@ async function afterSignIn() {
   ui.ready = store.loadCache(); render();
   try { await store.loadAll(); ui.ready = true; render(); }
   catch (e) { if (!ui.ready) $('#view').innerHTML = '<div class="card"><h2>Can’t reach your data</h2><p class="empty">Check your connection, then reload the page.</p></div>'; return; }
-  if (ui.checkin) { ui.checkin = false; openCheckin(); } else maybeWhatsNew();
+  bells.start();
+  if (ui.link) { const h = ui.link; ui.link = ''; openLink(h); } else maybeWhatsNew();
 }
 
 /** Boot: service worker, tab from the address, session, data. */
 async function boot(client) {
-  const h = location.hash.slice(1); if (V.TABS.some(([k]) => k === h)) ui.tab = h; ui.checkin = h === 'checkin';
+  const h = location.hash.slice(1); if (V.TABS.some(([k]) => k === h)) ui.tab = h; ui.link = LINKS.includes(h) ? h : '';
+  // Tapping a notification while the app is open: the service worker says where to go.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { const g = e.data && e.data.go; if (/^#[a-z]+$/.test(g || '')) { closeSheet(); if (location.hash === g) history.replaceState(null, '', '#'); location.hash = g; } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   store.setErrorHandler((msg) => { toast(msg); render(); });
   store.initClient(client);

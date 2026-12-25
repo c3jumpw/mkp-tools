@@ -17,6 +17,7 @@
  *   v2  2026-12-25  Goal areas, horizons, status colors, note states, two
  *                   more numbers to log, XP for goal work. Colors and icons
  *                   per area, stat and screen; reasons for a miss.
+ *   v3  2026-12-25  Alerts screen look; answers for I'm stuck.
  * =========================================================================
  */
 
@@ -98,6 +99,7 @@ export const TAB_LOOK = {
   goals: { icon: 'target', color: 'business', say: 'Look at these every day.' }, world: { icon: 'trophy', color: 'score', say: 'The scoreboard keeps us honest.' },
   notes: { icon: 'inbox', color: 'mind', say: 'Empty your head here. Then put it in play.' }, quests: { icon: 'swords', color: 'looks', say: 'The bigger jobs. Pull one at a time.' },
   money: { icon: 'wallet', color: 'finance', say: 'Look at it for ten minutes. Then stop.' }, plan: { icon: 'map', color: 'spiritual', say: 'Where all of this is going.' },
+  alerts: { icon: 'bell-ring', color: 'spiritual', say: 'I call. You answer.' },
   hero: { icon: 'zap', color: 'ink', say: 'What the work has built so far.' }
 };
 /** Reasons for a miss, and the coach's answer to each. */
@@ -109,6 +111,16 @@ export const WHYS = [
   { k: 'work', n: 'Other work took over', icon: 'briefcase', say: 'Somebody else ran your day.', fix: 'Tomorrow your first move happens before you open a single message.' },
   { k: 'mood', n: 'Didn’t feel like it', icon: 'cloud-lightning', say: 'You don’t have to feel like it.', fix: 'Start for two minutes. Then you’re allowed to stop.' },
   { k: 'life', n: 'Something real came up', icon: 'heart', say: 'That happens. No lecture.', fix: 'Take care of it. Tomorrow we hit the floors and we’re back.' }
+];
+
+/** What "I'm stuck" offers, and the coach's answer to each. mins 0 means no clock; own = drill name when it isn't a rep. */
+export const STUCK = [
+  { k: 'over', n: 'Too much at once', icon: 'list-checks', say: 'Then we shrink it.', fix: 'One thing. Two minutes. Forget the rest of the list.', mins: 2 },
+  { k: 'mood', n: 'I don\u2019t feel like it', icon: 'cloud-lightning', say: 'You don\u2019t have to feel like it.', fix: 'Start for two minutes. Then you\u2019re allowed to stop.', mins: 2 },
+  { k: 'tired', n: 'I\u2019m tired', icon: 'bed', say: 'Then we do the small version.', fix: 'Hit the floor, not the full thing. Then rest on purpose.', mins: 5 },
+  { k: 'phone', n: 'I\u2019m scrolling', icon: 'smartphone', say: 'Good catch.', fix: 'Start the clock, then put the phone face down across the room.', mins: 10 },
+  { k: 'urge', n: 'Fighting an urge', icon: 'waves', say: 'Opening this was the right move.', fix: 'Urges peak, then they pass. Change rooms, drink some water, call someone you trust. I\u2019ll stay on the clock with you.', mins: 10, own: 'Ride it out' },
+  { k: 'rough', n: 'I\u2019m having a rough day', icon: 'heart', say: 'I hear you. The board can wait.', fix: 'Floors only today, or nothing at all. Talk to someone who knows you. If it\u2019s heavier than a rough day, call or text 988, any time.', mins: 0 }
 ];
 
 /** Life areas for goals and notes. */

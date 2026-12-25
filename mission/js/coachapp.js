@@ -14,11 +14,13 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  I'm stuck, with a clock that starts by itself.
  * =========================================================================
  */
 import * as L from './logic.js';
 import * as C from './coach.js';
 import * as CV from './coachviews.js';
+import { STUCK } from './config.js';
 
 /**
  * @param {object} c {S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc, $}
@@ -83,7 +85,15 @@ export function coachApp(c) {
   /** Apply an answer and move on. */
   function answer(v) {
     const fl = ui.flow, id = fl.id, a = fl.ans, list = C.steps(fl.kind, S, fl.f, a), s = list.find((x) => x.id === id);
-    if (id === 'energy') { a.energy = v; keep({ energy: v }); }
+    if (id === 'stuck') a.stuck = v;
+    else if (id === 'unstick') {
+      const w = STUCK.find((x) => x.k === a.stuck), n = C.nextRep(S), r = dayRec(fl.f.t);
+      r.checkin = { ...(r.checkin || {}), sos: [...((r.checkin || {}).sos || []), { at: new Date().toISOString(), why: a.stuck }] }; store.saveDay(fl.f.t);
+      hush(); ui.flow = null; draw(); render();
+      if (v === 'ok' && w.mins) { if (w.own || !n) openDrill(null, w.mins, w.own || 'Two quiet minutes'); else openDrill(n.key, w.mins); }
+      return;
+    }
+    else if (id === 'energy') { a.energy = v; keep({ energy: v }); }
     else if (s.kind === 'goal') { a.commit = (a.commit || []).filter((k) => k !== s.key); if (v === 'yes' || s.done) a.commit.push(s.key); keep({ commit: a.commit }); }
     else if (id === 'first') { a.first = v; a.commit = [...new Set([v, ...(a.commit || [])])]; keep({ first: v, commit: a.commit }); }
     else if (id === 'block') { a.block = v; keep({ block: v }); }
@@ -110,9 +120,10 @@ export function coachApp(c) {
   /* ---------------- drill timer ---------------- */
 
   /** Open the timer for a rep. */
-  function openDrill(key) {
-    const n = C.nextRep(S), r = C.reps(S).find((x) => x.key === key) || (n && n.key === key ? n : null); if (!r) return;
-    ui.drill = { key, t: r.t, color: r.color, mins: 15, end: null, paused: null }; draw();
+  function openDrill(key, mins, own) {
+    const n = C.nextRep(S), r = own ? { t: own, color: 'ink' } : C.reps(S).find((x) => x.key === key) || (n && n.key === key ? n : null); if (!r) return;
+    ui.drill = { key: own ? null : key, t: r.t, color: r.color, mins: mins || 15, end: mins ? Date.now() + mins * 60000 : null, paused: null }; draw();
+    if (mins) { run(); awake(true); }
   }
   /** Update only the clock and ring, once a second; redraw when time is up. */
   function run() {
@@ -141,7 +152,9 @@ export function coachApp(c) {
       drillgo: (el, id) => { const d = ui.drill; d.mins = +id; d.end = Date.now() + d.mins * 60000; draw(); run(); awake(true); },
       drillpause: () => { const d = ui.drill; if (d.paused != null) { d.end = Date.now() + d.paused; d.paused = null; run(); } else d.paused = d.end - Date.now(); draw(); },
       drillmore: () => { const d = ui.drill; d.mins = 5; d.end = Date.now() + 300000; draw(); run(); },
-      drilldone: () => { const k = ui.drill.key; endDrill(); mutate(() => markRep(k, 'full')); },
+      drilldone: () => { const d = ui.drill, k = d.key, short = d.mins < 5 && d.end - Date.now() <= 0; endDrill();
+        // A two-minute start isn't the whole rep: it counts as some of it.
+        if (k) mutate(() => markRep(k, short && k.startsWith('g:') ? 'floor' : 'full')); else toast('You rode it out.', true); },
       drillquit: () => endDrill(),
       lastnote: () => { const n = S.coach[0]; openSheet('<h3>From your last check-in</h3><p class="body">' + esc(n.body) + '</p><div class="btns"><span class="sp"></span><button class="btn pri" data-a="mclose">Close</button></div>', false); }
     }

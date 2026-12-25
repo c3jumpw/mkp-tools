@@ -12,6 +12,7 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  I'm stuck button; an invitation to turn on alerts.
  * =========================================================================
  */
 import { AREA_LOOK } from './config.js';
@@ -20,6 +21,7 @@ import * as G from './goallogic.js';
 import * as C from './coach.js';
 import { icon, coach } from './icons.js';
 import { esc, fmtD, mark, hit } from './views.js';
+import { invite } from './alertviews.js';
 
 /** Pitch lines behind the coach: halfway line and center circle. */
 const PITCH = '<svg class="pitch" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="200" cy="170" r="118"/><path d="M-200 170H600"/><circle class="spot" cx="200" cy="170" r="5"/></svg>';
@@ -45,7 +47,9 @@ export function home(st, ui) {
     '<div class="stack home">' +
     (n && !rest ? '<section class="rep c-' + n.color + '"><div class="rtop">' + icon(n.icon, 'xl') + '<div><h2>Next rep</h2><p>' + esc(n.t) + '</p>' + (n.goal ? '<small>For: ' + esc(C.nick(n.goal)) + '</small>' : '') + '</div></div><div class="rbtn">' +
       (n.type === 'habit' ? '' : '<button class="push" data-a="drill" data-id="' + esc(n.key) + '">' + icon('timer') + 'Drill it</button>') + '<button class="push white" data-a="repdone" data-id="' + esc(n.key) + '">' + icon('check') + 'Done</button></div></section>' : '') +
+    '<button class="stuck" data-a="checkin" data-id="sos">' + icon('life-buoy') + 'I’m stuck</button>' +
     '<section class="wkdots" aria-label="This week">' + C.weekDots(st, f.t).map((d) => '<div class="wd ' + d.state + (d.today ? ' now' : '') + '" title="' + esc(fmtD(d.date)) + '"><span>' + (d.state === 'held' ? icon('star') : d.state === 'in' ? icon('check') : d.state === 'missed' ? icon('x') : '') + '</span><b>' + d.d + '</b><span class="vh">' + { held: 'held', in: 'showed up', missed: 'missed', today: 'today', ahead: 'ahead' }[d.state] + '</span></div>').join('') + '</section>' +
+    invite(ui) +
     (f.sunday ? '<button class="strip c-score" data-a="review">' + icon('calendar-check', 'xl') + '<span><b>Sunday review</b>Fifteen minutes to make next week easier.</span>' + icon('chevron-right') + '</button>' : '') +
     '<section><h2 class="sec">Your goals</h2>' + (goals.length ? '<div class="gtiles">' + goals.map((g) => goalTile(st, g)).join('') + '</div>' : '<div class="card"><p class="empty">No big goals yet. Add your first one and the coach can start pushing you.</p><button class="btn pri" data-a="tab" data-id="goals">Set a goal</button></div>') + '</section>' +
     '<section class="card"><h2>' + icon('flag') + 'Win the week</h2>' + (pri.map((p) => { const g = st.goals.find((x) => x.id === p.g), on = p.state === 'done'; return '<div class="rrow' + (on ? ' on' : '') + '">' + mark(g ? C.goalLook(g) : AREA_LOOK.mind) + '<div class="grow t">' + esc(p.t) + '</div>' + (ui.wedit ? '<button class="x" data-a="wdel" data-w="' + wk + '" data-id="' + esc(p.id) + '" aria-label="Remove">' + icon('x') + '</button>' : hit(on, 'Done: ' + p.t, 'wdone', p.id, ' data-w="' + wk + '"')) + '</div>'; }).join('') || '<p class="empty">Pick up to three things that would make this week a win.</p>') +
@@ -74,7 +78,7 @@ export function flow(st, fl) {
     s.kind === 'score' ? '<div class="full"><div><b>' + s.did + '</b><span>Done</span></div><i></i><div><b>' + s.missed + '</b><span>Missed</span></div></div>' : '';
   const btns = s.opts ? s.opts.map((o) => answer(o)).join('') :
     '<button class="go" data-a="answer" data-id="ok">' + icon(s.icon || 'check') + '<span>' + esc(s.btn) + '</span></button>' + (s.alt ? '<button class="ans quiet" data-a="answer" data-id="' + s.alt.v + '">' + icon(s.alt.icon) + '<span>' + esc(s.alt.t) + '</span></button>' : '') + (s.kind === 'text' ? '<button class="ans quiet" data-a="answer" data-id="skip"><span>Skip</span></button>' : '');
-  return '<div class="flow c-' + s.color + '" role="dialog" aria-modal="true" aria-label="' + (fl.kind === 'am' ? 'Morning check-in' : 'Evening report') + '"><div class="ftop">' +
+  return '<div class="flow c-' + s.color + '" role="dialog" aria-modal="true" aria-label="' + ({ am: 'Morning check-in', pm: 'Evening report', sos: 'I’m stuck' }[fl.kind]) + '"><div class="ftop">' +
     '<button class="fbtn" data-a="flowback" aria-label="Back"' + (i ? '' : ' disabled') + '>' + icon('chevron-left') + '</button><div class="segs" role="progressbar" aria-valuenow="' + (i + 1) + '" aria-valuemin="1" aria-valuemax="' + list.length + '"><i style="width:' + Math.round((i + 1) / list.length * 100) + '%"></i></div>' +
     '<button class="fbtn" data-a="voice" aria-pressed="' + !!fl.voice + '" aria-label="Read the coach out loud">' + icon(fl.voice ? 'volume-2' : 'volume-x') + '</button><button class="fbtn" data-a="flowquit" aria-label="Leave the check-in">' + icon('x') + '</button></div>' +
     talk(s.mood, s.say.trim(), s.kind === 'choice' || s.kind === 'score') + '<div class="fmain k-' + s.kind + '">' + main + '</div><div class="fans">' + btns + '</div></div>';
@@ -86,7 +90,7 @@ export const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); retu
 /** Drill timer: pick minutes, run the clock, report. */
 export function drill(d) {
   const left = d.end ? Math.max(0, (d.paused != null ? d.paused : d.end - Date.now())) : d.mins * 60000, over = d.end && !left, C2 = 2 * Math.PI * 88;
-  const say = !d.end ? 'How long are we going?' : over ? 'Time. Did you get it done?' : d.paused != null ? 'Quick breath. Then back in.' : 'Phone down after this. Just this one thing.';
+  const say = !d.end ? 'How long are we going?' : over ? 'Time. Did you get it done?' : d.paused != null ? 'Quick breath. Then back in.' : d.key ? 'Phone down after this. Just this one thing.' : 'I’m right here. Breathe. Let it pass.';
   return '<div class="flow c-' + d.color + '" role="dialog" aria-modal="true" aria-label="Drill"><div class="ftop"><span class="grow"></span><button class="fbtn" data-a="drillquit" aria-label="Stop the drill">' + icon('x') + '</button></div>' +
     talk(!d.end ? 'ready' : over ? 'proud' : 'shout', say, !d.end) + '<div class="fmain"><p class="shout sm">' + esc(d.t) + '</p>' +
     (d.end ? '<div class="ring"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle id="dring" class="on" cx="100" cy="100" r="88" stroke-dasharray="' + C2 + '" stroke-dashoffset="' + C2 * (1 - left / (d.mins * 60000)) + '"/></svg><b id="dclock">' + clock(left) + '</b></div>' : '') + '</div><div class="fans">' +

@@ -19,6 +19,7 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version. Drills moved here from Today, views.js v3.
+ *   v2  2026-12-25  28-day check-in grid on Score.
  * =========================================================================
  */
 import { STATS, METRICS, XP, AREAS, SPACES, HORIZONS, GSTATUS, HEALTH, NSTATES, MAX_ACTIVE, STAT_LOOK, AREA_LOOK } from './config.js';
@@ -216,7 +217,7 @@ export function world(st) {
   }).join('');
   const eff = G.effort(st), sum = eff.reduce((a, x) => a + x.c, 0), mx = Math.max(1, ...eff.map((x) => x.c));
   const cold = eff.filter((x) => !x.c);
-  const ch = G.changes(st), up = G.upcoming(st), pat = C.patterns(st);
+  const ch = G.changes(st), up = G.upcoming(st), pat = C.patterns(st), hist = C.history(st);
   const biz = st.bills.reduce((a, b) => a + L.bizPart(b), 0), paid = L.paidInMonth(st, t.slice(0, 7));
   const revs = Object.keys(st.weeks).filter((k) => Object.values(st.weeks[k].review || {}).some(Boolean)).sort().reverse();
   const R = [['keep', 'The 20% that did the work'], ['cut', 'Cut'], ['easier', 'Make it easier'], ['space', 'Set up the room'], ['rule', 'New rule']];
@@ -227,6 +228,7 @@ export function world(st) {
     (sum ? eff.map((x) => '<div class="eff"><div class="efft"><span>' + esc(x.g.statement) + '</span><b>' + x.c + '</b></div><div class="bar"><span style="width:' + Math.round(x.c / mx * 100) + '%"></span></div></div>').join('') + '<p class="sub">' + Math.round(eff[0].c / sum * 100) + '% of your goal steps went to one goal.' + (cold.length ? ' No steps on: ' + esc(cold.map((x) => x.g.statement.replace(/\.$/, '')).join('; ')) + '.' : '') + '</p>' : '<p class="empty">Check off goal steps on Today and this shows which goals get your effort.</p>') +
     '<div class="addrow"><button class="btn" data-a="review">Do the weekly review</button></div></section>' +
     '<section class="card"><h2>' + icon('trophy') + 'What changed <small>last 7 days</small></h2>' + (ch.map((x) => '<div class="row"><div class="time">' + fmtD(x.date) + '</div><div class="grow t">' + esc(x.t) + '</div></div>').join('') || '<p class="empty">Nothing finished in the last 7 days.</p>') + '</section></div>' +
+    '<section class="card"><h2>' + icon('whistle') + 'Check-ins <small>last 28 days</small></h2><div class="cgrid" role="img" aria-label="' + hist.filter((d) => d.am).length + ' morning and ' + hist.filter((d) => d.pm).length + ' evening check-ins in 28 days">' + hist.map((d) => '<i title="' + esc(fmtD(d.d)) + '"><b class="' + (d.am ? 'on' : '') + '"></b><b class="' + (d.pm ? 'on pm' : '') + '"></b></i>').join('') + '</div><p class="sub">Top half is morning, bottom half is evening. ' + plural(hist.filter((d) => d.am || d.pm).length, 'day', 'days') + ' with at least one.</p></section>' +
     (pat.length ? '<section class="card"><h2>' + icon('cloud-lightning') + 'What keeps stopping you <small>last 14 days</small></h2>' + pat.map((w) => '<div class="rrow"><span class="mark c-ink">' + icon(w.icon) + '</span><div class="grow"><div class="t">' + esc(w.n) + '</div><div class="sub">' + esc(w.fix) + '</div></div><div class="amt">' + w.c + 'x</div></div>').join('') + '</section>' : '') +
     '<section class="card"><h2>' + icon('calendar-check') + 'Coming up <small>next 30 days</small></h2>' + (up.slice(0, 12).map((x) => '<div class="row" data-a="' + (x.bill ? 'bopen' : 'gopen') + '" data-id="' + (x.bill || x.goal) + '"><div class="time ' + (x.date < t ? 'bad' : '') + '">' + fmtD(x.date) + '</div><div class="grow"><div class="t">' + esc(x.t) + '</div><div class="sub">' + esc(x.sub) + (x.date < t ? ' · late' : '') + '</div></div></div>').join('') || '<p class="empty">Nothing dated in the next 30 days.</p>') + '</section>' +
     (revs.length ? '<section class="card"><h2>' + icon('clock') + 'Past reviews</h2>' + revs.slice(0, 4).map((k) => '<div class="note"><div class="tag">Week of ' + fmtD(k) + '</div>' + R.filter(([r]) => st.weeks[k].review[r]).map(([r, n]) => '<div class="sub"><b>' + n + ':</b> ' + esc(st.weeks[k].review[r]) + '</div>').join('') + '</div>').join('') + '</section>' : '') + '</div>';
