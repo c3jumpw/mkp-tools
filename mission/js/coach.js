@@ -108,9 +108,10 @@ export function goalLine(st, g, t = L.todayStr()) {
 /** The line in the bubble on the Coach screen. */
 export function homeLine(st, f) {
   if (!f[f.kind]) {
-    if (f.kind === 'am') return { mood: f.slipped || f.gap >= 2 ? 'stern' : 'ready', say: opener(f) };
+    if (f.kind === 'am') return { mood: f.slipped || (f.gap >= 2 && f.gap < 60) ? 'stern' : 'ready', say: opener(f) };
     if (f.am) return { mood: 'ready', say: 'You told me what you’d do this morning. Now tell me what you did.' };
-    return { mood: f.gap >= 2 ? 'stern' : 'ready', say: f.gap >= 2 && f.gap < 60 ? days(f.gap) + ' off the board. Report in tonight and that ends.' : 'Report time. Two minutes, straight answers.' };
+    const away = f.gap >= 2 && f.gap < 60;
+    return { mood: away ? 'stern' : 'ready', say: away ? days(f.gap) + ' off the board. Report in tonight and that ends.' : 'Report time. Two minutes, straight answers.' };
   }
   if (f.kind === 'pm') return { mood: 'proud', say: 'Report’s in. Pack the bag, lights out. See you in the morning.' };
   const n = nextRep(st, f.t);
