@@ -17,12 +17,15 @@
  *                   newest daily check-in, so reviews aren't buried.
  *   v3  2026-12-04  Analytics: paycheck split card and a Unywebs earnings
  *                   table (per product) replace the single-price calculator.
- *   v4  2026-12-25  Today moved to goalviews.js. Eight tabs with a More
- *                   button on phones. Rules can be edited on Plan.
+ *   v4  2026-12-25  Today moved to coachviews.js (Coach) and goalviews.js
+ *                   (Drills). Nine tabs with icons and a More button on
+ *                   phones, a colored band per screen, icons on every row.
+ *                   Rules can be edited.
  * =========================================================================
  */
-import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE } from './config.js';
+import { STATS, THEMES, PHASES, BUCKETS, FREQS, METRICS, XP, LEVEL_DIV, DEFAULT_COOL_DAYS, DEFAULT_SUB_PRICE, TAB_LOOK, STAT_LOOK, THEME_LOOK, BUCKET_LOOK } from './config.js';
 import * as L from './logic.js';
+import { icon, coach } from './icons.js';
 
 /* ---------------- formatting ---------------- */
 
@@ -52,25 +55,33 @@ export const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 /* ---------------- chrome ---------------- */
 
-/** Header: streak, rank, level. */
+/** Colored square with an icon: the identity mark for a goal, habit, quest or bill. */
+export const mark = (look, cls = '') => '<span class="mark c-' + look.color + ' ' + cls + '">' + icon(look.icon) + '</span>';
+/** Round "done" button used on every rep. */
+export const hit = (on, label, a, id, extra = '') => '<button class="hit" aria-pressed="' + !!on + '" aria-label="' + esc(label) + '" data-a="' + a + '" data-id="' + esc(id) + '"' + extra + '>' + icon('check') + '</button>';
+
+/** Header: streak, level, menu. */
 export function header(st) {
-  const s = L.snapshot(st), lo = L.xpForLevel(s.L, LEVEL_DIV.overall), hi = L.xpForLevel(s.L + 1, LEVEL_DIV.overall);
+  const s = L.snapshot(st), lo = L.xpForLevel(s.L, LEVEL_DIV.overall), hi = L.xpForLevel(s.L + 1, LEVEL_DIV.overall), n = L.streak(st);
   const pct = Math.round((s.total - lo) / (hi - lo) * 100);
-  return '<div class="streak">' + L.streak(st) + '<small>streak</small></div>' +
-    '<div class="lvl"><div><small>' + esc(L.rankFor(s.L)) + '</small><div class="xpbar"><span style="width:' + pct + '%"></span></div></div><b aria-label="Level ' + s.L + '">' + s.L + '</b></div>' +
-    '<button class="iconbtn" data-a="menu" aria-label="Menu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button>';
+  return '<div class="hstat" aria-label="Streak: ' + n + '">' + icon('flame') + '<b>' + n + '</b></div>' +
+    '<button class="hstat lv" data-a="tab" data-id="hero" aria-label="Level ' + s.L + ', ' + esc(L.rankFor(s.L)) + ', ' + pct + ' percent to the next">' + icon('star') + '<b>' + s.L + '</b><span class="xpbar"><i style="width:' + pct + '%"></i></span></button>' +
+    '<button class="hbtn" data-a="menu" aria-label="Menu">' + icon('ellipsis') + '</button>';
 }
 
-export const TABS = [['today', 'Today'], ['goals', 'Goals'], ['notes', 'Notes'], ['world', 'World'], ['quests', 'Quests'], ['money', 'Money'], ['plan', 'Plan'], ['hero', 'Hero']];
+/** Every screen: address name and label. 'today' stays the Coach's address so old home-screen icons still open on him. */
+export const TABS = [['today', 'Coach'], ['drills', 'Drills'], ['goals', 'Goals'], ['world', 'Score'], ['notes', 'Notes'], ['quests', 'Quests'], ['money', 'Money'], ['plan', 'Plan'], ['hero', 'Hero']];
 /** Tabs that sit behind More on a phone. */
-export const MORE = ['quests', 'money', 'plan', 'hero'];
-/** Tab bar: all eight on desktop; on phones four plus More. */
-export const tabs = (active) => TABS.map(([k, n]) => '<button role="tab" class="' + (MORE.includes(k) ? 'extra' : '') + '" aria-selected="' + (active === k) + '" data-a="tab" data-id="' + k + '">' + n + '</button>').join('') +
-  '<button class="moretab' + (MORE.includes(active) ? ' on' : '') + '" data-a="more" aria-haspopup="dialog">' + (MORE.includes(active) ? TABS.find(([k]) => k === active)[1] : 'More') + '</button>';
+export const MORE = ['notes', 'quests', 'money', 'plan', 'hero'];
+/** Tab bar: all of them on desktop; on phones four plus More. */
+export const tabs = (active) => TABS.map(([k, n]) => '<button role="tab" class="' + (MORE.includes(k) ? 'extra' : '') + '" aria-selected="' + (active === k) + '" data-a="tab" data-id="' + k + '">' + icon(TAB_LOOK[k].icon) + '<span>' + n + '</span></button>').join('') +
+  '<button class="moretab' + (MORE.includes(active) ? ' on' : '') + '" data-a="more" aria-haspopup="dialog">' + icon(MORE.includes(active) ? TAB_LOOK[active].icon : 'ellipsis') + '<span>' + (MORE.includes(active) ? TABS.find(([k]) => k === active)[1] : 'More') + '</span></button>';
+/** Colored band at the top of every screen except Coach. */
+export const pageHead = (k) => '<div class="phead">' + icon(TAB_LOOK[k].icon, 'huge') + '<div><h1>' + TABS.find(([x]) => x === k)[1] + '</h1><p>' + TAB_LOOK[k].say + '</p></div></div>';
 
 /** Sign-in screen. */
 export function signIn(err, busy) {
-  return '<div class="signin"><div class="brand big">Mission <i>Control</i></div><p class="motto">Raise your floor. Raise your ceiling.</p>' +
+  return '<div class="signin"><div class="swho">' + coach('ready') + '</div><h1>Mission Control</h1><p>Your coach is waiting. Sign in and check in.</p>' +
     '<form id="signin" class="card"><div class="fld"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required></div>' +
     '<div class="fld"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required></div>' +
     (err ? '<p class="bad" role="alert">' + esc(err) + '</p>' : '') +
@@ -115,13 +126,13 @@ export function plan(st) {
   return '<div class="stack">' +
     '<section class="card"><div class="tag">The sprint</div><div class="dline">' + (pd ? (pd.n < 1 ? 'Starts ' + fmtD(p.start) : pd.n > pd.len ? 'Sprint complete' : 'Day ' + pd.n + ' of ' + pd.len) : '') + '</div>' +
     '<div class="motto">' + (ph ? esc(ph.name) + ' · ' : '') + 'Ends ' + esc(L.parseYmd(p.end).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + '</div><div class="mbar" style="margin-top:12px"><span style="width:' + pct + '%"></span></div></section>' +
-    '<section class="card"><h2>The mission</h2><p class="lead">' + esc(p.mission || '') + '</p>' + (p.why ? '<p class="sub" style="margin-top:6px">' + esc(p.why) + '</p>' : '') + '</section>' +
-    '<section class="card"><h2>Phases</h2>' + phases + '</section>' +
+    '<section class="card"><h2>' + icon('flag') + 'The mission</h2><p class="lead">' + esc(p.mission || '') + '</p>' + (p.why ? '<p class="sub" style="margin-top:6px">' + esc(p.why) + '</p>' : '') + '</section>' +
+    '<section class="card"><h2>' + icon('map') + 'Phases</h2>' + phases + '</section>' +
     '<div class="grid2"><section class="card"><h2>Habit waves <small>wave ' + ws.wave + ' active</small></h2>' + waves + waveNote + '</section>' +
     '<section class="card"><h2>Where you’ll be on ' + fmtD(p.end) + ' <small>' + (p.targets || []).filter((x) => x.done).length + ' of ' + (p.targets || []).length + '</small></h2>' + targets + '</section></div>' +
-    '<section class="card"><h2>The rules</h2><ol class="rules">' + (p.rules || []).map((r) => '<li>' + esc(r) + '</li>').join('') + '</ol><div class="addrow"><button class="btn" data-a="rulesedit">Edit the rules</button></div></section>' +
+    '<section class="card"><h2>' + icon('megaphone') + 'The rules</h2><ol class="rules">' + (p.rules || []).map((r) => '<li>' + esc(r) + '</li>').join('') + '</ol><div class="addrow"><button class="btn" data-a="rulesedit">Edit the rules</button></div></section>' +
     '<section class="card"><h2>Monthly numbers</h2><div class="tiles">' + nums + '</div><div class="addrow"><button class="btn" data-a="mlog">Log a number</button></div></section>' +
-    '<section class="card"><h2>Accountability</h2><p>' + (partner ? 'Every Sunday, send this line to <b>' + esc(partner) + '</b>.' : 'Every Sunday, send this line to your accountability person.') + '</p>' +
+    '<section class="card"><h2>' + icon('handshake') + 'Accountability</h2><p>' + (partner ? 'Every Sunday, send this line to <b>' + esc(partner) + '</b>.' : 'Every Sunday, send this line to your accountability person.') + '</p>' +
     '<p class="quote" id="wline">' + esc(line) + '</p><div class="addrow"><button class="btn pri" data-a="copyline">Copy the line</button><button class="btn" data-a="partner">' + (partner ? 'Change person' : 'Name your person') + '</button></div></section>' +
     '<section class="card"><h2>Coach log <small>from your reviews with Claude</small></h2>' + (coach || '<p class="empty">Nothing yet. After each Sunday review, Claude adds a note here.</p>') + '</section></div>';
 }
@@ -136,7 +147,7 @@ export function hero(st) {
   const weak = STATS.slice().sort((a, b) => (s.x[a.k] || 0) - (s.x[b.k] || 0))[0];
   const stats = STATS.map((x) => {
     const xp = s.x[x.k] || 0, l = L.levelFor(xp, LEVEL_DIV.stat), a = L.xpForLevel(l, LEVEL_DIV.stat), b = L.xpForLevel(l + 1, LEVEL_DIV.stat);
-    return '<div class="stat' + (x.k === weak.k ? ' weak' : '') + '"><div class="n">' + l + '</div><div><div class="nm">' + esc(x.n) + (x.k === weak.k ? ' <span class="tag">weakest</span>' : '') + '</div><div class="sub">' + esc(x.h) + '</div><div class="bar"><span style="width:' + Math.round((xp - a) / (b - a) * 100) + '%"></span></div><div class="sub">' + xp + ' XP · ' + (b - xp) + ' to level ' + (l + 1) + '</div></div></div>';
+    return '<div class="stat c-' + STAT_LOOK[x.k].color + (x.k === weak.k ? ' weak' : '') + '">' + mark(STAT_LOOK[x.k]) + '<div><div class="nm">' + esc(x.n) + (x.k === weak.k ? ' <span class="pill u">weakest</span>' : '') + '<b class="n">Level ' + l + '</b></div><div class="sub">' + esc(x.h) + '</div><div class="bar"><span style="width:' + Math.round((xp - a) / (b - a) * 100) + '%"></span></div><div class="sub">' + xp + ' XP · ' + (b - xp) + ' to level ' + (l + 1) + '</div></div></div>';
   }).join('');
   const unlocks = st.purchases.filter((p) => p.unlock_level && p.status !== 'bought' && p.status !== 'dropped').sort((a, b) => a.unlock_level - b.unlock_level).map((p) => {
     const ok = s.L >= p.unlock_level;
@@ -161,7 +172,7 @@ export function quests(st, ui) {
   const ph = PHASES.find((p) => p.k === ui.qPhase);
   const rows = list.map((q) => {
     const sd = (q.steps || []).filter((x) => x.d).length, sn = (q.steps || []).length;
-    return '<div class="row" data-a="qopen" data-id="' + q.id + '"><button class="ck" aria-pressed="' + !!q.done + '" aria-label="Mark done: ' + esc(q.title) + '" data-a="qdone" data-id="' + q.id + '">' + CK + '</button><div class="grow"><div class="t' + (q.done ? ' done' : '') + '">' + esc(q.title) + '</div><div class="sub">' + esc(themeN(q.theme)) + ' · ' + esc(statN(q.stat)) + (sn ? ' · ' + sd + '/' + sn + ' steps' : '') + '</div></div></div>';
+    return '<div class="rrow' + (q.done ? ' on' : '') + '" data-a="qopen" data-id="' + q.id + '">' + mark(THEME_LOOK[q.theme] || THEME_LOOK.sys) + '<div class="grow"><div class="t">' + esc(q.title) + '</div>' + (sn ? '<div class="sub">' + sd + ' of ' + sn + ' steps</div><div class="bar c-' + (THEME_LOOK[q.theme] || THEME_LOOK.sys).color + '"><span style="width:' + Math.round(sd / sn * 100) + '%"></span></div>' : '<div class="sub">' + esc(themeN(q.theme)) + '</div>') + '</div>' + hit(q.done, 'Mark done: ' + q.title, 'qdone', q.id) + '</div>';
   }).join('');
   return '<div class="stack"><section class="card"><div class="sel" role="group" aria-label="Phase">' +
     PHASES.map((p) => '<button class="chip" aria-pressed="' + (ui.qPhase === p.k) + '" data-a="qphase" data-id="' + p.k + '">' + p.n + ' ' + items.filter((q) => inPhase(q, p.k)).length + '</button>').join('') + '</div>' +
@@ -211,7 +222,7 @@ function bills(st, ui) {
   const np = B.filter((b) => b.amount == null).length, nd = B.filter((b) => !b.due_day && b.freq !== 'o' && b.freq !== 'w').length;
   const key = (x) => (!x.nd ? 9999 : x.nd.paid ? 5000 + x.nd.days : x.nd.days);
   const list = B.filter((b) => f === 'all' || b.bucket === f).map((b) => ({ b, nd: L.nextDue(b) })).sort((a, c) => key(a) - key(c));
-  const rows = list.map(({ b, nd }) => '<div class="row" data-a="bopen" data-id="' + b.id + '"><div class="grow"><div class="t">' + esc(b.name) + '</div><div class="sub"><span class="pill ' + (b.bucket === 'b' ? 'b' : b.bucket === 'u' ? 'u' : '') + '">' + BUCKETS[b.bucket] + (b.bucket === 's' ? ' ' + L.splitOf(b) + '% biz' : '') + (b.guess ? ' · check' : '') + '</span> ' + FREQS[b.freq] + (b.note ? ' · ' + esc(b.note) : '') + '</div></div>' +
+  const rows = list.map(({ b, nd }) => '<div class="rrow" data-a="bopen" data-id="' + b.id + '">' + mark(BUCKET_LOOK[b.bucket] || BUCKET_LOOK.u) + '<div class="grow"><div class="t">' + esc(b.name) + '</div><div class="sub"><span class="pill ' + (b.bucket === 'b' ? 'b' : b.bucket === 'u' ? 'u' : '') + '">' + BUCKETS[b.bucket] + (b.bucket === 's' ? ' ' + L.splitOf(b) + '% biz' : '') + (b.guess ? ' · check' : '') + '</span> ' + FREQS[b.freq] + (b.note ? ' · ' + esc(b.note) : '') + '</div></div>' +
     '<div class="amt' + (b.amount == null ? ' warn' : '') + '">' + (b.amount == null ? 'Set price' : money(b.amount)) + '</div>' +
     '<div class="sub due ' + (nd && nd.days < 0 && !nd.paid ? 'bad' : !nd && b.freq !== 'o' && b.freq !== 'w' ? 'warn' : '') + '">' + (nd ? esc(dueText(nd)) : b.freq === 'w' || b.freq === 'o' ? '' : 'Set due date') + '</div>' +
     (nd ? '<button class="btn sm" data-a="bpaid" data-id="' + b.id + '">' + (nd.paid ? 'Undo paid' : 'Mark paid') + '</button>' : '') + '</div>').join('');
@@ -227,7 +238,7 @@ function buys(st) {
     const xs = st.purchases.filter((p) => p.status === status).sort((a, b) => (a.priority || 2) - (b.priority || 2));
     return '<section class="card"><h2>' + title + ' <small>' + xs.length + '</small></h2>' + (xs.map((p) => {
       const left = L.coolLeft(p, cool), lock = p.unlock_level && lvl < p.unlock_level;
-      return '<div class="row" data-a="byopen" data-id="' + p.id + '"><div class="grow"><div class="t">' + esc(p.name) + '</div><div class="sub"><span class="pill ' + (p.bucket === 'b' ? 'b' : '') + '">' + BUCKETS[p.bucket || 'p'] + '</span> ' +
+      return '<div class="rrow" data-a="byopen" data-id="' + p.id + '">' + mark(BUCKET_LOOK[p.bucket || 'p']) + '<div class="grow"><div class="t">' + esc(p.name) + '</div><div class="sub"><span class="pill ' + (p.bucket === 'b' ? 'b' : '') + '">' + BUCKETS[p.bucket || 'p'] + '</span> ' +
         (status === 'queue' ? (lock ? 'Unlocks at level ' + p.unlock_level : left > 0 ? 'Cool-off ends in ' + plural(left, 'day', 'days') : 'Ready for the gate') : '') + (p.note ? ' · ' + esc(p.note) : '') + '</div></div>' +
         '<div class="amt' + (p.est == null ? ' warn' : '') + '">' + (p.est == null ? 'Price?' : money(p.est)) + '</div>' +
         (status === 'queue' ? '<button class="btn sm" data-a="bygate" data-id="' + p.id + '"' + (lock || left > 0 ? ' disabled' : '') + '>Approve</button>' : status === 'approved' ? '<button class="btn sm" data-a="bybought" data-id="' + p.id + '">Mark bought</button>' : '') + '</div>';
@@ -242,7 +253,7 @@ function debts(st) {
   const paid = D.reduce((a, d) => a + Math.min(L.paidOn(st, d.id), d.owed || 0), 0), unk = D.filter((d) => d.owed == null).length;
   const rows = D.map((d) => {
     const pd = L.paidOn(st, d.id), pct = d.owed ? Math.min(100, Math.round(pd / d.owed * 100)) : 0;
-    return '<div class="row" data-a="dopen" data-id="' + d.id + '"><div class="grow"><div class="t">' + esc(d.name) + '</div><div class="sub">' + (d.owed == null ? '<span class="warn">Set the amount owed</span>' : money(pd) + ' paid of ' + money(d.owed)) + (d.note ? ' · ' + esc(d.note) : '') + '</div>' + (d.owed ? '<div class="bar"><span style="width:' + pct + '%"></span></div>' : '') + '</div>' +
+    return '<div class="rrow" data-a="dopen" data-id="' + d.id + '">' + mark({ icon: 'receipt', color: 'finance' }) + '<div class="grow"><div class="t">' + esc(d.name) + '</div><div class="sub">' + (d.owed == null ? '<span class="warn">Set the amount owed</span>' : money(pd) + ' paid of ' + money(d.owed)) + (d.note ? ' · ' + esc(d.note) : '') + '</div>' + (d.owed ? '<div class="bar"><span style="width:' + pct + '%"></span></div>' : '') + '</div>' +
       '<div class="amt">' + (d.owed == null ? '—' : money(Math.max(0, d.owed - pd))) + '</div><button class="btn sm" data-a="dpay" data-id="' + d.id + '">Log payment</button></div>';
   }).join('');
   return '<div class="tiles"><div class="tile"><span>Known total owed</span><b>' + money(owed) + '</b></div><div class="tile"><span>Paid so far</span><b>' + money(paid) + '</b></div><div class="tile"><span>Remaining</span><b>' + money(Math.max(0, owed - paid)) + '</b></div><div class="tile"><span>Amount unknown</span><b>' + unk + '</b></div></div>' +
@@ -293,6 +304,6 @@ function analytics(st) {
     '<div class="legend"><span>Personal<b>' + money(per) + '</b></span><span>Business<b>' + money(biz) + '</b></span><span>Unsorted<b>' + money(uns) + '</b></span></div><p class="sub" style="margin-top:10px">Yearly cost of what’s priced so far: ' + money(tot * 12) + '. ' + (np ? plural(np, 'bill still has', 'bills still have') + ' no price, so the real total is higher.' : 'Every bill has a price.') + '</p></section>' +
     unywebsCard(st, biz, price) + '</div>' +
     paycheckCard(st) +
-    '<section class="card"><h2>Biggest recurring costs</h2>' + (top.map((b) => '<div class="row"><div class="grow"><div class="t">' + esc(b.name) + '</div><div class="bar"><span style="width:' + Math.round(L.monthlyEq(b) / mx * 100) + '%"></span></div></div><div class="amt">' + money(L.monthlyEq(b)) + '</div></div>').join('') || '<p class="empty">Add prices to see this.</p>') + '</section>' +
-    '<section class="card"><h2>Debt progress</h2><p>' + money(paid) + ' paid of ' + money(owed) + ' known. ' + money(thisMonth) + ' paid this month. ' + plural(D.filter((d) => d.owed == null).length, 'balance still needs', 'balances still need') + ' an amount.</p></section>';
+    '<section class="card"><h2>' + icon('receipt') + 'Biggest recurring costs</h2>' + (top.map((b) => '<div class="row"><div class="grow"><div class="t">' + esc(b.name) + '</div><div class="bar"><span style="width:' + Math.round(L.monthlyEq(b) / mx * 100) + '%"></span></div></div><div class="amt">' + money(L.monthlyEq(b)) + '</div></div>').join('') || '<p class="empty">Add prices to see this.</p>') + '</section>' +
+    '<section class="card"><h2>' + icon('trophy') + 'Debt progress</h2><p>' + money(paid) + ' paid of ' + money(owed) + ' known. ' + money(thisMonth) + ' paid this month. ' + plural(D.filter((d) => d.owed == null).length, 'balance still needs', 'balances still need') + ' an amount.</p></section>';
 }

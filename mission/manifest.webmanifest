@@ -1,12 +1,12 @@
 {
   "name": "Mission Control",
   "short_name": "Mission",
-  "description": "Big goals, daily steps, habits and money, kept as a game.",
+  "description": "A coach that checks in on your goals every day.",
   "start_url": "./index.html#today",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0B111E",
-  "theme_color": "#0B111E",
+  "background_color": "#2B3FE8",
+  "theme_color": "#2B3FE8",
   "orientation": "portrait",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
@@ -14,7 +14,7 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Today", "url": "./index.html#today", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Check in", "url": "./index.html#checkin", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Goals", "url": "./index.html#goals", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Drop a note", "url": "./index.html#notes", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Money", "url": "./index.html#money", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }

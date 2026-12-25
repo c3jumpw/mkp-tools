@@ -27,7 +27,8 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
- *   v2  2026-12-25  Loads and saves goals, weeks, notes and recovery blocks.
+ *   v2  2026-12-25  Loads and saves goals, weeks, notes, recovery blocks and
+ *                   check-in answers.
  * =========================================================================
  */
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -121,7 +122,7 @@ export async function loadAll() {
   S.profile = p ? { wave: p.wave, settings: p.settings || {}, plan: p.plan || {} } : { wave: 1, settings: {}, plan: {} };
   S.hasProfile = !!p;
   S.routine = check(routine).map((r) => ({ ...r, at: r.at ? String(r.at).slice(0, 5) : '' }));
-  S.days = {}; for (const d of check(days)) S.days[d.day] = { done: d.done || {}, top4: d.top4 || [], note: d.note || '', blocks: d.blocks || [] };
+  S.days = {}; for (const d of check(days)) S.days[d.day] = { done: d.done || {}, top4: d.top4 || [], note: d.note || '', blocks: d.blocks || [], checkin: d.checkin || {} };
   S.goals = check(goals);
   S.weeks = {}; for (const w of check(weeks)) S.weeks[w.week] = { priorities: w.priorities || [], review: w.review || {} };
   S.notes = check(notes);
@@ -152,7 +153,7 @@ export function saveDay(date, wait = 400) {
   clearTimeout(dayTimers[date]);
   dayTimers[date] = setTimeout(() => {
     const r = S.days[date] || { done: {}, top4: [], note: '' };
-    run(sb.from('mission_days').upsert({ user_id: user.id, day: date, done: r.done, top4: r.top4, note: r.note, blocks: r.blocks || [] }, { onConflict: 'user_id,day' }));
+    run(sb.from('mission_days').upsert({ user_id: user.id, day: date, done: r.done, top4: r.top4, note: r.note, blocks: r.blocks || [], checkin: r.checkin || {} }, { onConflict: 'user_id,day' }));
   }, wait);
 }
 

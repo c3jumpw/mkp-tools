@@ -16,13 +16,14 @@
  *   v1  2026-12-04  Initial version.
  *   v2  2026-12-04  Cache name bumped for views.js v2.
  *   v3  2026-12-04  Cache name bumped for views.js v3 and app.js v2.
- *   v4  2026-12-25  New goal files added to the shell; cache name bumped.
+ *   v4  2026-12-25  Goal and coach files and the font added to the shell; cache
+ *                   name bumped.
  * =========================================================================
  */
 const CACHE = 'mission-shell-v4';
 /** Give up on the network after this long and answer from the cache. */
 const NETWORK_TIMEOUT_MS = 3500;
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/views.js', 'js/logic.js', 'js/goallogic.js', 'js/goalviews.js', 'js/goalapp.js', 'js/config.js', 'js/changelog.js',
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/views.js', 'js/logic.js', 'js/goallogic.js', 'js/goalviews.js', 'js/goalapp.js', 'js/coach.js', 'js/coachviews.js', 'js/coachapp.js', 'js/icons.js', 'vendor/fonts/archivo-6.0.0.woff2', 'js/config.js', 'js/changelog.js',
   'vendor/supabase-2.119.2.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

@@ -16,8 +16,8 @@ The owner asked for this: once the app is live, tool work is capped at
 anything that blocks daily use. New features wait unless the owner asks for
 them knowing about the freeze.
 
-Exception on record: on 2026-12-25 the owner asked for app v3 (goals, notes,
-World, weekly review) to be built right away. The cap applies again after it.
+Exception on record: on 2026-12-25 the owner asked for app v3 (the coach, goals,
+notes, Score, weekly review) to be built right away. The cap applies again after it.
 
 ## 2. Every change gets a change log entry
 
@@ -37,6 +37,9 @@ every browser. Check: `node -e "import('./mission/js/changelog.js').then(m=>{con
 - On every revision: add a VERSION HISTORY line, keep the live file name,
   and save the previous version to `versions/<name>.v<N>_<YYYY-MM-DD>.<ext>`.
 - Bump `CACHE` in `sw.js` and add any new app file to `SHELL`.
+
+- New screens keep the look: colored band, `mark()` icons, no ruled lines.
+  Coach lines stay generic in code; anything personal comes from the database.
 
 ## 4. Data
 
@@ -63,8 +66,9 @@ it configured by CNAME). If it ever needs its own record, Vercel recommends
 ## 6. Checks before shipping
 
 - `node --check` every changed JS file.
-- Open the app signed in: Today (manifesto, goal step, check, Floor, Top 4,
-  checklist, recovery), Goals (filter, search, open one, finish a chunk),
-  Notes (save, put in the plan), World (weekly review), Plan, Hero, Quests
+- Open the app signed in: Coach (run a whole morning check-in and a whole
+  evening report, `#checkin`, Drill it), Drills (goal step, check, Floor,
+  Top 4, checklist, recovery), Goals (filter, search, open one, finish a
+  chunk), Notes (save, put in the plan), Score (weekly review), Plan, Hero, Quests
   (open one, add a step), Money (all four sections), the menu, What's new.
 - Phone width (390px) and desktop, light and dark: no sideways scrolling.

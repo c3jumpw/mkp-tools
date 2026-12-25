@@ -54,7 +54,7 @@ export function goalApp(c) {
 
   /** Insert a goal row. @returns {object} the goal */
   function addGoal(row) {
-    const g = { id: uuid(), statement: '', why: '', space: 'MKP', area: 'mind', horizon: '3m', status: 'new', start_on: tday(), deadline: null, mode: 'milestones', count_now: 0, target: null, unit: '', habit_id: null, health: 'auto', give_up: '', obstacles: [], milestones: [], daily: [], story: '', stat: 'cns', sort: S.goals.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1, done_at: null, ...row };
+    const g = { id: uuid(), statement: '', short: '', why: '', space: 'MKP', area: 'mind', horizon: '3m', status: 'new', start_on: tday(), deadline: null, mode: 'milestones', count_now: 0, target: null, unit: '', habit_id: null, health: 'auto', give_up: '', obstacles: [], milestones: [], daily: [], story: '', stat: 'cns', sort: S.goals.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1, done_at: null, ...row };
     S.goals.push(g); store.insertRow('mission_goals', g); return g;
   }
 
@@ -76,7 +76,7 @@ export function goalApp(c) {
       title: 'Edit goal',
       fields: [
         { k: 'statement', label: 'The goal in one plain sentence', type: 'textarea', v: g.statement, help: 'Say it so a 6th grader gets it. Include the number and the date if it has one.' },
-        { k: 'why', label: 'Why it matters', type: 'textarea', v: g.why },
+        { k: 'short', label: 'Nickname (one or two words)', v: g.short, ph: 'Security+' }, { k: 'why', label: 'Why it matters', type: 'textarea', v: g.why },
         { k: 'space', label: 'Personal or business', type: 'select', v: g.space, opts: opt(SPACES) }, { k: 'area', label: 'Area', type: 'select', v: g.area, opts: opt(AREAS) },
         { k: 'horizon', label: 'Time frame', type: 'select', v: g.horizon, opts: opt(HORIZONS) },
         { k: 'start_on', label: 'Start', type: 'date', v: g.start_on }, { k: 'deadline', label: 'Hard deadline', type: 'date', v: g.deadline },
@@ -199,7 +199,6 @@ export function goalApp(c) {
 
   const actions = {
     /* Today */
-    mread: (el, k) => flip(k),
     gact: (el, k) => flip(k),
     lck: (el, k) => flip(k),
     focus: (el, k) => { ui.focus = k; render(); },

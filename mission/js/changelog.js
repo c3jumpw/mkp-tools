@@ -17,7 +17,8 @@
  * VERSION HISTORY
  *   v1  2026-12-04  First release.
  *   v2  2026-12-04  Release 2026-12-04.2: paycheck split, Unywebs earnings.
- *   v3  2026-12-25  Release 2026-12-25: goals, notes, World, weekly review.
+ *   v3  2026-12-25  Release 2026-12-25: the coach, goals, notes, Score, weekly
+ *                   review.
  * =========================================================================
  */
 export const CHANGELOG = [
@@ -46,18 +47,22 @@ export const CHANGELOG = [
   },
   {
     id: '2026-12-25',
-    title: 'Big goals, front and center',
+    title: 'Meet your coach',
     versions: 'app v3',
     items: [
-      { kind: 'new', text: 'Today opens on your manifesto: your creed, your big goals with level bars, and this week. Read it in seconds, morning and night.' },
+      { kind: 'new', text: 'The app opens on your coach. Check in morning and evening: he asks one question at a time, and it takes about two minutes.' },
+      { kind: 'new', text: 'Mornings: your creed, each goal, your first move, and a plan for whatever might stop you. Evenings: report every rep, say what got in the way, and pick tomorrow\u2019s first move.' },
+      { kind: 'new', text: 'Next rep shows the one thing to do now. Drill it runs a 5, 15 or 25 minute timer.' },
+      { kind: 'new', text: 'Tap the speaker in a check-in to hear the coach out loud.' },
+      { kind: 'improved', text: 'A whole new look. Every goal, habit and screen has its own color and icon.' },
       { kind: 'new', text: 'Goals: milestones broken into chunks, a small daily step, main obstacles with a plan, what you\u2019ll give up, and the story of the day it\u2019s done.' },
       { kind: 'new', text: 'Bars turn green, yellow, orange or red by comparing your progress with the time used. You can set the color yourself.' },
       { kind: 'new', text: 'Filter goals by personal or business, area, and time frame, or search them.' },
       { kind: 'new', text: 'Notes: raw, dated notes you can put in the plan, leave unsorted, or archive.' },
-      { kind: 'new', text: 'World: key numbers, what changed, what\u2019s coming up, and the 80/20 of where your effort went.' },
+      { kind: 'new', text: 'Score: key numbers, what changed, what keeps stopping you, and the 80/20 of where your effort went.' },
       { kind: 'new', text: 'A weekly review that asks what worked, what to cut, how to make it easier, and picks next week\u2019s three priorities.' },
       { kind: 'new', text: 'Checklists you can reuse, recovery time after long events, and Deep focus or Low focus tags.' },
-      { kind: 'improved', text: 'On a phone, Quests, Money, Plan and Hero are under More.' },
+      { kind: 'improved', text: 'Today\u2019s full list is now Drills. On a phone, Notes, Quests, Money, Plan and Hero are under More.' },
       { kind: 'action', text: 'Open Goals and fix any wording that doesn\u2019t sound like you.' }
     ]
   }

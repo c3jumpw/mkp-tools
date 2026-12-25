@@ -15,7 +15,8 @@
  * VERSION HISTORY
  *   v1  2026-12-04  Initial version.
  *   v2  2026-12-25  Goal areas, horizons, status colors, note states, two
- *                   more numbers to log, XP for goal work.
+ *                   more numbers to log, XP for goal work. Colors and icons
+ *                   per area, stat and screen; reasons for a miss.
  * =========================================================================
  */
 
@@ -68,6 +69,46 @@ export const METRICS = [
   { k: 'mrr', n: 'Monthly recurring income', unit: '$' },
   { k: 'practice', n: 'Security+ practice score', unit: '%' },
   { k: 'contacts', n: 'Leads contacted this week', unit: '' }
+];
+
+/**
+ * Identity color and icon per life area. Colors are CSS classes (c-<name>)
+ * and stay away from green, yellow, orange and red, which mean status.
+ */
+export const AREA_LOOK = {
+  finance: { icon: 'wallet', color: 'finance' }, career: { icon: 'graduation-cap', color: 'career' }, business: { icon: 'handshake', color: 'business' },
+  health: { icon: 'dumbbell', color: 'health' }, looks: { icon: 'sparkles', color: 'looks' }, spiritual: { icon: 'moon-star', color: 'spiritual' },
+  social: { icon: 'users', color: 'social' }, mind: { icon: 'brain', color: 'mind' }, home: { icon: 'house', color: 'home' }
+};
+/** The same for the 11 stats, so habits match the area they feed. */
+export const STAT_LOOK = {
+  int: { icon: 'brain', color: 'mind' }, com: { icon: 'megaphone', color: 'business' }, loo: { icon: 'sparkles', color: 'looks' }, hea: { icon: 'dumbbell', color: 'health' },
+  cfd: { icon: 'star', color: 'looks' }, pun: { icon: 'alarm-clock', color: 'career' }, ski: { icon: 'graduation-cap', color: 'career' }, mon: { icon: 'wallet', color: 'finance' },
+  cns: { icon: 'repeat', color: 'mind' }, lov: { icon: 'heart', color: 'social' }, rel: { icon: 'moon-star', color: 'spiritual' }
+};
+/** The same for quest themes and money buckets. */
+export const THEME_LOOK = {
+  rtn: { icon: 'repeat', color: 'mind' }, mny: { icon: 'wallet', color: 'finance' }, inc: { icon: 'handshake', color: 'business' }, lkh: { icon: 'dumbbell', color: 'health' },
+  car: { icon: 'graduation-cap', color: 'career' }, brd: { icon: 'megaphone', color: 'looks' }, net: { icon: 'users', color: 'social' }, gear: { icon: 'house', color: 'home' }, sys: { icon: 'list-checks', color: 'score' }
+};
+export const BUCKET_LOOK = { p: { icon: 'user-round', color: 'career' }, b: { icon: 'briefcase', color: 'business' }, s: { icon: 'users', color: 'mind' }, u: { icon: 'inbox', color: 'ink' } };
+/** Icon, page color and the coach's one-liner per screen. */
+export const TAB_LOOK = {
+  today: { icon: 'whistle', color: 'coach' }, drills: { icon: 'traffic-cone', color: 'health', say: 'Everything on the floor today. Start anywhere.' },
+  goals: { icon: 'target', color: 'business', say: 'Look at these every day.' }, world: { icon: 'trophy', color: 'score', say: 'The scoreboard keeps us honest.' },
+  notes: { icon: 'inbox', color: 'mind', say: 'Empty your head here. Then put it in play.' }, quests: { icon: 'swords', color: 'looks', say: 'The bigger jobs. Pull one at a time.' },
+  money: { icon: 'wallet', color: 'finance', say: 'Look at it for ten minutes. Then stop.' }, plan: { icon: 'map', color: 'spiritual', say: 'Where all of this is going.' },
+  hero: { icon: 'zap', color: 'ink', say: 'What the work has built so far.' }
+};
+/** Reasons for a miss, and the coach's answer to each. */
+export const WHYS = [
+  { k: 'tired', n: 'Too tired', icon: 'bed', say: 'Then we fix the night, not the morning.', fix: 'Lights out 30 minutes earlier tonight. Tomorrow, hit the floor first, then decide if there’s more in you.' },
+  { k: 'time', n: 'Ran out of time', icon: 'clock', say: 'Late in the day is where good plans die.', fix: 'Do the most important one before 9 am tomorrow. Nothing else gets that slot.' },
+  { k: 'forgot', n: 'Forgot', icon: 'repeat', say: 'It needs a trigger.', fix: 'Tie it to something you already do every day, right before or right after.' },
+  { k: 'phone', n: 'Phone', icon: 'smartphone', say: 'You won’t out-willpower a phone. Move it.', fix: 'Tonight it charges in another room.' },
+  { k: 'work', n: 'Other work took over', icon: 'briefcase', say: 'Somebody else ran your day.', fix: 'Tomorrow your first move happens before you open a single message.' },
+  { k: 'mood', n: 'Didn’t feel like it', icon: 'cloud-lightning', say: 'You don’t have to feel like it.', fix: 'Start for two minutes. Then you’re allowed to stop.' },
+  { k: 'life', n: 'Something real came up', icon: 'heart', say: 'That happens. No lecture.', fix: 'Take care of it. Tomorrow we hit the floors and we’re back.' }
 ];
 
 /** Life areas for goals and notes. */

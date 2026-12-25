@@ -14,14 +14,15 @@
 
   VERSION HISTORY
     v1  2026-12-04  Initial version.
+    v2  2026-12-25  Page band and check-in overlay; font served from here.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mission Control</title>
-<meta name="description" content="Mission Control: daily habits, quests and money, kept as a game.">
-<meta name="theme-color" content="#0B111E">
+<meta name="description" content="Mission Control: a coach that checks in on your goals every day.">
+<meta name="theme-color" content="#2B3FE8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -29,16 +30,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="vendor/fonts/archivo-6.0.0.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="out">
-<header class="top"><div class="wrap"><div class="topin"><div class="brand">Mission <i>Control</i></div><div id="hdr"></div></div></div></header>
+<header class="top"><div class="wrap"><div class="topin"><div class="brand">Mission Control</div><div id="hdr"></div></div></div></header>
 <nav class="tabs" role="tablist" aria-label="Views" id="tabs"></nav>
+<div id="head"></div>
 <div class="wrap"><main id="view"><div class="card"><p class="empty">Opening&hellip;</p></div></main></div>
 <div id="modal" hidden></div>
+<div id="flow" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script src="vendor/supabase-2.119.2.js"></script>
 <script type="module" src="js/app.js"></script>
