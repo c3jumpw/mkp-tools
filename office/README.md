@@ -44,6 +44,7 @@
     v41 2026-12-24  The daily sync and two boardrooms (app.js v44, world.js v11, app.css v31, WORLD.md v11; migration office_meetings).
     v42 2026-12-24  The CRM is in MKC Core: no old CRM app, no accounts made in ClickUp (app.js v45).
     v43 2026-12-26  The library: AI chats on labeled shelves and a Studies tab for My PD (app.js v46, world.js v12, app.css v32, WORLD.md v12; migration office_library).
+    v44 2026-12-26  Tools can also come from the routing map: a row of kind tool-<key> (app.js v47).
 -->
 # Office MKP
 

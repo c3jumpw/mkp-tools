@@ -271,7 +271,8 @@ If art is ever made in Canva, Flow or another tool, it comes in only as:
 
 - MK's other tools stand as kiosks along the south wall, east of his desk: MKP's first, one empty
   tile, then JTG's. The list comes from `worldApi().tools()` (the first five of each group in
-  `TOOL_LINKS`, `app.js`); every tool, kiosk or not, is on the Tools sheet.
+  `TOOL_LINKS`, `app.js`, then any `tool-<key>` row in the routing map); every tool, kiosk or not, is on
+  the Tools sheet.
 - A kiosk is one tile, 16 by 24 art pixels like a terminal. Its screen is the tool's own colour
   with two white letters in the 3 by 5 font, a lighter band on top and a darker one below. A new
   tool needs no new art: a key, a name, an address, a blurb, two letters and a colour.

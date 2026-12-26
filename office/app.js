@@ -218,6 +218,8 @@
  *                   note; Ask Pia sends her a directive that names the note only. The Studies tab reads My PD's courses,
  *                   topics and words (titles, counts and dates) and opens them there. In the Office layout a bookcase
  *                   on the wall and a tray of today's chats on MK's desk; in the World a library room (world v12).
+ *   v47 2026-12-26  Tools: the sheet also lists tools kept in the routing map (kind tool-<key>), so a private page such as
+ *                   Lightbulb Studio can be added without its address in this public code.
  * =========================================================================
  */
 (function () {
@@ -3743,12 +3745,24 @@
     });
   }
   /* ---------- tools: shortcuts to MK's other tools ---------- */
-  function toolList() { return TOOL_LINKS.map(function (x) { return { key: x[0], group: x[1], name: x[2], url: x[3], blurb: x[4], letters: x[5], color: x[6] }; }); }
+  /** The list above, then any tool in the routing map (kind tool-<key>, its https address in how, its blurb in target_name).
+      A private page's address stays in the office's own data that way, never in this public code. */
+  function toolList() {
+    var list = TOOL_LINKS.map(function (x) { return { key: x[0], group: x[1], name: x[2], url: x[3], blurb: x[4], letters: x[5], color: x[6] }; });
+    ROUTES.forEach(function (r) {
+      var key = (/^tool-([a-z0-9-]+)$/.exec(r.kind || '') || [])[1], url = String(r.how || '').trim();
+      if (!key || !/^https:\/\/[^\s"'<>]+$/.test(url) || list.some(function (t) { return t.key === key; })) return;
+      var words = String(r.label || key).trim().split(/\s+/);
+      list.push({ key: key, group: r.target_id === 'MKP' ? 'MKP' : 'JTG', name: String(r.label || key), url: url, blurb: String(r.target_name || ''),
+        letters: ((words[0] || '').charAt(0) + (words[1] || words[0] || '').charAt(words[1] ? 0 : 1)).toUpperCase(), color: '#b7791f' });
+    });
+    return list;
+  }
   /** Open a tool in a new tab (from a tap or a key press, so the browser allows it). */
   function openTool(key) { var t = toolList().filter(function (x) { return x.key === key; })[0]; if (t) window.open(t.url, '_blank', 'noopener'); }
   /** The Tools sheet: every tool as a link card, MKP's then JTG's. */
   function viewTools(body) {
-    $('sheetTitle').textContent = 'Tools'; $('sheetStamp').textContent = TOOL_LINKS.length + ' shortcuts';
+    $('sheetTitle').textContent = 'Tools'; $('sheetStamp').textContent = toolList().length + ' shortcuts';
     body.appendChild(el('p', 'stamp', 'Every MKP and JTG tool, one tap away. Each opens in a new tab. In the World they stand as kiosks along the south wall.'));
     [['MKP', 'MKP tools'], ['JTG', 'JTG and MKC tools']].forEach(function (g) {
       body.appendChild(el('h3', null, g[1]));
