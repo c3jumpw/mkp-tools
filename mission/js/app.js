@@ -24,12 +24,14 @@
  *                   Goals, Notes and Score tabs, More sheet, Top 4 items tied
  *                   to a goal and a focus level. Goal behavior in goalapp.js.
  *   v4  2026-12-25  Alerts, notification taps, #review link, I'm stuck.
+ *   v5  2026-12-25  Original notes under Notes.
  * =========================================================================
  */
 import * as store from './store.js';
 import { S } from './store.js';
 import * as V from './views.js';
 import * as GV from './goalviews.js';
+import * as NV from './noteviews.js';
 import { goalApp } from './goalapp.js';
 import * as CV from './coachviews.js';
 import { coachApp } from './coachapp.js';
@@ -49,7 +51,7 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 const tday = () => L.todayStr();
 
 /** Screen state that isn't saved to the database. */
-const ui = { tab: 'today', redit: false, qPhase: 'now', qTheme: 'all', mTab: 'bills', bFilter: 'all', focus: 'all', wedit: false, open: null, goal: null, gf: { space: 'all', area: 'all', horizon: 'all', q: '' }, flow: null, drill: null, nf: { state: 'unsorted', space: 'all', area: 'all', q: '' }, signErr: '', busy: false, ready: false };
+const ui = { tab: 'today', redit: false, qPhase: 'now', qTheme: 'all', mTab: 'bills', bFilter: 'all', focus: 'all', wedit: false, open: null, goal: null, gf: { space: 'all', area: 'all', horizon: 'all', q: '' }, flow: null, drill: null, nmode: 'sort', nopen: {}, nf: { state: 'unsorted', space: 'all', area: 'all', q: '', n: 100 }, af: { goal: 'all', area: 'all', source: 'all', state: 'all', q: '', n: 100 }, signErr: '', busy: false, ready: false };
 /** The generic form currently open in the sheet, if any. */
 let modalCtx = null;
 let toastTimer = null;
@@ -69,7 +71,7 @@ function render() {
   const nb = $('#nb') ? { v: $('#nb').value, on: document.activeElement === $('#nb') } : null; // keep a half-written note
   $('#head').innerHTML = ui.tab === 'today' || og ? '' : V.pageHead(ui.tab);
   $('#view').innerHTML = !ui.ready ? '<div class="card"><p class="empty">Loading your plan…</p></div>' :
-    ui.tab === 'today' ? CV.home(S, ui) : ui.tab === 'drills' ? GV.drills(S, ui) : ui.tab === 'goals' ? GV.goals(S, ui) : ui.tab === 'notes' ? GV.notes(S, ui) : ui.tab === 'world' ? GV.world(S) : ui.tab === 'alerts' ? AV.alerts(S, ui) : ui.tab === 'plan' ? V.plan(S) : ui.tab === 'hero' ? V.hero(S) : ui.tab === 'quests' ? V.quests(S, ui) : V.moneyView(S, ui);
+    ui.tab === 'today' ? CV.home(S, ui) : ui.tab === 'drills' ? GV.drills(S, ui) : ui.tab === 'goals' ? GV.goals(S, ui) : ui.tab === 'notes' ? NV.notes(S, ui) : ui.tab === 'world' ? GV.world(S) : ui.tab === 'alerts' ? AV.alerts(S, ui) : ui.tab === 'plan' ? V.plan(S) : ui.tab === 'hero' ? V.hero(S) : ui.tab === 'quests' ? V.quests(S, ui) : V.moneyView(S, ui);
   if (nb && $('#nb')) { $('#nb').value = nb.v; if (nb.on) $('#nb').focus(); }
 }
 
@@ -410,7 +412,7 @@ const A = {
 };
 
 /** Goals, weeks, notes and lists live in goalapp.js; their taps join A. */
-const goals = goalApp({ S, ui, store, render, mutate, formSheet, closeSheet, toast, sid, uuid, tday, dayRec, $ });
+const goals = goalApp({ S, ui, store, render, mutate, formSheet, openSheet, toast, sid, uuid, tday, dayRec, $ });
 Object.assign(A, goals.actions);
 /** The coach's check-ins and drill timer live in coachapp.js. */
 const coach = coachApp({ S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc: V.esc, $ });

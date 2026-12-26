@@ -30,6 +30,7 @@
  *   v2  2026-12-25  Loads and saves goals, weeks, notes, recovery blocks and
  *                   check-in answers.
  *   v3  2026-12-25  Phones signed up for notifications; server function calls.
+ *   v4  2026-12-25  Reads every note, past the server's 1,000-row limit.
  * =========================================================================
  */
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -90,11 +91,25 @@ const cacheKey = () => 'mission:v1:cache:' + (user ? user.id : 'none');
 export function loadCache() {
   try { const raw = localStorage.getItem(cacheKey()); if (!raw) return false; Object.assign(S, emptyState(), JSON.parse(raw)); return true; } catch (e) { return false; }
 }
-/** Save S to the cache. Failures are ignored (private mode, full storage). */
-function saveCache() { try { localStorage.setItem(cacheKey(), JSON.stringify(S)); } catch (e) { /* ignore */ } }
+/** Save S to the cache, with only the newest notes so it stays small. Failures are ignored (private mode, full storage). */
+function saveCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ ...S, notes: S.notes.slice(0, 200) })); } catch (e) { /* ignore */ } }
 
 /** Throw a Supabase error so callers can catch one shape. */
 function check({ data, error }) { if (error) throw error; return data; }
+
+/**
+ * Every note, newest first. The server gives at most 1,000 rows at a time, so
+ * ask again until a short page comes back.
+ * TODO: this re-reads all notes on each refresh. Fine for a few thousand;
+ * after that, skip the text of originals already in memory, since it can't change.
+ */
+async function allNotes() {
+  const out = [], size = 1000;
+  for (let i = 0; ; i += size) {
+    const rows = check(await sb.from('mission_notes').select('*').order('created_at', { ascending: false }).order('id').range(i, i + size - 1));
+    out.push(...rows); if (rows.length < size) return out;
+  }
+}
 
 /**
  * Read everything for this account. Day records go back 120 days.
@@ -117,7 +132,7 @@ export async function loadAll() {
     sb.from('mission_coach_log').select('*').order('created_at', { ascending: false }).limit(30),
     q('mission_goals').order('sort'),
     q('mission_weeks').order('week'),
-    q('mission_notes').order('noted_on', { ascending: false }),
+    allNotes(),
     sb.from('mission_push_subs').select('id,endpoint,device,created_at,removed')
   ]);
   const p = check(profile);
@@ -127,7 +142,7 @@ export async function loadAll() {
   S.days = {}; for (const d of check(days)) S.days[d.day] = { done: d.done || {}, top4: d.top4 || [], note: d.note || '', blocks: d.blocks || [], checkin: d.checkin || {} };
   S.goals = check(goals);
   S.weeks = {}; for (const w of check(weeks)) S.weeks[w.week] = { priorities: w.priorities || [], review: w.review || {} };
-  S.notes = check(notes);
+  S.notes = notes;
   S.subs = check(subs);
   S.quests = check(quests);
   S.bills = check(bills).map(num('amount'));

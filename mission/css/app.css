@@ -24,6 +24,7 @@
  *   v3  2026-12-25  Rewritten around the coach: color bands, marks, check-in
  *                   and drill overlays, goal tiles, Archivo.
  *   v4  2026-12-25  Alerts, switches, I'm stuck, check-in grid.
+ *   v5  2026-12-25  Original notes.
  * =========================================================================
  */
 @font-face{font-family:Archivo;src:url(../vendor/fonts/archivo-6.0.0.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -241,6 +242,19 @@ textarea{resize:vertical}::placeholder{color:var(--muted);opacity:1}
 .frow{display:flex;gap:8px;margin:4px 0 8px}.frow select{flex:1;min-width:0}.why{margin-top:10px}.story .body{font-size:17px;line-height:1.5}
 .audit{list-style:none;margin:0;padding:0}.audit li{padding:5px 0}.audit b{display:inline-block;width:20px}.audit .ok b{color:var(--good)}.audit .no{color:var(--muted)}
 .eff{padding:8px 0}.efft{display:flex;justify-content:space-between;gap:12px;line-height:1.3}.efft b{font-weight:800;font-size:18px}.revgoals{margin-bottom:14px}
+
+/* notes: Sort and Original notes */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--surface);border-radius:18px;padding:6px}.two button{display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;border-radius:13px;padding:12px 8px;font-weight:750;cursor:pointer;color:var(--muted)}.two [aria-selected=true]{background:var(--c);color:#fff}
+.mark.sm{width:34px;height:34px;border-radius:11px}.mark.sm .ic{width:19px;height:19px}.mark.xs{width:24px;height:24px;border-radius:8px}.mark.xs .ic{width:14px;height:14px}
+.nhead{display:flex;align-items:center;gap:11px;margin-bottom:10px}.nhead b{display:block;font-weight:750;line-height:1.25}.nhead b::first-letter{text-transform:uppercase}.nhead .grow{min-width:0}.nhead .grow span{font-size:14px;color:var(--muted)}
+.nst{font-size:13px;font-weight:700;border-radius:99px;padding:4px 11px;background:var(--surface);color:var(--muted);white-space:nowrap}.nst.in_plan{background:color-mix(in srgb,var(--hg) 22%,var(--surface));color:var(--text)}.nst.unsorted{background:color-mix(in srgb,var(--gold) 34%,var(--surface));color:var(--text)}
+.otext{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;text-wrap:wrap}.otext.cut{-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+.ngoal{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;padding:9px 0 2px;font-weight:650;font-size:15px;cursor:pointer;text-align:left}
+.oday .note{background:var(--surface);border-radius:20px;padding:15px 16px}.oday .nst.archived,.oday .note .btn{background:var(--surface2)}.oday .note .btn.pri{background:#2B3FE8}.oday .sec{margin-top:6px}.ncount{margin:0}
+.nlock{display:flex;align-items:center;gap:8px;font-weight:650;margin-bottom:12px}.nlock .ic{color:var(--accent-text)}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}@media (min-width:700px){.fgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.nline{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:16px;background:var(--surface2);padding:11px 12px;margin-bottom:8px;text-align:left;cursor:pointer}.nline .grow{min-width:0}.nline b{display:block;font-size:14px;font-weight:650;color:var(--muted)}.nline i{display:block;font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.link.from{font-size:14px;padding:5px 0 0}.link.from .ic{width:16px;height:16px}.sheet .otext{background:var(--surface2);border-radius:16px;padding:14px}
 
 /* sheet */
 #modal[hidden]{display:none}#modal{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}

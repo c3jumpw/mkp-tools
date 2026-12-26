@@ -20,6 +20,7 @@
  *   v3  2026-12-25  Release 2026-12-25: the coach, goals, notes, Score, weekly
  *                   review.
  *   v4  2026-12-25  Release 2026-12-25.2: notifications, I'm stuck.
+ *   v5  2026-12-25  Release 2026-12-25.3: original notes.
  * =========================================================================
  */
 export const CHANGELOG = [
@@ -78,6 +79,18 @@ export const CHANGELOG = [
       { kind: 'new', text: 'I\u2019m stuck: tell the coach what\u2019s going on and he gets you moving with a short clock.' },
       { kind: 'new', text: 'Score shows your check-ins for the last 28 days.' },
       { kind: 'action', text: 'On iPhone, add Mission Control to your Home Screen and open it from there. Then go to More, Alerts, and turn it on.' }
+    ]
+  },
+  {
+    id: '2026-12-25.3',
+    title: 'Your original notes, locked',
+    versions: 'app v5',
+    items: [
+      { kind: 'new', text: 'Original notes, under Notes: every note word for word, newest first, with its date, time and source. Search the full text, or filter by goal, area, source and state.' },
+      { kind: 'new', text: 'Originals are locked. Their words, dates and sources can\u2019t be changed or deleted. You can still put one in the plan or link it to a goal and area.' },
+      { kind: 'new', text: 'Each goal lists the notes it came from, archived ones included. A goal or step made from a note keeps a link back to it.' },
+      { kind: 'improved', text: 'Notes show their time and source, stay in time order, fold when they\u2019re long, and load past the newest 100.' },
+      { kind: 'fixed', text: 'Notes with no goal no longer disappear when you filter by personal or business.' }
     ]
   }
 ];

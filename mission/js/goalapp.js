@@ -14,12 +14,16 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  Original notes: read, filter, link. A goal, step or
+ *                   priority made from a note keeps a link to it.
  * =========================================================================
  */
 import { STATS, AREAS, SPACES, HORIZONS, GSTATUS } from './config.js';
 import * as L from './logic.js';
 import * as G from './goallogic.js';
 import * as GV from './goalviews.js';
+import * as NV from './noteviews.js';
+import * as N from './notelogic.js';
 
 const opt = (list) => list.map((x) => [x.k, x.n]);
 const FOCUS = [['deep', 'Deep focus (creative, hard thinking)'], ['low', 'Low focus (emails, errands)']];
@@ -32,21 +36,24 @@ const AREA_STAT = { finance: 'mon', career: 'ski', business: 'mon', health: 'hea
  * @returns {{actions:object, submit:Function, change:Function, input:Function}}
  */
 export function goalApp(c) {
-  const { S, ui, store, render, mutate, formSheet, closeSheet, toast, sid, uuid, tday, dayRec, $ } = c;
+  const { S, ui, store, render, mutate, formSheet, openSheet, toast, sid, uuid, tday, dayRec, $ } = c;
   const goal = (id) => S.goals.find((g) => g.id === id);
   const saveGoal = (g, ...keys) => store.updateRow('mission_goals', g.id, Object.fromEntries(keys.map((k) => [k, g[k]])));
   const week = (w) => (S.weeks[w] = S.weeks[w] || { priorities: [], review: {} });
   const saveSettings = (patch) => { S.profile.settings = { ...(S.profile.settings || {}), ...patch }; store.saveProfile(); render(); };
   const goalOpts = (none) => [['', none], ...G.byStatus(S, 'active').map((g) => [g.id, g.statement])];
 
+  /** Redraw only the note lists, so typing and scrolling keep their place. */
+  function lists() { if ($('#nlist')) $('#nlist').innerHTML = NV.noteList(S, ui); if ($('#alist')) $('#alist').innerHTML = NV.archiveList(S, ui); }
+
   /** Flip a key in today's done map and save. */
   const flip = (key) => mutate(() => { const t = tday(), r = dayRec(t); if (r.done[key]) delete r.done[key]; else r.done[key] = 'full'; store.saveDay(t); });
 
   /** Add something to a week's priorities. @returns {boolean} whether it was added */
-  function addToWeek(w, text, goalId) {
+  function addToWeek(w, text, goalId, noteId) {
     const x = week(w);
     if (x.priorities.some((p) => p.t === text)) { toast('Already in this week'); return false; }
-    x.priorities.push({ id: sid(), t: text, g: goalId || null, state: 'open' });
+    x.priorities.push({ id: sid(), t: text, g: goalId || null, state: 'open', ...(noteId ? { note: noteId } : {}) });
     store.saveWeek(w); render();
     toast(x.priorities.length > 3 ? 'Added. That’s ' + x.priorities.length + ' for the week; 3 is plenty.' : 'Added to this week');
     return true;
@@ -121,22 +128,35 @@ export function goalApp(c) {
     });
   }
 
-  /** Turn a raw note into part of the plan. */
+  /** Goals a note can link to: any that isn't dropped, or that a note already uses. */
+  const linkOpts = () => [['', 'No goal yet'], ...S.goals.filter((g) => g.status !== 'dropped' || S.notes.some((n) => n.goal_id === g.id)).map((g) => [g.id, g.short || g.statement])];
+
+  /** Change what a note is linked to. Its words, date and source stay as they are. */
+  function linkNote(id) {
+    const n = S.notes.find((x) => x.id === id); if (!n) return;
+    formSheet({
+      title: 'Goal and area', note: 'The note itself doesn’t change.',
+      fields: [{ k: 'g', label: 'Goal', type: 'select', v: n.goal_id || '', opts: linkOpts() }, { k: 'area', label: 'Area', type: 'select', v: n.area || '', opts: [['', 'No area yet'], ...opt(AREAS)] }],
+      onSave: (v) => { const row = { goal_id: v.g || null, area: v.area || null }; Object.assign(n, row); store.updateRow('mission_notes', id, row); render(); toast('Saved'); }
+    });
+  }
+
+  /** Turn a raw note into part of the plan, and link the two. */
   function planNote(id) {
     const n = S.notes.find((x) => x.id === id); if (!n) return;
-    const short = n.body.split('\n')[0].slice(0, 160);
+    const short = N.firstLine(n.body).slice(0, 160), was = n.goal_id && goal(n.goal_id);
     formSheet({
-      title: 'Put it in the plan', save: 'Do it',
+      title: 'Put it in the plan', save: 'Do it', note: was ? 'This note is linked to “' + (was.short || was.statement) + '”. A note links to one goal, so picking another moves it.' : '',
       fields: [{ k: 'how', label: 'Turn this note into', type: 'select', v: 'goal', opts: [['goal', 'A new goal'], ['week', 'A priority this week'], ['daily', 'A small daily step'], ['mile', 'A milestone'], ['attach', 'Just attach it to a goal']] },
-        { k: 't', label: 'In plain words', type: 'textarea', v: short }, { k: 'g', label: 'For which goal', type: 'select', v: n.goal_id || '', opts: goalOpts('No goal') }],
+        { k: 't', label: 'In plain words', type: 'textarea', v: short }, { k: 'g', label: 'For which goal', type: 'select', v: n.goal_id || '', opts: linkOpts() }],
       onSave: (v) => {
         const t = v.t || short, g = goal(v.g);
         if (['daily', 'mile', 'attach'].includes(v.how) && !g) { toast('Pick a goal for that one'); return; }
         let gid = v.g || null;
         if (v.how === 'goal') gid = addGoal({ statement: t, area: n.area || 'mind', stat: AREA_STAT[n.area] || 'cns' }).id;
-        if (v.how === 'week') addToWeek(G.weekOf(tday()), t, gid);
-        if (v.how === 'daily') { g.daily = [...(g.daily || []), { id: sid(), t, b: 'low' }]; saveGoal(g, 'daily'); }
-        if (v.how === 'mile') { g.milestones = [...(g.milestones || []), { id: sid(), t, due: null, d: false, chunks: [] }]; saveGoal(g, 'milestones'); }
+        if (v.how === 'week') addToWeek(G.weekOf(tday()), t, gid, n.id);
+        if (v.how === 'daily') { g.daily = [...(g.daily || []), { id: sid(), t, b: 'low', note: n.id }]; saveGoal(g, 'daily'); }
+        if (v.how === 'mile') { g.milestones = [...(g.milestones || []), { id: sid(), t, due: null, d: false, chunks: [], note: n.id }]; saveGoal(g, 'milestones'); }
         n.state = 'in_plan'; n.goal_id = gid; store.updateRow('mission_notes', n.id, { state: n.state, goal_id: n.goal_id });
         render(); toast('In the plan');
       }
@@ -146,8 +166,9 @@ export function goalApp(c) {
   /** Add raw notes. @param {string[]} bodies */
   function addNotes(bodies, date, goalId) {
     for (const body of bodies) {
-      const n = { id: uuid(), body, state: goalId ? 'in_plan' : 'unsorted', goal_id: goalId || null, area: null, noted_on: date || tday() };
-      S.notes.unshift(n); store.insertRow('mission_notes', n);
+      // Typed here, so not an original: typos can be fixed. A back-dated note has no real time.
+      const n = { id: uuid(), body, state: goalId ? 'in_plan' : 'unsorted', goal_id: goalId || null, area: null, noted_on: date || tday(), source: 'app', original: false, time_known: !date || date === tday() };
+      S.notes.unshift({ ...n, created_at: new Date().toISOString() }); store.insertRow('mission_notes', n);
     }
     render(); toast(bodies.length === 1 ? 'Saved' : bodies.length + ' notes saved');
   }
@@ -246,10 +267,17 @@ export function goalApp(c) {
     todaily: (el) => { const g = goal(el.dataset.g); if ((g.daily || []).some((a) => a.t === el.dataset.t)) { toast('Already a daily step'); return; } g.daily = [...(g.daily || []), { id: sid(), t: el.dataset.t, b: 'low' }]; saveGoal(g, 'daily'); render(); toast('Now a daily step'); },
 
     /* Notes */
-    nfilter: (el, id) => { ui.nf[el.dataset.k] = id; render(); },
+    nfilter: (el, id) => { ui.nf[el.dataset.k] = id; ui.nf.n = NV.PAGE; render(); },
+    nmode: (el, id) => { ui.nmode = id; render(); },
+    nclear: () => { Object.assign(ui.af, { goal: 'all', area: 'all', source: 'all', state: 'all', q: '', n: NV.PAGE }); render(); },
+    nmore: (el, id) => { ui[id].n += NV.PAGE; lists(); },
+    nshowall: (el, id) => { const card = el.closest('.note'), top = card && card.getBoundingClientRect().top; ui.nopen[id] = !ui.nopen[id]; lists(); if (!ui.nopen[id] && top < 0) { const b = document.querySelector('[data-a=nshowall][data-id="' + id + '"]'); if (b) b.closest('.note').scrollIntoView({ block: 'start' }); } },
+    noteopen: (el, id) => { const n = S.notes.find((x) => x.id === id); if (n) openSheet(NV.noteSheet(S, n), false); },
+    nlink: (el, id) => linkNote(id),
     nstate: (el, id) => { const n = S.notes.find((x) => x.id === id); n.state = el.dataset.to; store.updateRow('mission_notes', id, { state: n.state }); render(); },
     nplan: (el, id) => planNote(id),
-    nedit: (el, id) => { const n = S.notes.find((x) => x.id === id); formSheet({
+    // Only for notes typed in this app. Originals have no Edit button, and the database refuses the change anyway.
+    nedit: (el, id) => { const n = S.notes.find((x) => x.id === id); if (!n || N.locked(n)) return; formSheet({
       title: 'Edit note', fields: [{ k: 'body', label: 'Note', type: 'textarea', v: n.body, rows: 6 }, { k: 'noted_on', label: 'Date', type: 'date', v: String(n.noted_on) }, { k: 'area', label: 'Area', type: 'select', v: n.area || '', opts: [['', 'None'], ...opt(AREAS)] }],
       del: () => { S.notes = S.notes.filter((x) => x.id !== id); store.deleteRow('mission_notes', id); render(); },
       onSave: (v) => { if (!v.body) return; const row = { body: v.body, noted_on: v.noted_on || n.noted_on, area: v.area || null }; Object.assign(n, row); store.updateRow('mission_notes', id, row); render(); } }); },
@@ -269,13 +297,14 @@ export function goalApp(c) {
     /** Handle this file's selects. */
     change(el) {
       const d = el.dataset || {};
-      if (d.ff) { (d.ff === 'gfilter' ? ui.gf : ui.nf)[d.k] = el.value; render(); }
+      if (d.ff) { ui.gf[d.k] = el.value; render(); }
+      if (d.nf) { ui[d.nf][d.k] = el.value; ui[d.nf].n = NV.PAGE; render(); }
       if (d.gf) { const g = goal(d.id); if (!g) return; if (d.gf === 'status') moveGoal(g, el.value); else { g.health = el.value; saveGoal(g, 'health'); render(); } }
     },
     /** Search boxes redraw only their list, so typing keeps its place. */
     input(el) {
       if (el.id === 'gq') { ui.gf.q = el.value; $('#glist').innerHTML = GV.goalList(S, ui); }
-      if (el.id === 'nq') { ui.nf.q = el.value; $('#nlist').innerHTML = GV.noteList(S, ui); }
+      if (el.id === 'nq' || el.id === 'aq') { const f = el.id === 'nq' ? ui.nf : ui.af; f.q = el.value; f.n = NV.PAGE; lists(); }
     }
   };
 }

@@ -18,6 +18,7 @@
  *                   more numbers to log, XP for goal work. Colors and icons
  *                   per area, stat and screen; reasons for a miss.
  *   v3  2026-12-25  Alerts screen look; answers for I'm stuck.
+ *   v4  2026-12-25  Note sources and the home time zone.
  * =========================================================================
  */
 
@@ -137,6 +138,13 @@ export const HORIZONS = [{ k: '3m', n: 'Next 3 months' }, { k: '1y', n: 'This ye
 export const GSTATUS = [{ k: 'active', n: 'Big goals' }, { k: 'upcoming', n: 'Upcoming' }, { k: 'new', n: 'New' }, { k: 'done', n: 'Done' }, { k: 'dropped', n: 'Dropped' }];
 /** Status colors, best to worst. The label always shows with the color. */
 export const HEALTH = [{ k: 'green', n: 'On track' }, { k: 'yellow', n: 'Slipping' }, { k: 'orange', n: 'At risk' }, { k: 'red', n: 'Off track' }];
+/** Where a note came from. Must match the check on mission_notes.source. */
+export const NSOURCES = [
+  { k: 'duet', n: 'Duet', icon: 'message-circle', color: 'career' }, { k: 'claude_chat', n: 'Claude chat', icon: 'sparkles', color: 'business' },
+  { k: 'dayforge', n: 'DayForge', icon: 'calendar-check', color: 'score' }, { k: 'notion', n: 'Notion', icon: 'sticky-note', color: 'home' }, { k: 'app', n: 'Mission Control', icon: 'smartphone', color: 'coach' }
+];
+/** The zone note times are shown in, so a time always matches its day. */
+export const HOME_TZ = 'America/New_York';
 /** States of a raw note. */
 export const NSTATES = [{ k: 'unsorted', n: 'Unsorted' }, { k: 'in_plan', n: 'In the plan' }, { k: 'archived', n: 'Archived' }];
 /** Big goals beyond this many dilute focus; the app warns but does not block. */

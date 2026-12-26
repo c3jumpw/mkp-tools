@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * goalviews.js — HTML for Drills, Goals, Notes and Score
+ * goalviews.js — HTML for Drills, Goals and Score
  * =========================================================================
  * PURPOSE
  *   The screens built around the owner's big goals. Like views.js it only
@@ -11,7 +11,6 @@
  *   Drills Everything to do today: goal steps, Top 4, habits, recovery,
  *          checklists.
  *   Goals  Big goals, Upcoming, New, Done; filter and search; goal page.
- *   Notes  Raw dated notes: unsorted, in the plan, archived.
  *   Score  One-look snapshot: numbers, 80/20, what changed, what's next.
  *
  * SAFETY
@@ -20,13 +19,16 @@
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version. Drills moved here from Today, views.js v3.
  *   v2  2026-12-25  28-day check-in grid on Score.
+ *   v3  2026-12-25  Notes moved to noteviews.js. A goal shows every note it
+ *                   came from.
  * =========================================================================
  */
-import { STATS, METRICS, XP, AREAS, SPACES, HORIZONS, GSTATUS, HEALTH, NSTATES, MAX_ACTIVE, STAT_LOOK, AREA_LOOK } from './config.js';
+import { STATS, METRICS, XP, AREAS, SPACES, HORIZONS, GSTATUS, HEALTH, MAX_ACTIVE, STAT_LOOK, AREA_LOOK } from './config.js';
 import * as L from './logic.js';
 import * as G from './goallogic.js';
 import * as C from './coach.js';
 import { icon } from './icons.js';
+import { goalNotes, fromNote } from './noteviews.js';
 import { esc, money, fmtT, fmtD, statN, plural, dueText, CK, mark, hit } from './views.js';
 
 /* ---------------- shared pieces ---------------- */
@@ -121,7 +123,7 @@ export function drills(st, ui) {
 
 /* ---------------- Goals ---------------- */
 
-/** Filter bar shared by Goals and Notes. `extra` adds chips above it. */
+/** Filter bar for Goals. */
 function filterBar(f, a, searchId, ph, extra = '') {
   return '<section class="card">' + extra + chips(a, 'space', [['all', 'All'], ...SPACES.map((x) => [x.k, x.n])], f.space, 'Personal or business') +
     '<div class="frow"><select id="' + searchId + '_area" data-ff="' + a + '" data-k="area" aria-label="Area">' + options([['all', 'Every area'], ...AREAS.map((x) => [x.k, x.n])], f.area) + '</select>' +
@@ -158,11 +160,11 @@ export function goals(st, ui) {
 /** One goal: story, bar, audit, milestones and chunks, actions, obstacles. */
 function goalPage(st, ui, g) {
   const audit = G.audit(g), ok = audit.filter((x) => x.ok).length, id = ' data-g="' + g.id + '"', t = L.todayStr();
-  const ms = (g.milestones || []).map((m) => '<div class="ms' + (m.d ? ' past' : '') + '"><div class="row">' + ck(m.d, 'Milestone done: ' + m.t, 'gms', g.id, ' data-m="' + esc(m.id) + '"') + '<div class="grow" data-a="gmsedit" data-id="' + g.id + '" data-m="' + esc(m.id) + '"><div class="t' + (m.d ? ' done' : '') + '">' + esc(m.t) + '</div><div class="sub ' + (!m.d && m.due && m.due < t ? 'bad' : '') + '">' + (m.due ? (!m.d && m.due < t ? 'Late · was due ' : 'By ') + fmtD(m.due) : 'No date') + '</div></div>' + (m.d ? '' : '<button class="btn sm" data-a="toweek"' + id + ' data-t="' + esc(m.t) + '">This week</button>') + '</div>' +
+  const ms = (g.milestones || []).map((m) => '<div class="ms' + (m.d ? ' past' : '') + '"><div class="row">' + ck(m.d, 'Milestone done: ' + m.t, 'gms', g.id, ' data-m="' + esc(m.id) + '"') + '<div class="grow" data-a="gmsedit" data-id="' + g.id + '" data-m="' + esc(m.id) + '"><div class="t' + (m.d ? ' done' : '') + '">' + esc(m.t) + '</div><div class="sub ' + (!m.d && m.due && m.due < t ? 'bad' : '') + '">' + (m.due ? (!m.d && m.due < t ? 'Late · was due ' : 'By ') + fmtD(m.due) : 'No date') + '</div>' + fromNote(st, m.note) + '</div>' + (m.d ? '' : '<button class="btn sm" data-a="toweek"' + id + ' data-t="' + esc(m.t) + '">This week</button>') + '</div>' +
     '<div class="inset">' + (m.chunks || []).map((c) => '<div class="chunk">' + ck(c.d, 'Done: ' + c.t, 'gchunk', g.id, ' data-m="' + esc(m.id) + '" data-t="' + esc(c.id) + '"') + '<span class="grow ' + (c.d ? 'done' : '') + '">' + esc(c.t) + '</span>' + (c.d || m.d ? '' : '<button class="btn sm" data-a="today4"' + id + ' data-t="' + esc(c.t) + '">Today</button>') + '</div>').join('') + (m.d ? '' : '<button class="link" data-a="gchunkadd" data-id="' + g.id + '" data-m="' + esc(m.id) + '">+ Break it down</button>') + '</div></div>').join('');
-  const acts = (g.daily || []).map((a) => '<div class="row"><div class="grow"><div class="t">' + esc(a.t) + '</div><div class="sub">' + focusTag(a.b) + '</div></div><button class="x" data-a="gactdel" data-id="' + g.id + '" data-t="' + esc(a.id) + '" aria-label="Remove">×</button></div>').join('');
+  const acts = (g.daily || []).map((a) => '<div class="row"><div class="grow"><div class="t">' + esc(a.t) + '</div><div class="sub">' + focusTag(a.b) + '</div>' + fromNote(st, a.note) + '</div><button class="x" data-a="gactdel" data-id="' + g.id + '" data-t="' + esc(a.id) + '" aria-label="Remove">×</button></div>').join('');
   const obs = (g.obstacles || []).map((o) => '<div class="ob" ><div data-a="gobedit" data-id="' + g.id + '" data-t="' + esc(o.id) + '" class="obt"><div class="tag">Obstacle</div><div class="t">' + esc(o.o) + '</div><div class="tag plan">Plan</div><div>' + (o.p ? esc(o.p) : '<span class="warn">No plan yet. Tap to add one.</span>') + '</div></div>' + (o.p ? '<div class="addrow"><button class="btn sm" data-a="toweek"' + id + ' data-t="' + esc(o.p) + '">Put it in this week</button><button class="btn sm" data-a="today4"' + id + ' data-t="' + esc(o.p) + '">Add to today</button><button class="btn sm" data-a="todaily"' + id + ' data-t="' + esc(o.p) + '">Make it daily</button></div>' : '') + '</div>').join('');
-  const notes = st.notes.filter((n) => n.goal_id === g.id && n.state !== 'archived').map((n) => noteRow(st, n)).join('');
+  const notes = goalNotes(st, g);
   return '<div class="stack"><div><button class="link" data-a="gback">' + icon('chevron-left') + 'All goals</button></div>' +
     '<section class="card goalcard"><div class="ghead c-' + C.goalLook(g).color + '">' + icon(C.goalLook(g).icon, 'xl') + '<div><b>' + esc(C.nick(g)) + '</b><span>' + esc(nameOf(SPACES, g.space)) + ', ' + esc(nameOf(HORIZONS, g.horizon).toLowerCase()) + (g.deadline ? ', by ' + esc(L.parseYmd(g.deadline).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) : '') + '</span></div></div><h1 class="gtitle">' + esc(g.statement) + '</h1>' + goalBar(st, g) + (g.why ? '<p class="sub why">Why: ' + esc(g.why) + '</p>' : '') +
     '<div class="addrow"><button class="btn" data-a="gedit" data-id="' + g.id + '">Edit goal</button>' + (g.mode === 'count' ? '<button class="btn pri" data-a="gcount" data-id="' + g.id + '">Update the count</button>' : '') + (g.status === 'active' ? '<button class="btn" data-a="gdone" data-id="' + g.id + '">Goal reached</button>' : '') + '</div>' +
@@ -173,32 +175,7 @@ function goalPage(st, ui, g) {
     '<section class="card"><h2>' + icon('cloud-lightning') + 'What could stop me</h2>' + (obs || '<p class="empty">Name the one or two main ones. Skip the small stuff.</p>') + '<div class="addrow"><button class="btn" data-a="gobedit" data-id="' + g.id + '">Add obstacle and plan</button></div></section></div>' +
     '<div class="grid2"><section class="card"><h2>' + icon('hand') + 'What I’ll give up</h2>' + (g.give_up ? '<p class="body">' + esc(g.give_up) + '</p>' : '<p class="empty">Which habit has to go for this to happen? Add it in Edit goal.</p>') + '</section>' +
     '<section class="card"><h2>' + icon('gauge') + 'Goal audit <small>' + ok + ' of ' + audit.length + '</small></h2><ul class="audit">' + audit.map((a) => '<li class="' + (a.ok ? 'ok' : 'no') + '"><b aria-hidden="true">' + (a.ok ? '✓' : '○') + '</b> ' + esc(a.t) + '<span class="vh">' + (a.ok ? ' (yes)' : ' (missing)') + '</span></li>').join('') + '</ul></section></div>' +
-    '<section class="card"><h2>' + icon('inbox') + 'Notes on this goal</h2>' + (notes || '<p class="empty">No notes yet.</p>') + '<form class="addrow" id="nadd" data-goal="' + g.id + '"><input id="ni" maxlength="2000" placeholder="Add a note. It’s dated for you." aria-label="New note"><button class="btn" type="submit">Add</button></form></section></div>';
-}
-
-/* ---------------- Notes ---------------- */
-
-/** One raw note with its buttons. */
-function noteRow(st, n) {
-  const g = n.goal_id && st.goals.find((x) => x.id === n.goal_id);
-  return '<div class="note"><div class="tag">' + esc(L.parseYmd(String(n.noted_on)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) + ', ' + esc(nameOf(NSTATES, n.state).toLowerCase()) + (n.area ? ', ' + esc(nameOf(AREAS, n.area).toLowerCase()) : '') + '</div><div class="body">' + esc(n.body) + '</div>' + (g ? '<div class="sub">Goal: ' + esc(g.statement) + '</div>' : '') +
-    '<div class="addrow">' + (n.state !== 'in_plan' ? '<button class="btn sm pri" data-a="nplan" data-id="' + n.id + '">Put in the plan</button>' : '') + (n.state !== 'archived' ? '<button class="btn sm" data-a="nstate" data-id="' + n.id + '" data-to="archived">Archive</button>' : '') + (n.state !== 'unsorted' ? '<button class="btn sm" data-a="nstate" data-id="' + n.id + '" data-to="unsorted">Back to unsorted</button>' : '') + '<button class="btn sm" data-a="nedit" data-id="' + n.id + '">Edit</button></div></div>';
-}
-
-/** The part of Notes that changes while typing in search. */
-export function noteList(st, ui) {
-  const f = ui.nf, spaceOf = (n) => (st.goals.find((g) => g.id === n.goal_id) || {}).space;
-  const list = st.notes.filter((n) => G.match({ ...n, space: spaceOf(n) }, f)).sort((a, b) => String(b.noted_on).localeCompare(String(a.noted_on)));
-  // Long lists slow phones down; search or a filter reaches the rest.
-  return '<section class="card"><h2>' + esc(f.state === 'all' ? 'All notes' : nameOf(NSTATES, f.state)) + ' <small>' + list.length + '</small></h2>' + (list.slice(0, 100).map((n) => noteRow(st, n)).join('') || '<p class="empty">Nothing here.</p>') + (list.length > 100 ? '<p class="sub">Showing the newest 100. Search to find older ones.</p>' : '') + '</section>';
-}
-
-/** Notes screen. */
-export function notes(st, ui) {
-  const n = (k) => st.notes.filter((x) => x.state === k).length;
-  return '<div class="stack"><section class="card"><h2>' + icon('inbox') + 'Drop a note</h2><form id="nbulk"><textarea id="nb" rows="3" placeholder="Messy is fine. Get it out of your head." aria-label="New note"></textarea><div class="addrow"><input id="nd" type="date" class="datein" value="' + L.todayStr() + '" aria-label="Date of the note"><label class="inl sub"><input type="checkbox" id="nsplit"> Each line is its own note</label><span class="sp"></span><button class="btn pri" type="submit">Save</button></div></form></section>' +
-    filterBar(ui.nf, 'nfilter', 'nq', 'Search every note', chips('nfilter', 'state', [...NSTATES.map((x) => [x.k, x.n + ' ' + n(x.k)]), ['all', 'All']], ui.nf.state, 'Note state')) +
-    '<div id="nlist">' + noteList(st, ui) + '</div></div>';
+    '<section class="card"><h2>' + icon('inbox') + 'Notes this came from</h2>' + (notes || '<p class="empty">No notes linked yet. Put one in the plan, or add one here.</p>') + '<form class="addrow" id="nadd" data-goal="' + g.id + '"><input id="ni" maxlength="2000" placeholder="Add a note. It’s dated for you." aria-label="New note"><button class="btn" type="submit">Add</button></form></section></div>';
 }
 
 /* ---------------- World ---------------- */

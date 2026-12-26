@@ -5,6 +5,7 @@
     v2  2026-12-25  App v3: the coach and check-ins, big goals, weeks, notes,
                     Score, weekly review.
     v3  2026-12-25  App v4: notifications, I'm stuck, check-in history.
+    v4  2026-12-25  App v5: original notes, locked in the database.
 -->
 # Mission Control
 
@@ -33,6 +34,8 @@ check-ins and the Sunday review, and writes notes back to the coach log.
 | `js/logic.js` | Pure rules: dates, held days, streak, waves, XP, bill due dates, weekly line |
 | `js/store.js` | Sign-in, loading, saving, local cache |
 | `js/views.js` | HTML for Plan, Hero, Quests, Money, sign-in, tabs |
+| `js/notelogic.js` | Pure rules for notes: order, filters, folding, sources |
+| `js/noteviews.js` | HTML for Notes: Sort, Original notes, notes on a goal |
 | `js/coach.js` | The coach's rules: what he says, the check-in steps, next rep, patterns |
 | `js/coachviews.js` | HTML for the Coach screen, check-ins and drill timer |
 | `js/coachapp.js` | Runs check-ins, saves answers, reads aloud, drill clock |
@@ -42,7 +45,7 @@ check-ins and the Sunday review, and writes notes back to the coach log.
 | `supabase/mission-push/` | The sender (Supabase Edge Function); not served by Vercel |
 | `js/icons.js` | Icon set (Lucide 1.96.0, ISC) and the coach's drawing |
 | `js/goallogic.js` | Pure rules for goals: progress, status color, audit, 80/20, what changed, filters |
-| `js/goalviews.js` | HTML for Drills, Goals, Notes, Score |
+| `js/goalviews.js` | HTML for Drills, Goals, Score |
 | `js/goalapp.js` | Taps, forms and saves for goals, weeks, notes, checklists |
 | `js/app.js` | Start-up, taps, forms, sheets |
 | `js/changelog.js` | Release notes for What's new and the change log |
@@ -65,7 +68,7 @@ read and write only its own rows, and `anon` has no access.
 | `mission_days` | One row per day: `done` (routine id to `full` or `floor`; also `g:<goal>:<step>`, `c:<list>:<item>`, `m:am`, `m:pm`), `top4` (may carry `g` goal and `f` focus), `note`, `blocks` (recovery time), `checkin` (`am` and `pm` answers; shape in `js/coach.js`) |
 | `mission_goals` | Big goals: one-sentence statement, short nickname, space (MKP, MKC), area, horizon (3m, 1y, 3y), status, deadline, how it's measured, what to give up, obstacles with plans, milestones with chunks, daily steps, story |
 | `mission_weeks` | One row per week (its Monday): `priorities` and the weekly `review` |
-| `mission_notes` | Raw dated notes: unsorted, in_plan, archived; optional goal |
+| `mission_notes` | Raw dated notes: unsorted, in_plan, archived; optional goal; `source` (duet, claude_chat, dayforge, notion, app), `time_known`, `original` |
 | `mission_quests` | Goals with theme, phase (now, next, later), stat, steps JSON, done |
 | `mission_bills` | Bills and subscriptions: amount, frequency, due day/month, bucket, split, paid periods |
 | `mission_debts`, `mission_debt_payments` | Balances and each payment logged |
@@ -107,6 +110,24 @@ gets logged and answered with a next move.
 
 Color has two jobs that never mix: identity (`c-*`, what a thing belongs to)
 and status (`h-*`, green to red, always with a word beside it).
+
+## Original notes
+
+Notes brought in from elsewhere are the owner's exact words. The migration
+`mission_notes_originals` added `source`, `time_known` and `original`, and the
+trigger `mission_notes_lock`: when `original` is true, the text, date, time,
+source, owner and the flag itself can't change, and the row can't be deleted
+or truncated. State, goal and area can. Notes typed in the app are saved with
+source `app` and `original` false, so typos can be fixed.
+
+- A daily routine outside this repo adds notes and spots duplicates by
+  `created_at`. Never change `created_at`, and keep the column defaults: it
+  relies on them (`duet`, time known, original).
+- One goal per note (`goal_id`). A daily step, milestone or weekly priority
+  made from a note also carries the note's id as `note`.
+- Deleting the owner's login would delete the notes with it, so the lock stops
+  that too. Removing an original on purpose takes a migration and the owner's
+  yes.
 
 ## Notifications
 

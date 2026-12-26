@@ -14,6 +14,7 @@
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version, with the coach release.
  *   v2  2026-12-25  Bells, share and help icons for Alerts and Stuck.
+ *   v3  2026-12-25  Lock and note icons for Original notes.
  * =========================================================================
  */
 const P = {
@@ -24,6 +25,8 @@ const P = {
   'square-plus': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>',
   'life-buoy': '<circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/><circle cx="12" cy="12" r="4"/>',
   'waves': '<path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"/>',
+  'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  'sticky-note': '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/>',
   // Drawn for this app: a coach's whistle.
   whistle: '<path d="M11 8h10v4h-4.2"/><circle cx="8.5" cy="14" r="6"/><circle cx="8.5" cy="14" r="1.8"/><path d="M8.5 8V5M5 4l1 1.6M12 4l-1 1.6"/>',
   'target': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
