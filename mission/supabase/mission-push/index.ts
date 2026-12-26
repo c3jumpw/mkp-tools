@@ -25,12 +25,14 @@
  * FILES
  *   index.ts, webpush.js, and nudges.js, which is mission/js/nudges.js
  *   bundled with the rule files it imports (coach, goallogic, logic,
- *   config). Rebuild and redeploy when any of them changes:
+ *   notelogic, config). Rebuild and redeploy when any of them changes:
  *     npx esbuild js/nudges.js --bundle --format=esm --charset=utf8 \
  *       --outfile=<folder to deploy>/nudges.js
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  Loads the last week of notes, so the morning alert can say
+ *                   a question is waiting.
  * =========================================================================
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
@@ -78,12 +80,14 @@ function wall(tz: string): Date {
 async function load(user: string) {
   const since = new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10);
   const q = (t: string, cols = '*') => db.from(t).select(cols).eq('user_id', user);
-  const [p, routine, days, goals, bills] = await Promise.all([q('mission_profile').maybeSingle(), q('mission_routine'), q('mission_days').gte('day', since), q('mission_goals'), q('mission_bills')]);
-  for (const r of [p, routine, days, goals, bills]) if (r.error) throw r.error;
+  const week = new Date(Date.now() - 9 * 864e5).toISOString();
+  // Notes and Claude's check-ins only decide whether there's a question to announce. Their text never goes in a message.
+  const [p, routine, days, goals, bills, notes, coach] = await Promise.all([q('mission_profile').maybeSingle(), q('mission_routine'), q('mission_days').gte('day', since), q('mission_goals'), q('mission_bills'), q('mission_notes', 'id,body,state,goal_id,noted_on,created_at').gte('noted_on', week.slice(0, 10)).neq('state', 'archived'), q('mission_coach_log', 'kind,body,created_at').gte('created_at', week)]);
+  for (const r of [p, routine, days, goals, bills, notes, coach]) if (r.error) throw r.error;
   const map: Record<string, unknown> = {};
   for (const d of (days.data || []) as any[]) map[d.day] = { done: d.done || {}, top4: d.top4 || [], checkin: d.checkin || {} };
   const prof = p.data as any;
-  return { profile: { wave: prof?.wave || 1, settings: prof?.settings || {}, plan: prof?.plan || {} }, routine: (routine.data || []).map((r: any) => ({ ...r, at: String(r.at || '').slice(0, 5) })), days: map, goals: goals.data || [], bills: (bills.data || []).map((b: any) => ({ ...b, amount: b.amount == null ? null : Number(b.amount) })), weeks: {}, quests: [], payments: [], notes: [], metrics: [], debts: [], purchases: [], coach: [] };
+  return { profile: { wave: prof?.wave || 1, settings: prof?.settings || {}, plan: prof?.plan || {} }, routine: (routine.data || []).map((r: any) => ({ ...r, at: String(r.at || '').slice(0, 5) })), days: map, goals: goals.data || [], bills: (bills.data || []).map((b: any) => ({ ...b, amount: b.amount == null ? null : Number(b.amount) })), weeks: {}, quests: [], payments: [], notes: notes.data || [], metrics: [], debts: [], purchases: [], coach: coach.data || [] };
 }
 
 /** Send to a list of phones; forget ones that are gone. @returns how many were accepted */

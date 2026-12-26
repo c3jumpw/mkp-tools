@@ -108,8 +108,8 @@ export function goalNotes(st, g) {
 /** "From your note" under a step or milestone that was made from one. */
 export const fromNote = (st, id) => { const n = id && st.notes.find((x) => x.id === id); return n ? '<button class="link from" data-a="noteopen" data-id="' + n.id + '">' + icon('inbox') + 'From your note, ' + esc(fmtD(N.dayOf(n))) + '</button>' : ''; };
 
-/** One note in full, for the sheet. */
-export function noteSheet(st, n) {
+/** One note in full, for the sheet. `readOnly` drops the link button inside a check-in. */
+export function noteSheet(st, n, readOnly) {
   const g = n.goal_id && st.goals.find((x) => x.id === n.goal_id), s = src(n);
-  return '<h3>' + esc(dayText(N.dayOf(n))) + '</h3><div class="nhead">' + mark(s, 'sm') + '<div class="grow"><b>' + esc(N.timeText(n)) + '</b><span>' + esc(s.n) + (g ? ', for ' + esc(C.nick(g)) : '') + '</span></div><span class="nst ' + n.state + '">' + esc(nameOf(NSTATES, n.state)) + '</span></div><div class="otext" dir="auto">' + esc(n.body) + '</div><div class="btns"><button class="btn" data-a="nlink" data-id="' + n.id + '">Goal and area</button><span class="sp"></span><button class="btn pri" data-a="mclose">Close</button></div>';
+  return '<h3>' + esc(dayText(N.dayOf(n))) + '</h3><div class="nhead">' + mark(s, 'sm') + '<div class="grow"><b>' + esc(N.timeText(n)) + '</b><span>' + esc(s.n) + (g ? ', for ' + esc(C.nick(g)) : '') + '</span></div><span class="nst ' + n.state + '">' + esc(nameOf(NSTATES, n.state)) + '</span></div><div class="otext" dir="auto">' + esc(n.body) + '</div><div class="btns">' + (readOnly ? '' : '<button class="btn" data-a="nlink" data-id="' + n.id + '">Goal and area</button>') + '<span class="sp"></span><button class="btn pri" data-a="mclose">Close</button></div>';
 }

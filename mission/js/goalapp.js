@@ -16,6 +16,7 @@
  *   v1  2026-12-25  Initial version.
  *   v2  2026-12-25  Original notes: read, filter, link. A goal, step or
  *                   priority made from a note keeps a link to it.
+ *   v3  2026-12-25  The coach can turn a note into a goal or a step.
  * =========================================================================
  */
 import { STATS, AREAS, SPACES, HORIZONS, GSTATUS } from './config.js';
@@ -284,8 +285,21 @@ export function goalApp(c) {
     rulesedit: () => formSheet({ title: 'The rules', fields: [{ k: 'r', label: 'One rule per line', type: 'textarea', rows: 9, v: (S.profile.plan.rules || []).join('\n') }], onSave: (v) => { S.profile.plan = { ...S.profile.plan, rules: v.r.split('\n').map((s) => s.trim()).filter(Boolean) }; store.saveProfile(); render(); } })
   };
 
+  /** Mark a note as used and link it to a goal. */
+  function useNote(n, gid) { n.state = 'in_plan'; n.goal_id = gid; store.updateRow('mission_notes', n.id, { state: n.state, goal_id: gid }); }
+
   return {
     actions,
+    /** The stat an area feeds. */
+    statFor: (area) => AREA_STAT[area] || 'cns',
+    /** Make a new goal from a note's own words and link the two. */
+    noteToGoal(n, text) { useNote(n, addGoal({ statement: text, area: n.area || 'mind', space: n.area === 'business' ? 'MKC' : 'MKP', stat: AREA_STAT[n.area] || 'cns' }).id); },
+    /** Add a note's words as a chunk of the goal's next milestone, or as a new milestone when there is none. */
+    noteToStep(n, goalId, text) {
+      const g = goal(goalId), m = g && G.nextMilestone(g); if (!g) return;
+      if (m) m.chunks = [...(m.chunks || []), { id: sid(), t: text, d: false, note: n.id }]; else g.milestones = [...(g.milestones || []), { id: sid(), t: text, due: null, d: false, chunks: [], note: n.id }];
+      saveGoal(g, 'milestones'); useNote(n, g.id);
+    },
     /** Handle this file's forms. @returns {boolean} whether the form was ours */
     submit(f) {
       if (f.id === 'gquick') { const s = $('#gqi').value.trim(); if (s) { const a = ui.gf.area, area = a === 'all' ? 'mind' : a; addGoal({ statement: s, area, stat: AREA_STAT[area], space: ui.gf.space === 'all' ? 'MKP' : ui.gf.space, horizon: ui.gf.horizon === 'all' ? '3m' : ui.gf.horizon }); render(); toast('Added to New goals'); } return true; }

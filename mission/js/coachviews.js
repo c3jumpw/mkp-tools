@@ -13,6 +13,7 @@
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
  *   v2  2026-12-25  I'm stuck button; an invitation to turn on alerts.
+ *   v3  2026-12-25  Exact quotes from notes, to-do lines to pick.
  * =========================================================================
  */
 import { AREA_LOOK } from './config.js';
@@ -40,6 +41,7 @@ export function home(st, ui) {
   const f = C.facts(st), line = C.homeLine(st, f), due = !f[f.kind], n = C.nextRep(st, f.t), am = f.kind === 'am';
   const goals = G.byStatus(st, 'active'), rest = f.kind === 'pm' && f.pm, wk = G.weekOf(f.t), pri = ((st.weeks[wk] || {}).priorities || []);
   const note = st.coach[0], set = st.profile.settings || {};
+  const moved = [...new Set(Object.entries((f.rec.checkin || {}).notes || {}).filter(([, a]) => a === 'changed').map(([id]) => (st.notes.find((x) => x.id === id) || {}).goal_id))].map((id) => goals.find((g) => g.id === id)).filter(Boolean);
   const m = set.moment || {}, when = am ? m.am : m.pm;
   return '<section class="scene' + (due ? '' : ' ok') + '">' + PITCH + talk(line.mood, line.say, true) +
     (due ? '<button class="go" data-a="checkin" data-id="' + f.kind + '">' + icon('whistle') + '<span>' + (am ? 'Start morning check-in' : 'Start evening report') + '</span></button><p class="when">' + (when ? 'Two minutes, ' + esc(when) : 'About two minutes') + '</p>'
@@ -47,6 +49,7 @@ export function home(st, ui) {
     '<div class="stack home">' +
     (n && !rest ? '<section class="rep c-' + n.color + '"><div class="rtop">' + icon(n.icon, 'xl') + '<div><h2>Next rep</h2><p>' + esc(n.t) + '</p>' + (n.goal ? '<small>For: ' + esc(C.nick(n.goal)) + '</small>' : '') + '</div></div><div class="rbtn">' +
       (n.type === 'habit' ? '' : '<button class="push" data-a="drill" data-id="' + esc(n.key) + '">' + icon('timer') + 'Drill it</button>') + '<button class="push white" data-a="repdone" data-id="' + esc(n.key) + '">' + icon('check') + 'Done</button></div></section>' : '') +
+    moved.map((g) => '<button class="strip c-' + C.goalLook(g).color + '" data-a="gopen" data-id="' + g.id + '">' + icon('repeat', 'xl') + '<span><b>' + esc(C.nick(g)) + ': the plan changed</b>Fix the goal while it’s fresh.</span>' + icon('chevron-right') + '</button>').join('') +
     '<button class="stuck" data-a="checkin" data-id="sos">' + icon('life-buoy') + 'I’m stuck</button>' +
     '<section class="wkdots" aria-label="This week">' + C.weekDots(st, f.t).map((d) => '<div class="wd ' + d.state + (d.today ? ' now' : '') + '" title="' + esc(fmtD(d.date)) + '"><span>' + (d.state === 'held' ? icon('star') : d.state === 'in' ? icon('check') : d.state === 'missed' ? icon('x') : '') + '</span><b>' + d.d + '</b><span class="vh">' + { held: 'held', in: 'showed up', missed: 'missed', today: 'today', ahead: 'ahead' }[d.state] + '</span></div>').join('') + '</section>' +
     invite(ui) +
@@ -70,18 +73,21 @@ const answer = (o, small) => '<button class="ans' + (o.quiet ? ' quiet' : '') + 
 /** The running check-in, one step at a time. */
 export function flow(st, fl) {
   const list = C.steps(fl.kind, st, fl.f, fl.ans), i = Math.max(0, list.findIndex((s) => s.id === fl.id)), s = list[i];
-  const main = s.kind === 'quote' ? '<p class="shout">' + esc(s.text) + '</p>' :
-    s.kind === 'goal' ? '<div class="big">' + icon(s.icon, 'huge') + '<p class="shout">' + esc(s.goal.statement) + '</p>' + (s.ask ? '<p class="ask"><b>Today:</b> ' + esc(s.ask) + '</p>' : '') + '</div>' :
+  const q = s.quote ? '<blockquote class="qt" dir="auto"><p>“' + esc(s.quote.text) + '”' + (s.quote.cut ? '<span aria-label="The note goes on"> …</span>' : '') + '</p><button class="link" data-a="flownote" data-id="' + s.note.id + '">' + (s.quote.cut || s.note.body.trim() !== s.quote.text ? 'Read the whole note' : 'See the note') + '</button></blockquote>' : '';
+  const main = s.kind === 'note' ? q :
+    s.kind === 'pick' ? '<div class="lineup">' + s.items.map((x) => '<button class="lu pickable" role="checkbox" aria-checked="' + x.on + '" data-a="pickidea" data-id="' + esc(x.key) + '">' + mark(x) + '<span dir="auto">' + esc(x.text) + '</span><i class="tick">' + icon('check') + '</i></button>').join('') + '</div>' :
+    s.kind === 'quote' ? '<p class="shout">' + esc(s.text) + '</p>' :
+    s.kind === 'goal' ? '<div class="big">' + icon(s.icon, 'huge') + '<p class="shout">' + esc(s.goal.statement) + '</p>' + q + (s.ask ? '<p class="ask"><b>Today:</b> ' + esc(s.ask) + '</p>' : '') + '</div>' :
     s.kind === 'rep' ? '<div class="big">' + icon(s.icon, 'huge') + '<p class="shout">' + esc(s.ask) + '</p></div>' :
     s.kind === 'text' ? '<form id="winform"><textarea id="win" rows="3" maxlength="400" placeholder="' + esc(s.ph) + '" aria-label="' + esc(s.say) + '">' + esc(s.v) + '</textarea></form>' :
     s.kind === 'list' ? '<div class="lineup">' + s.list.map((r, k) => '<div class="lu">' + mark(r) + '<span>' + esc(r.t) + '</span>' + (fl.kind === 'am' && k === 0 && s.list.length > 1 ? '<em>First</em>' : '') + '</div>').join('') + '</div>' :
     s.kind === 'score' ? '<div class="full"><div><b>' + s.did + '</b><span>Done</span></div><i></i><div><b>' + s.missed + '</b><span>Missed</span></div></div>' : '';
   const btns = s.opts ? s.opts.map((o) => answer(o)).join('') :
-    '<button class="go" data-a="answer" data-id="ok">' + icon(s.icon || 'check') + '<span>' + esc(s.btn) + '</span></button>' + (s.alt ? '<button class="ans quiet" data-a="answer" data-id="' + s.alt.v + '">' + icon(s.alt.icon) + '<span>' + esc(s.alt.t) + '</span></button>' : '') + (s.kind === 'text' ? '<button class="ans quiet" data-a="answer" data-id="skip"><span>Skip</span></button>' : '');
+    '<button class="' + (s.quietBtn ? 'ans quiet mid' : 'go') + '" data-a="answer" data-id="ok">' + icon(s.icon || 'check') + '<span>' + esc(s.btn) + '</span></button>' + (s.alt ? '<button class="ans quiet" data-a="answer" data-id="' + s.alt.v + '">' + icon(s.alt.icon) + '<span>' + esc(s.alt.t) + '</span></button>' : '') + (s.kind === 'text' ? '<button class="ans quiet" data-a="answer" data-id="skip"><span>Skip</span></button>' : '');
   return '<div class="flow c-' + s.color + '" role="dialog" aria-modal="true" aria-label="' + ({ am: 'Morning check-in', pm: 'Evening report', sos: 'I’m stuck' }[fl.kind]) + '"><div class="ftop">' +
     '<button class="fbtn" data-a="flowback" aria-label="Back"' + (i ? '' : ' disabled') + '>' + icon('chevron-left') + '</button><div class="segs" role="progressbar" aria-valuenow="' + (i + 1) + '" aria-valuemin="1" aria-valuemax="' + list.length + '"><i style="width:' + Math.round((i + 1) / list.length * 100) + '%"></i></div>' +
     '<button class="fbtn" data-a="voice" aria-pressed="' + !!fl.voice + '" aria-label="Read the coach out loud">' + icon(fl.voice ? 'volume-2' : 'volume-x') + '</button><button class="fbtn" data-a="flowquit" aria-label="Leave the check-in">' + icon('x') + '</button></div>' +
-    talk(s.mood, s.say.trim(), s.kind === 'choice' || s.kind === 'score') + '<div class="fmain k-' + s.kind + '">' + main + '</div><div class="fans">' + btns + '</div></div>';
+    talk(s.mood, s.say.trim(), s.kind === 'choice' || s.kind === 'score') + '<div class="fmain k-' + s.kind + (q ? ' hasq' : '') + '">' + main + '</div><div class="fans">' + btns + '</div></div>';
 }
 
 /** mm:ss for the drill clock. */

@@ -15,19 +15,22 @@
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
  *   v2  2026-12-25  I'm stuck, with a clock that starts by itself.
+ *   v3  2026-12-25  Answers about notes, kept so none is asked twice.
  * =========================================================================
  */
 import * as L from './logic.js';
 import * as C from './coach.js';
 import * as CV from './coachviews.js';
 import { STUCK } from './config.js';
+import * as N from './notelogic.js';
+import { noteSheet } from './noteviews.js';
 
 /**
  * @param {object} c {S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc, $}
  * @returns {{actions:object, start:Function, draw:Function}}
  */
 export function coachApp(c) {
-  const { S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc, $ } = c;
+  const { S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc, goals, $ } = c;
   let tick = null, lock = null;
 
   /** Draw the overlay on top of the app, or clear it. */
@@ -54,6 +57,7 @@ export function coachApp(c) {
     let voice = false; try { voice = localStorage.getItem('mission:voice') === '1'; } catch (e) { /* storage blocked */ }
     const f = C.facts(S);
     f.kind = kind || f.kind; f.rec = JSON.parse(JSON.stringify(dayRec(f.t))); // answers are judged against how the day looked at the start
+    f.ask = f.kind === 'sos' ? null : N.questions(S, f.t); // what to ask from notes, settled before the first question
     ui.flow = { kind: f.kind, f, ans: {}, voice, id: null };
     go(C.steps(f.kind, S, f, {})[0].id);
   }
@@ -63,6 +67,18 @@ export function coachApp(c) {
     const fl = ui.flow, r = dayRec(fl.f.t), cur = r.checkin || {};
     r.checkin = { ...cur, [fl.kind]: { ...(cur[fl.kind] || {}), ...patch } };
     store.saveDay(fl.f.t);
+  }
+
+  /** Remember an answer about a note or a line, so it's never asked again. */
+  function noted(k, id, v) { const r = dayRec(ui.flow.f.t), cur = r.checkin || {}; r.checkin = { ...cur, [k]: { ...(cur[k] || {}), [id]: v } }; store.saveDay(ui.flow.f.t); }
+
+  /** Put the picked lines on tomorrow's Top 4, replacing an earlier pick from the same check-in. */
+  function planIdeas() {
+    const fl = ui.flow, tom = L.addDays(fl.f.t, 1), r = dayRec(tom), all = fl.f.ask.ideas, on = all.filter((x) => (fl.ans.pick || {})[x.key]);
+    const before = r.top4.length; r.top4 = r.top4.filter((p) => !p.idea || !all.some((x) => x.key === p.idea));
+    for (const x of on) if (r.top4.length < 4) { const n = S.notes.find((y) => y.id === x.note), g = S.goals.find((y) => y.id === x.goal); r.top4.push({ id: sid(), t: x.text, s: g ? g.stat : goals.statFor(n && n.area), ...(g ? { g: g.id } : {}), f: 'low', note: x.note, idea: x.key, done: false }); }
+    all.forEach((x) => noted('ideas', x.key, on.includes(x) ? 'add' : 'no'));
+    if (on.length || before !== r.top4.length) store.saveDay(tom);
   }
 
   /** Mark a rep on today's record. v: 'full', 'floor' or 'no'. */
@@ -94,7 +110,13 @@ export function coachApp(c) {
       return;
     }
     else if (id === 'energy') { a.energy = v; keep({ energy: v }); }
-    else if (s.kind === 'goal') { a.commit = (a.commit || []).filter((k) => k !== s.key); if (v === 'yes' || s.done) a.commit.push(s.key); keep({ commit: a.commit }); }
+    else if (id === 'loose') {
+      // Made once: going back and tapping again doesn't make a second one.
+      if (a.made) { toast('Already saved. Change it in Goals.'); } else { a.loose = v; if (v === 'goal') { goals.noteToGoal(s.note, s.quote.text); a.made = true; toast('Saved under New goals'); } if (v !== 'step') noted('notes', s.note.id, v); }
+    }
+    else if (id === 'loosegoal') { if (a.made) toast('Already saved. Change it in Goals.'); else { const n = S.notes.find((x) => x.id === fl.f.ask.loose); goals.noteToStep(n, v, N.quote(n.body).text); a.made = true; noted('notes', n.id, 'step'); toast('Added to that goal'); } }
+    else if (id === 'ideas') planIdeas();
+    else if (s.kind === 'goal') { if (s.note) noted('notes', s.note.id, v === 'changed' ? 'changed' : 'still'); a.commit = (a.commit || []).filter((k) => k !== s.key); if (v === 'yes' || s.done) a.commit.push(s.key); keep({ commit: a.commit }); }
     else if (id === 'first') { a.first = v; a.commit = [...new Set([v, ...(a.commit || [])])]; keep({ first: v, commit: a.commit }); }
     else if (id === 'block') { a.block = v; keep({ block: v }); }
     else if (s.kind === 'rep') { a.rep = { ...(a.rep || {}), [id.slice(4)]: v }; markRep(id.slice(4), v); keep({ missed: Object.keys(a.rep).filter((k) => a.rep[k] === 'no') }); }
@@ -147,6 +169,8 @@ export function coachApp(c) {
       flowback: () => { const fl = ui.flow, l = C.steps(fl.kind, S, fl.f, fl.ans), i = l.findIndex((x) => x.id === fl.id); if (i > 0) go(l[i - 1].id); },
       flowquit: () => { hush(); ui.flow = null; draw(); render(); },
       voice: () => { ui.flow.voice = !ui.flow.voice; try { localStorage.setItem('mission:voice', ui.flow.voice ? '1' : '0'); } catch (e) { /* storage blocked */ } draw(); if (ui.flow.voice) speak(); else hush(); },
+      flownote: (el, id) => { const n = S.notes.find((x) => x.id === id); if (n) openSheet(noteSheet(S, n, true), false); },
+      pickidea: (el, id) => { const a = ui.flow.ans, p = { ...(a.pick || {}) }, s = C.steps('pm', S, ui.flow.f, a).find((x) => x.id === 'ideas'); if (!p[id] && Object.values(p).filter(Boolean).length >= s.room) { toast('Tomorrow’s list is full at 4'); return; } p[id] = !p[id]; a.pick = p; draw(); },
       repdone: (el, id) => { mutate(() => markRep(id, 'full')); },
       drill: (el, id) => openDrill(id),
       drillgo: (el, id) => { const d = ui.drill; d.mins = +id; d.end = Date.now() + d.mins * 60000; draw(); run(); awake(true); },

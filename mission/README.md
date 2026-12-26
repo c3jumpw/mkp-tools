@@ -6,6 +6,7 @@
                     Score, weekly review.
     v3  2026-12-25  App v4: notifications, I'm stuck, check-in history.
     v4  2026-12-25  App v5: original notes, locked in the database.
+    v5  2026-12-25  App v6: the coach quotes notes.
 -->
 # Mission Control
 
@@ -144,11 +145,26 @@ from its Home Screen icon (iOS 16.4 or later).
 - Choices: `settings.push = { tz, show, n: { kind: { on, at } } }`. The
   default times appear twice, in `js/nudges.js` and `mission_push_tick()`:
   change both.
-- After changing `nudges.js`, `coach.js`, `goallogic.js`, `logic.js` or
+- After changing `nudges.js`, `coach.js`, `notelogic.js`, `goallogic.js`, `logic.js` or
   `config.js`, rebuild and redeploy the function (steps in its header).
 - Migrations: `mission_push_notifications`, `mission_push_removed_phones`.
 
 Links a message can carry: `#checkin`, `#review`, or any tab name.
+
+## How the coach uses notes
+
+Still rule-based: he quotes, he never rewords or guesses. The rules are in
+`js/notelogic.js`, and they look at the last 7 days of notes that aren't
+archived.
+
+- Morning: the newest linked note for each big goal, as an exact quote, with
+  one question. Then one unsorted note with no goal: a goal, a step, or leave it.
+- Evening: up to 3 lines that read like to-dos (list items, and sentences with
+  "need to" or "have to"). Picked ones go on tomorrow's Top 4.
+- Each answer is kept in `mission_days.checkin` (`notes`, `ideas`), so nothing
+  is asked twice. A note is skipped for the day when today's daily entry in
+  `mission_coach_log` repeats five of its words in a row.
+- The morning alert may name the day of the note, never its text.
 
 ## Run it locally
 

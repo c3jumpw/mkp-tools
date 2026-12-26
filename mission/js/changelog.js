@@ -21,6 +21,7 @@
  *                   review.
  *   v4  2026-12-25  Release 2026-12-25.2: notifications, I'm stuck.
  *   v5  2026-12-25  Release 2026-12-25.3: original notes.
+ *   v6  2026-12-25  Release 2026-12-25.4: the coach reads notes.
  * =========================================================================
  */
 export const CHANGELOG = [
@@ -91,6 +92,18 @@ export const CHANGELOG = [
       { kind: 'new', text: 'Each goal lists the notes it came from, archived ones included. A goal or step made from a note keeps a link back to it.' },
       { kind: 'improved', text: 'Notes show their time and source, stay in time order, fold when they\u2019re long, and load past the newest 100.' },
       { kind: 'fixed', text: 'Notes with no goal no longer disappear when you filter by personal or business.' }
+    ]
+  },
+  {
+    id: '2026-12-25.4',
+    title: 'Your coach reads your notes',
+    versions: 'app v6',
+    items: [
+      { kind: 'new', text: 'Mornings: the coach quotes your latest note on a goal, word for word, and asks if it\u2019s still the plan. If the plan changed, he sends you to fix the goal.' },
+      { kind: 'new', text: 'A loose note gets one question: make it a goal, a step, or leave it. Nothing changes until you tap.' },
+      { kind: 'new', text: 'Evenings: up to three to-do lines from your own notes. Tap the ones you want on tomorrow\u2019s Top 4.' },
+      { kind: 'improved', text: 'He never asks about a note twice, and skips one that Claude already brought up that day.' },
+      { kind: 'new', text: 'The morning alert can say there\u2019s a question waiting. It names the day, never what you wrote.' }
     ]
   }
 ];

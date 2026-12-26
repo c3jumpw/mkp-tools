@@ -25,6 +25,7 @@
  *                   to a goal and a focus level. Goal behavior in goalapp.js.
  *   v4  2026-12-25  Alerts, notification taps, #review link, I'm stuck.
  *   v5  2026-12-25  Original notes under Notes.
+ *   v6  2026-12-25  The coach reads notes.
  * =========================================================================
  */
 import * as store from './store.js';
@@ -415,7 +416,7 @@ const A = {
 const goals = goalApp({ S, ui, store, render, mutate, formSheet, openSheet, toast, sid, uuid, tday, dayRec, $ });
 Object.assign(A, goals.actions);
 /** The coach's check-ins and drill timer live in coachapp.js. */
-const coach = coachApp({ S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc: V.esc, $ });
+const coach = coachApp({ S, ui, store, render, mutate, toast, sid, tday, dayRec, openSheet, esc: V.esc, goals, $ });
 Object.assign(A, coach.actions);
 /** Phone notifications live in alertapp.js. */
 const bells = alertApp({ S, ui, store, render, toast });

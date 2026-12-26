@@ -16,11 +16,13 @@
  *
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
+ *   v2  2026-12-25  The morning alert says when there's a question from a note.
  * =========================================================================
  */
 import * as L from './logic.js';
 import * as G from './goallogic.js';
 import * as C from './coach.js';
+import * as N from './notelogic.js';
 
 /** Every nudge, in day order. `on` is the state when notifications are first turned on. */
 export const NUDGES = [
@@ -51,7 +53,12 @@ const goalLines = (st) => G.byStatus(st, 'active').map((g) => g.statement).join(
  */
 export function message(st, kind, now, show = true) {
   const f = C.facts(st, now), t = f.t, lines = show ? goalLines(st) : '';
-  if (kind === 'am') return f.am ? null : { title: C.opener(f), body: lines || 'Two minutes with your coach.', url: '#checkin' };
+  if (kind === 'am') {
+    if (f.am) return null;
+    // Says which day's note, never what's in it, whatever the lock screen setting.
+    const d = N.pending(st, t), w = d && N.dayWord(d, t), ask = w ? 'Your coach has a question from ' + w + '\u2019s note.' : '';
+    return { title: C.opener(f), body: [ask, lines].filter(Boolean).join('\n') || 'Two minutes with your coach.', url: '#checkin' };
+  }
   if (kind === 'pm') {
     if (f.pm) return null;
     const n = ((f.am || {}).commit || []).length;

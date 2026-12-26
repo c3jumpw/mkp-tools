@@ -21,6 +21,8 @@
  * SAVED ON THE DAY (mission_days.checkin)
  *   am: { at, energy, commit:[keys], first:key, block:goalId:obstacleId }
  *   pm: { at, did, missed:[keys], why, win, next }
+ *   notes: { noteId: 'still'|'changed'|'goal'|'step'|'leave' }  asked once
+ *   ideas: { 'noteId:line': 'add'|'no' }                        offered once
  *
  * TONE
  *   Direct and short. A miss gets logged and answered with a next move,
@@ -29,11 +31,14 @@
  * VERSION HISTORY
  *   v1  2026-12-25  Initial version.
  *   v2  2026-12-25  I'm stuck; 28-day check-in history.
+ *   v3  2026-12-25  Quotes the owner's notes: one thing per goal, one loose
+ *                   note, and to-do lines for tomorrow.
  * =========================================================================
  */
 import * as L from './logic.js';
 import * as G from './goallogic.js';
 import { AREA_LOOK, STAT_LOOK, WHYS, STUCK } from './config.js';
+import * as N from './notelogic.js';
 
 /** Short name for a goal: its own nickname, or the first words of it. */
 export const nick = (g) => (g.short || '').trim() || String(g.statement || '').split(/\s+/).slice(0, 4).join(' ').replace(/[.,:]$/, '');
@@ -129,6 +134,11 @@ function blocks(st) {
   return G.byStatus(st, 'active').flatMap((g) => (g.obstacles || []).slice(0, 1).map((o) => ({ g, o }))).filter((x) => x.o.p).slice(0, 4);
 }
 
+/** "On Tuesday you wrote this", for a note. */
+const wrote = (n, t) => { const w = N.dayWord(N.dayOf(n), t); return (/^(today|yesterday)$/.test(w) ? w[0].toUpperCase() + w.slice(1) : /^last/.test(w) ? 'L' + w.slice(1) : 'On ' + w) + ' you wrote this.'; };
+/** The note a check-in picked when it opened, if it's still there. */
+const picked = (st, id) => (id && (st.notes || []).find((n) => n.id === id)) || null;
+
 /** The morning check-in. Later steps depend on earlier answers. */
 function amSteps(st, f, ans) {
   const out = [], goals = G.byStatus(st, 'active'), creed = (st.profile.settings || {}).creed;
@@ -136,10 +146,15 @@ function amSteps(st, f, ans) {
     opts: [{ v: 'full', t: 'Full', icon: 'battery-full' }, { v: 'mid', t: 'Enough', icon: 'battery-medium' }, { v: 'low', t: 'Running on empty', icon: 'battery-low' }] });
   if (creed) out.push({ id: 'creed', mood: 'shout', color: 'ink', kind: 'quote', say: (ENERGY[ans.energy] || '') + ' Say this out loud.', text: creed, btn: 'I said it', icon: 'mic' });
   goals.forEach((g, i) => {
-    const a = (g.daily || [])[0], key = a && 'g:' + g.id + ':' + a.id, done = key && (f.rec.done || {})[key];
-    out.push({ id: 'goal:' + g.id, mood: ['orange', 'red'].includes(G.health(st, g, f.t)) ? 'stern' : 'ready', color: goalLook(g).color, icon: goalLook(g).icon, kind: 'goal', n: i + 1, of: goals.length, goal: g, key, say: goalLine(st, g, f.t), ask: a ? a.t : '', done: !!done,
-      opts: !a || done ? [{ v: 'next', t: done ? 'Already done. Next' : 'I read it', icon: 'check' }] : [{ v: 'yes', t: 'I’m doing it', icon: 'check' }, { v: 'no', t: 'Not today', icon: 'x', quiet: true }] });
+    const a = (g.daily || [])[0], key = a && 'g:' + g.id + ':' + a.id, done = key && (f.rec.done || {})[key], n = picked(st, ((f.ask || {}).goals || {})[g.id]), moved = { v: 'changed', t: 'The plan changed', icon: 'repeat', quiet: true };
+    out.push({ id: 'goal:' + g.id, mood: ['orange', 'red'].includes(G.health(st, g, f.t)) ? 'stern' : 'ready', color: goalLook(g).color, icon: goalLook(g).icon, kind: 'goal', n: i + 1, of: goals.length, goal: g, key, note: n, quote: n ? N.quote(n.body) : null, say: n ? wrote(n, f.t) + ' Is that still the plan?' : goalLine(st, g, f.t), ask: a ? a.t : '', done: !!done,
+      opts: n ? (!a || done ? [{ v: 'next', t: 'Still the plan', icon: 'check' }, moved] : [{ v: 'yes', t: 'Yes, and I’m doing it', icon: 'check' }, { v: 'no', t: 'Yes, but not today', icon: 'x', quiet: true }, moved]) : !a || done ? [{ v: 'next', t: done ? 'Already done. Next' : 'I read it', icon: 'check' }] : [{ v: 'yes', t: 'I’m doing it', icon: 'check' }, { v: 'no', t: 'Not today', icon: 'x', quiet: true }] });
   });
+  const ln = picked(st, (f.ask || {}).loose);
+  if (ln) {
+    out.push({ id: 'loose', mood: 'ready', color: 'ink', kind: 'note', note: ln, quote: N.quote(ln.body), say: wrote(ln, f.t) + ' Make it a goal, a step, or leave it?', opts: [{ v: 'goal', t: 'Make it a goal', icon: 'target' }, ...(goals.length ? [{ v: 'step', t: 'Make it a step', icon: 'flag' }] : []), { v: 'leave', t: 'Leave it', icon: 'x', quiet: true }] });
+    if (ans.loose === 'step') out.push({ id: 'loosegoal', mood: 'ready', color: 'coach', kind: 'choice', say: 'Which goal is it a step for?', opts: goals.map((g) => ({ v: g.id, t: nick(g), ...goalLook(g) })) });
+  }
   const com = committed(st, f.t, ans), all = reps(st, f.t).filter((r) => r.type === 'goal' && !r.done);
   if (!com.length && all.length) out.push({ id: 'first', mood: 'stern', color: 'coach', kind: 'choice', say: 'Nothing? That’s not why you opened this. Pick one.', opts: all.slice(0, 4).map((r) => ({ v: r.key, t: r.t, icon: r.icon, color: r.color })) });
   else if (com.length > 1) out.push({ id: 'first', mood: 'shout', color: 'coach', kind: 'choice', say: 'You’ve got ' + com.length + ' lined up. Which one goes first?', opts: com.map((r) => ({ v: r.key, t: r.t, icon: r.icon, color: r.color })) });
@@ -183,6 +198,9 @@ function pmSteps(st, f, ans) {
   const tom = L.addDays(f.t, 1), full = ((st.days[tom] || {}).top4 || []).length >= 4 && !ans.next;
   const picks = goals.flatMap((g) => { const m = G.nextMilestone(g), c = m && (m.chunks || []).find((x) => !x.d); return c || m ? [{ v: g.id + '|' + (c || m).t, t: (c || m).t, sub: nick(g), ...goalLook(g) }] : []; }).slice(0, 4);
   if (picks.length && !full) out.push({ id: 'next', mood: 'ready', color: 'coach', kind: 'choice', say: 'What’s first tomorrow?', opts: [...picks, { v: 'none', t: 'Decide in the morning', icon: 'sunrise', quiet: true }] });
+  // Ideas come after tomorrow's first move, so that always gets its place on the list.
+  const ideas = (f.ask || {}).ideas || [], room = 4 - ((st.days[tom] || {}).top4 || []).filter((p) => !p.idea || !ideas.some((x) => x.key === p.idea)).length;
+  if (ideas.length && room > 0) { const on = ideas.filter((x) => (ans.pick || {})[x.key]); out.push({ id: 'ideas', mood: 'ready', color: 'coach', kind: 'pick', say: ideas.length === 1 ? 'You wrote this. Want it on tomorrow’s list?' : 'You wrote these. Want any on tomorrow’s list?', room, items: ideas.map((x) => { const g = st.goals.find((y) => y.id === x.goal); return { ...x, ...(g ? goalLook(g) : { icon: 'sticky-note', color: 'mind' }), on: !!(ans.pick || {})[x.key] }; }), btn: on.length ? 'Add ' + on.length + ' to tomorrow' : 'None of these', icon: on.length ? 'check' : 'x', quietBtn: !on.length }); }
   const did = all.filter((r) => (given[r.key] ? given[r.key] !== 'no' : r.done)).length, n = all.length, share = n ? did / n : 0;
   out.push({ id: 'score', mood: share >= 0.6 ? 'proud' : 'ready', color: 'coach', kind: 'score', did, missed: n - did, say: !n ? 'You showed up. That counts.' : share === 1 ? 'Clean sheet. That’s the standard.' : share >= 0.6 ? 'More wins than misses. That’s a good day.' : did ? 'You showed up and told the truth. Tomorrow we get more.' : 'Rough one. You still reported. Tomorrow starts at the floor.', btn: 'Good night', icon: 'bed' });
   return out;
