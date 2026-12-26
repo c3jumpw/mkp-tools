@@ -44,6 +44,7 @@
     v29 2026-12-23  Question cards: the choices as full-width buttons, the recommended one marked.
     v30 2026-12-23  Mail day: the stack of colour cards over a close-up of MK's desk.
     v31 2026-12-24  The daily sync: the call card at the top, the leads' notes, the hub's panel, and the way to phone notifications.
+    v32 2026-12-26  The library: shelves as book spines, chat rows with a colored edge, the shelf editor, and course cards.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -830,3 +831,43 @@ body.mail-on{overflow:hidden}
 .nsteps{margin:2px 0 0;padding-left:22px;font-size:15px;line-height:1.5}
 .notifycard a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .nlinkbell{margin-top:12px;min-height:44px}
+/* The library: --lb is a shelf's color, --lbs its soft tone (set by libTint in app.js) */
+.libpanel{padding-top:12px}.libacts{margin:0 0 12px}
+.btn.sm{padding:7px 12px;font-size:13.5px;min-height:38px}
+.shelves{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px;padding-bottom:12px;margin:12px 0;border-bottom:6px solid var(--wood);border-radius:0 0 4px 4px}
+.spine{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;text-align:left;border:1px solid var(--line);border-left:7px solid var(--lb);border-radius:6px 10px 10px 6px;background:var(--lbs);color:var(--ink);padding:7px 10px;cursor:pointer}
+.spine strong{font:700 14px/1.2 var(--display);min-width:0;overflow-wrap:anywhere}.spine small{flex:none;font:600 12px var(--mono);color:var(--muted)}
+.spine[aria-pressed="true"]{outline:2px solid var(--lb);outline-offset:1px}
+.libfilters{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}.libfilters input{grid-column:1 / -1}.libfilters input,.libfilters select{min-height:42px;font-size:16px}
+.liblist h3{margin:18px 0 2px;font-size:16px}
+.librows{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.librow{border:1px solid var(--line);border-left:5px solid var(--lb);border-radius:10px;background:var(--card);padding:6px 6px 10px 12px;min-width:0}
+.lrhead{display:flex;align-items:center;gap:6px}.lrname{flex:1;min-width:0;min-height:40px;display:flex;align-items:center;gap:6px;text-decoration:none}
+.lrname strong{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.lrname .ic{flex:none;width:14px;height:14px;color:var(--muted)}a.lrname:hover strong{text-decoration:underline;text-underline-offset:2px}
+.lrmore{flex:none;width:40px;height:40px}
+.lrtags{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12.5px;color:var(--muted);padding-right:8px}.lrtags .lrlab{color:var(--lb);font-weight:600}.lrtags .lrquiet{color:var(--warn);font-weight:600}.lrtags .lropen{color:var(--c5);font-weight:600}.lrtags .lrdone{color:var(--good);font-weight:600}.lrtags .lrnote{color:var(--ink);font-weight:600}
+.lrsum,.lrwork{margin:5px 8px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}.lrsum{color:var(--muted)}
+.librow>.linkbtn{min-height:36px}
+.lredit{margin:10px 6px 2px 0;padding-top:4px;border-top:1px dashed var(--line)}
+.lrgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.lredit .hf input,.lredit .hf select,.lredit .hf textarea,.libform input,.libform select{font-size:16px}
+.lredit>.gacts{margin:8px 0 4px}
+.lrnotes{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.lrnotes li{background:var(--paper);border-radius:9px;padding:8px 11px;font-size:14px}.lrnotes p{margin:0 0 3px;white-space:pre-wrap;overflow-wrap:anywhere}.lrans{color:var(--pa)}
+.libmore{margin-top:10px;min-height:44px}.libfoot{margin:18px 0 0;line-height:1.5}
+.libform{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 14px 14px;margin:0 0 14px}
+.shelfrow{display:flex;align-items:center;gap:6px;padding:4px 0;flex-wrap:wrap}.shelfrow input{flex:1 1 130px;min-width:0;min-height:40px;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+.shelfrow select{flex:0 1 140px;min-width:0;min-height:40px;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:7px 8px}
+.shelfrow .more{width:36px;height:40px}.shelfrow .more:disabled{opacity:.3}
+.shelfdot{flex:none;width:36px;height:36px;border-radius:10px;border:2px solid var(--line);background:var(--lb);cursor:pointer}
+.shelfadd{display:flex;gap:8px;margin-top:10px}.shelfadd input{flex:1;min-width:0;min-height:40px;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+.shelfask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;margin:10px 0 0}
+.studygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:8px}
+.coursecard{display:flex;flex-direction:column;gap:4px;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;text-decoration:none;box-shadow:0 3px 0 var(--line)}
+.coursecard.first{margin-top:8px;border-color:var(--ea);box-shadow:0 3px 0 var(--ea)}.coursecard:hover{border-color:var(--ink)}
+.cchead{display:flex;gap:8px;align-items:flex-start}.cchead strong{flex:1;min-width:0;font:700 16px/1.3 var(--display);overflow-wrap:anywhere}.cchead .ic{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
+.coursecard small{font-size:13px;color:var(--muted)}.coursecard .ccscore{color:var(--ink)}.coursecard .ccexam{color:var(--warn);font-weight:600}
+.ccbar{display:block;height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:2px}.ccbar i{display:block;height:100%;background:var(--ea)}
+.studyq{width:100%;margin-top:18px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 12px}
+.studylist{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 14px}
+.studylist a{display:flex;flex-direction:column;justify-content:center;min-height:46px;padding:5px 0;border-bottom:1px solid var(--line);text-decoration:none;overflow-wrap:anywhere}.studylist strong{font-size:14.5px;line-height:1.3}.studylist small{color:var(--muted);font-size:12.5px}.studylist a:hover strong{text-decoration:underline}
+@media(max-width:620px){.libfilters{grid-template-columns:1fr 1fr}.libfilters select:last-child{grid-column:1 / -1}.shelves{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.lrgrid{grid-template-columns:1fr}}

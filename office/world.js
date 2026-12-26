@@ -90,6 +90,10 @@
                     small boardroom's screen or the Start menu) walks MK in and closes in on the table; app.js
                     holds the sync. MKCWorld.room(canvas) is the close-up over its cards on every layout. A plate
                     by each boardroom door says MEETING while it is in use.
+    v12 2026-12-26  The library (MK, Dec 25): a room below the front desk with a bookcase per shelf of MK's AI
+                    chats, in the shelf's color with its name on a plate, a Studies bookcase for My PD, and a
+                    reading table with the chats that went quiet; on MK's desk a tray of today's chats. A opens
+                    that shelf on the sheet. The room gets names, colors and counts, never a chat's title.
 */
 (function () {
   'use strict';
@@ -118,11 +122,11 @@
   var STYLE = { pa: 'long', ea: 'tail', maker: 'cap' };            // fixed looks for a few seats
   var ACC = { tech: 'glasses', plan: 'glasses', calls: 'headset', reports: 'tie' };
   var PAL = {
-    light: { floor: '#dcbf95', floorD: '#c8a67a', floorL: '#ead3ad', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3', small: '#e4d8ee', smallD: '#cfbfe0',
+    light: { floor: '#dcbf95', floorD: '#c8a67a', floorL: '#ead3ad', cpa: '#efd3de', cpaD: '#e0b9ca', cea: '#cfe9e5', ceaD: '#b2d9d3', board: '#cdd3e3', boardD: '#b6bdd3', small: '#e4d8ee', smallD: '#cfbfe0', lib: '#d3e3cd', libD: '#bbd1b3',
       rec: '#dde1e9', recD: '#c9ced9', wallT: '#46557f', wallTL: '#66769f', face: '#f4eee2', faceD: '#e0d7c5', base: '#8b7a62', mat: '#7d5a8c', wood: '#9a6a3e', woodL: '#bf8d5e',
       woodD: '#6f4b2a', metal: '#9aa4b8', metalL: '#c8cfdc', metalD: '#687188', dark: '#2a3247', screen: '#1d2738', glow: '#8fe0ff', bad: '#e5483a', good: '#38b26a', amber: '#e89a12',
       leaf: '#3f8f4a', leafL: '#66b86d', pot: '#b4643b', paper: '#fbfbf7', line: '#1b2133', shadow: 'rgba(20,25,40,.22)', pants: '#3b4256' },
-    dark: { floor: '#6e5a44', floorD: '#5a4936', floorL: '#7d6750', cpa: '#4c3442', cpaD: '#3e2a36', cea: '#27423f', ceaD: '#1e3532', board: '#333b53', boardD: '#2a3146', small: '#44375e', smallD: '#372c4e',
+    dark: { floor: '#6e5a44', floorD: '#5a4936', floorL: '#7d6750', cpa: '#4c3442', cpaD: '#3e2a36', cea: '#27423f', ceaD: '#1e3532', board: '#333b53', boardD: '#2a3146', small: '#44375e', smallD: '#372c4e', lib: '#2c4231', libD: '#233627',
       rec: '#3b4151', recD: '#323746', wallT: '#121826', wallTL: '#262f45', face: '#3f4458', faceD: '#353a4c', base: '#23262f', mat: '#5c4068', wood: '#6e4a2c', woodL: '#8c613b',
       woodD: '#4b311c', metal: '#606a82', metalL: '#808aa3', metalD: '#434a5e', dark: '#151a26', screen: '#0d131d', glow: '#7fd6ff', bad: '#ff7464', good: '#5fdc8f', amber: '#ffc04d',
       leaf: '#2f6e39', leafL: '#47924f', pot: '#87492a', paper: '#e1e1d9', line: '#0a0d16', shadow: 'rgba(0,0,0,.38)', pants: '#2b3042' }
@@ -252,9 +256,9 @@
   /* ---------- objects: drawn once per palette, then reused ---------- */
   var ART = { // w, h and the offset above the object's first tile, in art pixels
     desk: [32, 24, -8], mkdesk: [32, 24, -8], chair: [16, 16, 0], plant: [16, 24, -8], shelf: [32, 24, -8], term: [16, 24, -8], sofa: [32, 16, 0],
-    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], stable: [48, 32, 0], agenda: [48, 16, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8], kiosk: [16, 24, -8]
+    board: [32, 16, 0], chart: [16, 16, 0], tv: [32, 16, 0], clock: [16, 16, 0], table: [64, 32, 0], stable: [48, 32, 0], agenda: [48, 16, 0], rack: [16, 32, 0], cooler: [16, 24, -8], cab: [16, 24, -8], phone: [16, 16, 0], tree: [16, 24, -8], kiosk: [16, 24, -8], bookcase: [32, 24, -8], chatray: [16, 24, -8]
   };
-  var SHADOWED = { desk: 1, mkdesk: 1, plant: 1, shelf: 1, term: 1, sofa: 1, table: 1, stable: 1, rack: 1, cooler: 1, cab: 1, tree: 1, kiosk: 1 };
+  var SHADOWED = { desk: 1, mkdesk: 1, plant: 1, shelf: 1, term: 1, sofa: 1, table: 1, stable: 1, rack: 1, cooler: 1, cab: 1, tree: 1, kiosk: 1, bookcase: 1, chatray: 1 };
   var DRAW = {
     desk: function (c, P) {
       // the monitor's back, a rounded box; the mood light is drawn live at (3, 7)
@@ -296,6 +300,17 @@
       r(c, P.woodD, 0, 0, 32, 24); r(c, P.wood, 1, 1, 30, 22); r(c, shade(P.woodL, 0.12), 0, 0, 32, 2); clip(c, [[0, 0], [31, 0]]);
       var cols = [P.c1, P.c3, P.c2, P.c5, P.c4, P.c6, P.paper];
       [1, 8, 15].forEach(function (y, i) { r(c, P.woodD, 1, y + 6, 30, 1); for (var x = 2, k = 0; x < 28; k++) { var w = 2 + ((k + i) % 2), tall = k % 3 ? 6 : 5; r(c, cols[(k + i * 3) % cols.length], x, y + 6 - tall, w, tall); x += w + 1; } });
+    },
+    bookcase: function (c, P, extra) { // a library shelf: books in its label's color; art() adds the name plate
+      r(c, P.woodD, 0, 0, 32, 24); r(c, P.wood, 1, 1, 30, 22); r(c, shade(P.woodL, 0.12), 0, 0, 32, 2); clip(c, [[0, 0], [31, 0]]);
+      var b = '#' + (String(extra || '').split('#')[1] || '8a7f6a'), cols = [b, shade(b, 0.28), shade(b, -0.22), b, P.paper, shade(b, 0.14)];
+      [2, 9].forEach(function (y, i) { r(c, P.woodD, 1, y + 6, 30, 1); for (var x = 2, k = 0; x < 28; k++) { var w = 2 + ((k + i) % 2), tall = k % 4 === 3 ? 5 : 6; r(c, cols[(k + i * 2) % cols.length], x, y + 6 - tall, w, tall); r(c, shade(cols[(k + i * 2) % cols.length], -0.3), x, y + 7 - tall, w, 1); x += w + 1; } });
+      r(c, shade(P.wood, -0.12), 1, 16, 30, 6); r(c, P.woodD, 1, 22, 30, 1);
+    },
+    chatray: function (c, P) { // a small table beside MK's desk with a tray and a speech card on it
+      r(c, P.wood, 1, 9, 14, 7); r(c, shade(P.wood, 0.22), 2, 9, 12, 1); r(c, P.woodD, 1, 16, 14, 3); r(c, P.woodD, 2, 19, 2, 4); r(c, P.woodD, 12, 19, 2, 4);
+      r(c, P.metalD, 2, 10, 12, 5); r(c, P.metal, 3, 11, 10, 3);
+      r(c, P.paper, 3, 2, 10, 6); r(c, P.paper, 5, 8, 2, 2); r(c, P.c5, 5, 4, 6, 1); r(c, P.c5, 5, 6, 4, 1); clip(c, [[3, 2], [12, 2], [12, 7]]);
     },
     kiosk: function (c, P) { // a tool's stand: the screen takes the tool's colour and letters in art()
       r(c, P.metalD, 1, 0, 14, 13); r(c, P.screen, 2, 1, 12, 10); clip(c, [[1, 0], [14, 0], [1, 12], [14, 12]]);
@@ -346,11 +361,13 @@
   /**
    * The floor plan with R rows of desks: four rooms across the top (Pia's, Sloane's, the small and the large
    * boardroom), an open floor of eight desk columns (one spare desk at least: Help wanted), and the
-   * records room, MK's desk and the Hanger's bay door along the bottom. X wall, w wall face, d door,
-   * p/e office carpets, s/b boardroom carpets, r records floor, H bay door, . wood floor.
+   * records room, MK's desk and the Hanger's bay door below it, and the library along the bottom.
+   * X wall, w wall face, d door, p/e office carpets, s/b boardroom carpets, r records floor,
+   * l library carpet, H bay door, . wood floor.
    */
+  var LIBDOOR = 11;
   function buildMap(R) {
-    var w = 28, h = 15 + 3 * R, t = [], x, y;
+    var w = 28, h = 20 + 3 * R, t = [], x, y;
     for (y = 0; y < h; y++) { t.push([]); for (x = 0; x < w; x++) t[y].push(y === 0 || y === h - 1 || x === 0 || x === w - 1 ? 'X' : '.'); }
     var wall = function (x) { return x === 7 || x === 14 || x === 20; };
     for (x = 1; x < w - 1; x++) t[1][x] = wall(x) ? 'X' : 'w';
@@ -360,7 +377,9 @@
     for (x = 1; x <= 9; x++) t[ry][x] = x === 4 ? 'd' : 'X';
     for (y = ry + 1; y <= ry + 3; y++) { t[y][9] = 'X'; for (x = 1; x <= 8; x++) t[y][x] = 'r'; }
     t[ry + 1][w - 1] = 'H'; t[ry + 2][w - 1] = 'H';
-    return { w: w, h: h, t: t, R: R, ry: ry, windows: [3, 4, 12, 15, 19, 22, 25] };
+    var ly = ry + 4; // the wall between the front desk and the library, with its door
+    for (x = 1; x < w - 1; x++) { t[ly][x] = x === LIBDOOR ? 'd' : 'X'; for (y = ly + 1; y < h - 1; y++) t[y][x] = 'l'; }
+    return { w: w, h: h, t: t, R: R, ry: ry, ly: ly, windows: [3, 4, 12, 15, 19, 22, 25] };
   }
 
   /* ---------- the world ---------- */
@@ -378,13 +397,14 @@
     var key = kind + '|' + (extra || '') + '|' + W.P.scheme, cv = W.art[key];
     if (cv) return cv;
     var a = ART[kind]; cv = canvas(a[0], a[1]); var c = cv.getContext('2d');
-    DRAW[kind](c, W.P);
+    DRAW[kind](c, W.P, extra);
     outline(cv, W.P.line);
     if (extra && kind === 'kiosk') { // extra is LETTERS#colour
       var kx = extra.split('#'), kl = kx[0].slice(0, 2), kc = '#' + (kx[1] || '5b5bd6');
       r(c, kc, 2, 1, 12, 10); r(c, shade(kc, 0.35), 2, 1, 12, 2); r(c, shade(kc, -0.3), 2, 9, 12, 2);
       text(c, kl, 8 - kl.length * 2, 4, '#ffffff');
     }
+    if (extra && kind === 'bookcase') { var bn = extra.split('#')[0], bw = bn.length * 4 - 1, bx = Math.floor((32 - bw) / 2); if (bn) { r(c, W.P.paper, Math.max(0, bx - 1), 16, Math.min(32, bw + 2), 7); r(c, W.P.line, Math.max(0, bx - 1), 22, Math.min(32, bw + 2), 1); text(c, bn, bx, 17, W.P.line); } }
     if (extra && (kind === 'desk')) { var wv = extra.length * 4 + 1, x = Math.round(16 - wv / 2); r(c, W.P.paper, x - 1, 17, wv + 1, 6); r(c, W.P.line, x - 1, 23, wv + 1, 1); text(c, extra, x + 1, 18, W.P.line); }
     W.art[key] = cv;
     return cv;
@@ -397,6 +417,16 @@
       shirt: s.shirt || shirt, pants: s.pants || P0.pants, acc: s.acc != null ? s.acc : (ACC[t.code] || '') };
   }
 
+  /** The library as app.js hands it over: shelves with a name, a color and a count, and a few totals. */
+  function libraryNow() { var l = null; try { l = W.api.library ? W.api.library() : null; } catch (e) { l = null; } return Object.assign({ ready: false, shelves: [], today: 0, quiet: 0, total: 0, courses: 0, topics: 0, fresh: '' }, l || {}); }
+  /** A shelf's color as the office shows it: six from the palette, then Pia's and Sloane's. */
+  function shelfTone(n) { var c = n === 7 ? W.P.pa : n === 8 ? W.P.ea : W.P['c' + n]; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#8a7f6a'; }
+  /** A shelf's name plate: as many whole words as fit in eight letters. */
+  function shelfPlate(name) {
+    var w = String(name || '').toUpperCase().replace(/[^A-Z0-9+ ]/g, ' ').split(/\s+/).filter(Boolean), out = '';
+    for (var i = 0; i < w.length; i++) { if ((out ? out + ' ' + w[i] : w[i]).length > 8) break; out = out ? out + ' ' + w[i] : w[i]; }
+    return out || (w[0] || '').slice(0, 8);
+  }
   /** Lay out the floor for the current team: seats, desks and the objects. Bots keep their sheets. */
   function relayout(team) {
     var leads = team.filter(function (t) { return t.code === 'pa' || t.code === 'ea'; });
@@ -471,6 +501,20 @@
       if (kx > m.w - 3) return;
       add('tool-' + t.key, 'kiosk', kx++, ry + 3, 1, 1, { tool: t, label: t.name, hint: t.blurb, plate: t.letters + t.color });
     });
+    // today's chats, on a small table beside MK's desk
+    add('chats', 'chatray', 12, ry + 2, 1, 1, { open: 'library:today', label: "Today's chats", hint: '' });
+    // the library: a bookcase per shelf along its top wall, five left of the door and up to six right of it, then
+    // Studies; a reading table with what went quiet. More shelves than cases are on the Library sheet.
+    var ly = m.ly + 1, lib = libraryNow(), P2 = W.P;
+    [1, 3, 5, 7, 9, 12, 14, 16, 18, 20, 22].forEach(function (x, i) {
+      var l = lib.shelves[i];
+      add('book' + i, 'bookcase', x, ly, 2, 1, l ? { shelf: l.id, open: 'library:' + l.id, label: l.name, hint: '', plate: shelfPlate(l.name) + shelfTone(l.color) }
+        : { open: 'library', label: 'An empty shelf', hint: 'Room for another label. A opens the library.', plate: '' });
+    });
+    add('studies', 'bookcase', 25, ly, 2, 1, { open: 'library:studies', label: 'Studies', hint: '', plate: 'STUDIES' + P2.ea });
+    add('plant-l', 'plant', 24, ly); add('plant-l2', 'plant', 1, ly + 3);
+    add('readtable', 'stable', 16, ly + 2, 3, 2, { open: 'library:quiet', label: 'Reading table', hint: '' });
+    add('libsofa', 'sofa', 4, ly + 3, 2, 1, { label: 'Reading sofa', hint: 'A quiet corner to think.' });
     W.block = {};
     objs.forEach(function (ob) { if (!ob.solid || ob.wall) return; for (var yy = ob.y; yy < ob.y + ob.h; yy++) for (var xx = ob.x; xx < ob.x + ob.w; xx++) W.block[yy * m.w + xx] = ob; });
     // people: keep sheets and positions for the ones who stay
@@ -539,6 +583,7 @@
     if (ch === 's') return 'SMALL BOARDROOM';
     if (ch === 'b') return 'LARGE BOARDROOM';
     if (ch === 'r') return 'RECORDS ROOM';
+    if (ch === 'l') return 'LIBRARY';
     if (ch === '.') return y >= W.map.ry ? 'FRONT DESK' : 'OPEN FLOOR';
     return '';
   }
@@ -685,7 +730,7 @@
   /* ---------- live data ---------- */
   function sync() {
     if (!W) return;
-    var team = W.api.team() || [], sig = team.map(function (t) { return [t.code, t.name, t.lead, t.color, t.voice, t.status].join(':'); }).join('|') + W.P.scheme;
+    var team = W.api.team() || [], sig = team.map(function (t) { return [t.code, t.name, t.lead, t.color, t.voice, t.status].join(':'); }).join('|') + W.P.scheme + '|' + libraryNow().shelves.map(function (l) { return l.id + l.name + l.color; }).join('|');
     if (sig !== W.sig) { W.sig = sig; relayout(team); }
     var health = {}; (W.api.health() || []).forEach(function (h) { health[h.bot] = h; });
     var needs = W.api.needs() || [], per = {};
@@ -760,8 +805,8 @@
         r(c, P.floor, X, Y, T, T);
         for (var k = 0; k < 4; k++) { r(c, P.floorL, X, Y + k * 4, T, 1); r(c, P.floorD, X, Y + k * 4 + 3, T, 1); r(c, P.floorD, X + (k * 7 + x * 5 + y * 3) % 16, Y + k * 4 + 1, 1, 2); }
         if (ch === 'd') { r(c, P.mat, X + 2, Y + 3, 12, 10); r(c, shade(P.mat, 0.18), X + 3, Y + 4, 10, 1); }
-      } else if (ch === 'p' || ch === 'e' || ch === 's' || ch === 'b') {
-        var base = { p: P.cpa, e: P.cea, s: P.small, b: P.board }[ch], dot = { p: P.cpaD, e: P.ceaD, s: P.smallD, b: P.boardD }[ch];
+      } else if (ch === 'p' || ch === 'e' || ch === 's' || ch === 'b' || ch === 'l') {
+        var base = { p: P.cpa, e: P.cea, s: P.small, b: P.board, l: P.lib }[ch], dot = { p: P.cpaD, e: P.ceaD, s: P.smallD, b: P.boardD, l: P.libD }[ch];
         r(c, base, X, Y, T, T); c.fillStyle = dot;
         for (var j = 0; j < T; j += 4) for (var i = (j % 8 ? 2 : 0); i < T; i += 4) c.fillRect(X + i, Y + j, 1, 1);
       } else if (ch === 'r') {
@@ -800,10 +845,12 @@
     });
     // the Hanger's sign over its door
     var hy = (m.ry + 1) * T; r(c, P.dark, m.w * T - 15, hy - 9, 14, 8); text(c, 'H', m.w * T - 9, hy - 8, P.amber);
+    // the library's sign beside its door
+    var lx = (LIBDOOR + 1) * T + 2, lsy = m.ly * T + 1; r(c, P.line, lx - 1, lsy, 33, 9); r(c, P.dark, lx, lsy + 1, 31, 7); text(c, 'LIBRARY', lx + 2, lsy + 2, P.amber);
     W.bgKey = P.scheme + '|' + sky;
     // the minimap's base: one 2x2 block per tile
     var mm = W.mini0 || (W.mini0 = canvas(1, 1)); mm.width = m.w * 2; mm.height = m.h * 2; var mc = mm.getContext('2d');
-    var MC = { X: P.wallT, w: P.wallT, H: P.amber, p: P.cpaD, e: P.ceaD, s: P.smallD, b: P.boardD, r: P.recD, '.': P.floorD, d: P.floorD };
+    var MC = { X: P.wallT, w: P.wallT, H: P.amber, p: P.cpaD, e: P.ceaD, s: P.smallD, b: P.boardD, l: P.libD, r: P.recD, '.': P.floorD, d: P.floorD };
     for (var yy = 0; yy < m.h; yy++) for (var xx = 0; xx < m.w; xx++) r(mc, W.block[yy * m.w + xx] ? P.woodD : MC[m.t[yy][xx]] || P.floorD, xx * 2, yy * 2, 2, 2);
   }
   function camera() {
@@ -826,7 +873,7 @@
     if (ob.id === 'hanger') { var lit = W.gateN && (W.quick || Math.floor(now / 500) % 2); r(c, lit ? P.amber : shade(P.amber, -0.65), W.map.w * T - 5, ob.y * T - 6, 2, 2); return; }
     if (!ob.kind) return;
     if (ob.kind === 'chair' && (!seatEmpty(ob) || (ob.seat && ob.seat.dir === 1 && seatTaken(ob.seat)))) return;
-    var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
+    var a = ART[ob.kind], img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' || ob.kind === 'bookcase' ? ob.plate : ''), X = ob.x * T, Y = ob.y * T + a[2];
     if (!ob.wall && SHADOWED[ob.kind]) { var bw = a[0] - 4, by = Y + a[1] - 1; r(c, P.shadow, X + 4, by - 1, bw - 4, 1); r(c, P.shadow, X + 2, by, bw, 2); r(c, P.shadow, X + 4, by + 2, bw - 4, 1); }
     c.drawImage(img, X, Y);
     var blink = !W.quick && Math.floor(now / 500) % 2;
@@ -990,6 +1037,8 @@
           else if (md === 'alert') L.push([ob.x * T + 6, ob.y * T - 2, 13, P.bad]);
         } else if (ob.id === 'tray') L.push([ob.x * T + 16, ob.y * T, 28, warm]);
         else if (ob.kind === 'term') L.push([ob.x * T + 8, ob.y * T - 2, 15, P.good]);
+        else if (ob.id === 'readtable') L.push([ob.x * T + 24, ob.y * T + 8, 44, warm]);
+        else if (ob.id === 'studies' || ob.id === 'libsofa') L.push([ob.x * T + 16, ob.y * T + 8, 30, warm]);
         else if (ob.kind === 'kiosk') L.push([ob.x * T + 8, ob.y * T - 2, 12, P.glow]);
         else if (ob.kind === 'rack') L.push([ob.x * T + 8, ob.y * T + 14, 13, P.good]);
         else if (ob.kind === 'tv' || ob.kind === 'agenda') L.push([ob.x * T + ob.w * 8, ob.y * T + 14, 20, P.glow]);
@@ -1041,6 +1090,14 @@
     if (ob.open === 'sync' && W.syncNow && W.syncNow.line) sub = W.syncNow.line + ' A opens it.';
     if (ob.id === 'hanger' && W.gateN) sub = W.gateN + (W.gateN === 1 ? ' ask waits' : ' asks wait') + ' at the gate. A opens the Hanger.';
     if (ob.id === 'tray') sub = W.needN ? W.needN + ' waiting' + (W.needUrgent ? ', some urgent' : '') + '. A opens Needs you.' : 'Nothing waits on you. A opens Needs you.';
+    if (ob.id === 'chats' || ob.id === 'readtable' || ob.id === 'studies' || ob.shelf) {
+      var lb = libraryNow(), sh = lb.shelves.filter(function (s) { return s.id === ob.shelf; })[0], many = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+      if (ob.id === 'studies') sub = (lb.courses || lb.topics ? many(lb.courses, 'course') + ' and ' + many(lb.topics, 'topic') + ' from My PD.' : 'What MK studies in My PD.') + ' A opens the list.';
+      else if (!lb.ready) sub = 'The library is not switched on yet.';
+      else if (ob.id === 'chats') sub = (lb.today ? many(lb.today, 'AI chat') + ' moved since yesterday' : 'No AI chat moved since yesterday') + '; ' + lb.fresh + '. A opens them.';
+      else if (ob.id === 'readtable') sub = (lb.quiet ? many(lb.quiet, 'chat') + ' went quiet with work left.' : 'Nothing went quiet with work left.') + ' A opens them.';
+      else sub = many(sh ? sh.n : 0, 'chat') + ' on this shelf. A opens it.';
+    }
     if (ob.id === 'cabinet' || ob.id === 'phones') {
       var re = ob.id === 'cabinet' ? /gmail|zoho|mail/i : /quo|phone|calls/i, who = W.bots.filter(function (b) { return toolsHave(b, re); });
       sub = who.length ? 'Used by ' + who.map(function (b) { return b.name + (b.state ? ' (' + b.state + ')' : ''); }).join(', ') : 'No bot uses these yet.';
@@ -1161,7 +1218,7 @@
     c.clearRect(0, 0, pc.width, pc.height); c.imageSmoothingEnabled = false;
     var a = W.scene ? W.byCode.pa : th && th.bot && th.label === head ? th.bot : null, ob = th && th.ob && th.label === head ? th.ob : null;
     if (ob && ob.kind) {
-      var img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' ? ob.plate : ''), k = Math.min(2, Math.floor(pc.width / img.width), Math.floor(pc.height / img.height)) || 1;
+      var img = art(ob.kind, ob.kind === 'desk' || ob.kind === 'kiosk' || ob.kind === 'bookcase' ? ob.plate : ''), k = Math.min(2, Math.floor(pc.width / img.width), Math.floor(pc.height / img.height)) || 1;
       c.drawImage(img, 0, 0, img.width, img.height, Math.round((pc.width - img.width * k) / 2), Math.round((pc.height - img.height * k) / 2), img.width * k, img.height * k);
     } else {
       var sh = (a || W.me).sheet; if (sh) c.drawImage(sh, 0, 3, T, T, 0, 0, pc.width, pc.height); // the head and shoulders of the standing frame
@@ -1519,7 +1576,7 @@
       if (W.api.mail) add('mail', 'Mail day: page Pia', function () { menu(false); W.api.mail(); });
       if (W.api.sync) add('calendar', 'Daily sync', function () { menu(false); W.api.open('sync'); });
       add('chevR', 'Go to…', function () { menu(true, 'go'); });
-      [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board'], ['grid', 'tools', 'Tools']].forEach(function (x) {
+      [['todos', 'todos', 'To-dos'], ['org', 'org', 'Team chart'], ['activity', 'hub', 'Live activity'], ['hanger', 'hanger', 'The Hanger'], ['sun', 'plan', 'Mission Control'], ['userplus', 'hire', 'Hiring desk'], ['log', 'log', 'Checks board'], ['library', 'library', 'Library'], ['grid', 'tools', 'Tools']].forEach(function (x) {
         add(x[0], x[2], function () { menu(false); W.api.open(x[1]); });
       });
       add('sliders', 'My look', function () { menu(true, 'look'); });

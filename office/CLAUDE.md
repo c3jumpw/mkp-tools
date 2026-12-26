@@ -19,6 +19,7 @@
     v16 2026-12-15  Rule 7: the one thing the World can start is a chat, through worldApi().talk().
     v17 2026-12-24  Rule 7: meetings follow WORLD.md §18 and are only ever real ones.
     v18 2026-12-24  Rule 2c: the CRM is in MKC Core; the office makes no accounts.
+    v19 2026-12-26  Rule 2e: the library and the study shelf.
 -->
 
 # Working on MKC office
@@ -165,6 +166,20 @@ contract) and `office_bridge_directives` (read_my_desk, which returns
 `team:<its lead>`. Keep them in step. Bots never change the rule book; a
 change is MK's, on Sloane's proposal. Widening any door is the owner's
 decision.
+
+## 2e. The library
+
+`office_library_*` holds a title, a link and a line about each of MK's AI
+chats. Never store what was said in one, and never put a real chat title,
+project or link in a file here, a test or a screenshot. The tables go to
+Claude models only: no bridge function, Hanger tool or other provider reads
+them. A sweep writes through `office_library_save()`, which keeps what MK set
+by hand and never deletes; a chat about a private matter is filed with a plain
+title and `private` on. A directive about a note names its number only.
+
+My PD's `pdl_*` tables have no policies on purpose. The office reads them only
+through `office_study_shelf()`; a new field there is a widening, and it never
+returns lesson text, questions, answers or personal notes.
 
 ## 3. Commenting and versioning (the owner's standard)
 

@@ -212,6 +212,12 @@
  *                   Phone notifications: a card in the Activity hub, and a line on Needs you, lead to the switch in MKC Core.
  *   v45 2026-12-24  The CRM lives in MKC Core (MK, Dec 24): no link to the old CRM app or to Frontrow Manager (Core is
  *                   both), and Sloane no longer proposes accounts that were made in ClickUp.
+ *   v46 2026-12-26  The library (MK, Dec 25; migration office_library): every AI chat (Claude, a second account,
+ *                   Perplexity, ChatGPT) on labeled shelves, with search, what moved since yesterday, and what went
+ *                   quiet with work left. Each chat can be opened, moved, pinned, hidden, marked personal and given a
+ *                   note; Ask Pia sends her a directive that names the note only. The Studies tab reads My PD's courses,
+ *                   topics and words (titles, counts and dates) and opens them there. In the Office layout a bookcase
+ *                   on the wall and a tray of today's chats on MK's desk; in the World a library room (world v12).
  * =========================================================================
  */
 (function () {
@@ -284,6 +290,8 @@
   var BOOK = { ready: false, rows: [], dispatch: [], owner: 'all', edit: null, adding: false }; // the action book (office_action_book, office_dispatch)
   var SCORE = { ready: false, rows: [], noon: [] }; // the Friday scorecard (office_scorecard) and Sloane's noon counts
   var SWEEP = { ready: false, rows: [], sources: [] }; // the leads' sweeps and the places on their lists (office_sweeps, office_sources)
+  // The library (office_library): shelves, chats, notes by chat, the study shelf, and what is open or typed on the sheet.
+  var LIB = { ready: false, missing: false, at: 0, labels: [], chats: [], notes: {}, study: null, tab: 'chats', f: null, open: null, form: '', shown: {}, draft: {}, sq: '', msg: '' };
   var HANGER = { ready: false, finds: [], gates: [], pick: null, sure: {}, trail: 'hanger', bot: 'all', tab: 'work' };
   var RULES = { ready: false, rows: [], edit: null, adding: false }; // the rule book (migration office_rules) // finds, the gate and the trail (migration office_hanger)
 
@@ -345,6 +353,7 @@
     key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
     bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4M12 5V3"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+    library: '<path d="M4 4h4v16H4zM8 6h4v14H8z"/><path d="M13.2 6.6l3.6-1.2 4 13.4-3.7 1.2z"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>'
   };
@@ -2748,6 +2757,12 @@
       '<rect x="15" y="166" width="9" height="7" rx="1.5" fill="var(--pa)"/><rect x="26.5" y="166" width="9" height="7" rx="1.5" fill="var(--c5)"/><rect x="38" y="166" width="9" height="7" rx="1.5" fill="var(--ea)"/>' +
       '<path d="M17 178h28M17 182h18" stroke="var(--muted)" stroke-width="1.6"/>' +
       '<rect class="hl" x="9" y="139" width="44" height="50" rx="6"/></g>' +
+    // The library: a bookcase on the wall; every AI chat on labeled shelves, and what MK studies
+    '<g class="obj" data-open="library" role="button" tabindex="0" aria-label="Library: your AI chats on labeled shelves, and your studies">' +
+      '<rect x="288" y="142" width="58" height="46" rx="3" fill="var(--wood)" stroke="var(--ink)" stroke-width="2"/><rect x="292" y="146" width="50" height="17" fill="var(--ink)" opacity=".35"/><rect x="292" y="167" width="50" height="17" fill="var(--ink)" opacity=".35"/>' +
+      '<rect x="294" y="149" width="5" height="14" fill="var(--c1)"/><rect x="300" y="147" width="6" height="16" fill="var(--c2)"/><rect x="307" y="150" width="4" height="13" fill="var(--c3)"/><rect x="312" y="148" width="6" height="15" fill="var(--pa)"/><rect x="319" y="149" width="5" height="14" fill="var(--c5)"/><path d="M328 163l4-14 5 1.5-4 13z" fill="var(--amber)"/>' +
+      '<rect x="292" y="168" width="50" height="14" rx="2" fill="var(--card)"/><text class="deskn" x="317" y="179" text-anchor="middle">Library</text>' +
+      '<rect class="hl" x="284" y="138" width="66" height="54" rx="6"/></g>' +
     // Pia
     '<g class="obj who-pa" data-open="pa" role="button" tabindex="0" id="sc-pa-obj" aria-label="Pia, personal assistant">' +
       '<svg class="av idle" id="sc-pa" x="0" y="210" width="120" height="86" viewBox="48 4 260 186">' + AV_PA + '</svg>' +
@@ -2767,13 +2782,17 @@
     '<rect x="30" y="402" width="300" height="12" rx="3" fill="var(--wood)"/><rect x="44" y="414" width="10" height="34" fill="var(--wood)"/><rect x="306" y="414" width="10" height="34" fill="var(--wood)"/>' +
     '<text class="tagtxt" x="180" y="434" text-anchor="middle" style="fill:var(--muted)">MK’S DESK</text>' +
     '<g class="obj" data-open="todos" role="button" tabindex="0" aria-label="To-do pad">' +
-      '<rect x="56" y="366" width="98" height="36" rx="3" fill="#fff2a8" stroke="var(--ink)" stroke-width="2"/><rect x="56" y="366" width="98" height="8" fill="var(--amber)"/><path d="M66 382h56M66 389h72M66 396h40" stroke="#172038" stroke-width="2"/>' +
-      '<circle class="bd" id="sc-todob" cx="154" cy="366" r="12" fill="var(--bad)"/><text class="bdt" id="sc-todot" x="154" y="370" text-anchor="middle"></text>' +
-      '<rect class="hl" x="50" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="75" y="346" width="60" height="16" rx="8"/><text class="tagtxt" x="105" y="358" text-anchor="middle">To-dos</text></g>' +
+      '<rect x="42" y="366" width="80" height="36" rx="3" fill="#fff2a8" stroke="var(--ink)" stroke-width="2"/><rect x="42" y="366" width="80" height="8" fill="var(--amber)"/><path d="M50 382h44M50 389h58M50 396h32" stroke="#172038" stroke-width="2"/>' +
+      '<circle class="bd" id="sc-todob" cx="122" cy="366" r="12" fill="var(--bad)"/><text class="bdt" id="sc-todot" x="122" y="370" text-anchor="middle"></text>' +
+      '<rect class="hl" x="34" y="346" width="96" height="60" rx="6"/><rect class="tagbg" x="52" y="346" width="60" height="16" rx="8"/><text class="tagtxt" x="82" y="358" text-anchor="middle">To-dos</text></g>' +
     '<g class="obj" data-open="tray" role="button" tabindex="0" aria-label="In-tray: waiting on you">' +
-      '<path d="M200 402l6-20h84l6 20z" fill="var(--metal)"/><rect x="212" y="376" width="72" height="8" fill="var(--card)" stroke="var(--ink)"/><rect x="216" y="370" width="64" height="8" fill="var(--card)" stroke="var(--ink)"/>' +
-      '<circle class="bd" id="sc-trayb" cx="298" cy="370" r="12" fill="var(--warn)"/><text class="bdt" id="sc-trayt" x="298" y="374" text-anchor="middle"></text>' +
-      '<rect class="hl" x="194" y="346" width="118" height="60" rx="6"/><rect class="tagbg" x="198" y="346" width="100" height="16" rx="8"/><text class="tagtxt" x="248" y="358" text-anchor="middle">Needs you</text></g>' +
+      '<path d="M142 402l5-20h70l5 20z" fill="var(--metal)"/><rect x="152" y="376" width="60" height="8" fill="var(--card)" stroke="var(--ink)"/><rect x="156" y="370" width="52" height="8" fill="var(--card)" stroke="var(--ink)"/>' +
+      '<circle class="bd" id="sc-trayb" cx="222" cy="370" r="12" fill="var(--warn)"/><text class="bdt" id="sc-trayt" x="222" y="374" text-anchor="middle"></text>' +
+      '<rect class="hl" x="134" y="346" width="96" height="60" rx="6"/><rect class="tagbg" x="140" y="346" width="84" height="16" rx="8"/><text class="tagtxt" x="182" y="358" text-anchor="middle">Needs you</text></g>' +
+    '<g class="obj" data-open="library:today" role="button" tabindex="0" id="sc-chats" aria-label="Today\'s chats">' +
+      '<path d="M242 402l5-20h70l5 20z" fill="var(--metal)"/><rect x="252" y="376" width="60" height="8" fill="var(--c5s)" stroke="var(--ink)"/><path d="M257 365h36v9h-22l-6 5v-5h-8z" fill="var(--card)" stroke="var(--ink)" stroke-width="1.5"/><path d="M263 369.5h24" stroke="var(--c5)" stroke-width="2"/>' +
+      '<circle class="bd" id="sc-chatsb" cx="318" cy="370" r="12" fill="var(--c5)"/><text class="bdt" id="sc-chatst" x="318" y="374" text-anchor="middle"></text>' +
+      '<rect class="hl" x="234" y="346" width="96" height="60" rx="6"/><rect class="tagbg" x="236" y="346" width="92" height="16" rx="8"/><text class="tagtxt" x="282" y="358" text-anchor="middle">Today\u2019s chats</text></g>' +
     '</g></svg>';
   /* ---------- the org chart ---------- */
   var ORG_PLACE = { claude_scheduled: 'Claude, scheduled', claude_chat: 'Claude chat', office_app: 'Office app', outside_tool: 'Outside tool', grok: 'Grok' };
@@ -3200,7 +3219,7 @@
     room.innerHTML = SCENE; // fixed markup above
     function act(g) {
       var v = g.getAttribute('data-open');
-      if (v === '__cards') setLayout('cards'); else if (WHO[v]) openPop(v, g); else if (v) openView(v);
+      if (v === '__cards') setLayout('cards'); else if (WHO[v]) openPop(v, g); else if (/^library/.test(v)) openLibrary(v.slice(8)); else if (v) openView(v);
     }
     room.addEventListener('click', function (ev) { var g = ev.target.closest && ev.target.closest('.obj'); if (g) act(g); });
     room.addEventListener('keydown', function (ev) {
@@ -3743,6 +3762,351 @@
       });
       body.appendChild(grid);
     });
+  }
+  /* ---------- the library: MK's AI chats, and what he studies (migration office_library) ---------- */
+  // Where a chat lives: its name on screen, and the addresses a filed link may open. 'other' is only ever added by hand.
+  var LIB_SRC = {
+    claude: ['Claude', ['claude.ai']], claude_second: ['Claude, second account', ['claude.ai']], perplexity: ['Perplexity', ['perplexity.ai', 'www.perplexity.ai']],
+    chatgpt: ['ChatGPT', ['chatgpt.com', 'www.chatgpt.com']], other: ['Another tool', null]
+  };
+  var LIB_STATE = { active: 'Open', done: 'Done', reference: 'For reference' };
+  var LIB_COLS = 'id,source,external_id,link,title,project,label_id,summary,open_work,status,private,pinned,hidden,last_activity_at,last_read_at,set_by_me';
+  var LIB_QUIET = 14, LIB_PAGE = 40; // days without a word before open work counts as gone quiet; rows per page
+  var STUDY_HOME = 'https://mypd.mkcworkspace.com/';
+  LIB.f = blankLib();
+  function blankLib() { return { q: '', label: 'all', source: 'all', state: 'all', project: 'all', n: LIB_PAGE, quietAll: false }; }
+  /** Read every page of a table (a read answers at most 1,000 rows). */
+  async function allRows(table, cols, order) {
+    var out = [];
+    for (var from = 0; from < 20000; from += 1000) {
+      var r = await sb.from(table).select(cols).order(order, { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(from, from + 999);
+      if (r.error) return { error: r.error };
+      out = out.concat(r.data || []); if (!r.data || r.data.length < 1000) break;
+    }
+    return { data: out };
+  }
+  /** The library and the study shelf. A background refresh reads them again only every ten minutes; force reads now. */
+  async function loadLibrary(force) {
+    if (!force && LIB.at && Date.now() - LIB.at < 6e5) return;
+    var g = await Promise.all([
+      sb.from('office_library_labels').select('id,name,color,sort').order('sort').order('id'),
+      allRows('office_library_chats', LIB_COLS, 'last_activity_at'),
+      allRows('office_library_notes', 'id,chat_id,body,status,answer,for_pia,created_at', 'created_at'),
+      sb.rpc('office_study_shelf')
+    ].map(function (p) { return Promise.resolve(p).then(function (x) { return x; }, function (e) { return { error: e }; }); }));
+    LIB.at = Date.now();
+    if (!g[0].error && !g[1].error) {
+      LIB.ready = true; LIB.labels = g[0].data || []; LIB.chats = g[1].data || []; LIB.notes = {};
+      (g[2].error ? [] : g[2].data).forEach(function (n) { (LIB.notes[n.chat_id] = LIB.notes[n.chat_id] || []).push(n); });
+    } else if (!LIB.ready) LIB.missing = true;
+    if (!g[3].error) LIB.study = g[3].data || null;
+  }
+  /** A chat's address, only if it is a safe one: https, no name or password in it, and the source's own site. */
+  function libUrl(c) {
+    try {
+      var u = new URL(c.link), hosts = (LIB_SRC[c.source] || LIB_SRC.other)[1];
+      return u.protocol === 'https:' && !u.username && !u.password && (!hosts || hosts.indexOf(u.hostname) >= 0) ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  /** What a pasted link is: its source and its id there, or null when it is not an https address. */
+  function libFromLink(text) {
+    var u; try { u = new URL(String(text || '').trim()); } catch (e) { return null; }
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    var src = Object.keys(LIB_SRC).filter(function (k) { return LIB_SRC[k][1] && LIB_SRC[k][1].indexOf(u.hostname) >= 0; })[0] || 'other';
+    var tail = u.pathname.split('/').filter(Boolean).pop() || '', uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(tail);
+    var id = src === 'other' ? u.hostname + u.pathname : uuid ? uuid[0].toLowerCase() : tail;
+    return id ? { source: src, external_id: id.slice(0, 200), link: (u.origin + u.pathname).slice(0, 500) } : null;
+  }
+  function libWhen(c) { return c.last_activity_at ? Date.parse(c.last_activity_at) : 0; }
+  /** Went quiet: work written down as left, and nobody has touched the chat for two weeks. */
+  function libQuiet(c) { return c.status === 'active' && !!c.open_work && libWhen(c) > 0 && Date.now() - libWhen(c) > LIB_QUIET * 864e5; }
+  /** Today's chats: touched since the start of yesterday, newest first. */
+  function libToday() { var d = new Date(), from = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime(); return LIB.chats.filter(function (c) { return !c.hidden && libWhen(c) >= from; }); }
+  function libMasked(c) { return c.private && !LIB.shown[c.id]; }
+  function libTitle(c) { return libMasked(c) ? 'Personal chat' : c.title; }
+  function libLabel(id) { return LIB.labels.filter(function (l) { return l.id === id; })[0] || null; }
+  /** A shelf's colour pair: six from the office's palette, then Pia's and Sloane's. */
+  function libTint(node, n) { var k = n === 7 ? 'pa' : n === 8 ? 'ea' : n ? 'c' + n : ''; node.style.setProperty('--lb', k ? 'var(--' + k + ')' : 'var(--muted)'); node.style.setProperty('--lbs', k ? 'var(--' + k + (n > 6 ? '-soft)' : 's)') : 'var(--paper)'); return node; }
+  function libFresh() { var t = LIB.chats.reduce(function (m, c) { return Math.max(m, c.last_read_at ? Date.parse(c.last_read_at) : 0); }, 0); return t ? 'last refreshed ' + ago(t) : 'not refreshed yet'; }
+  /** Open the library: '' for the whole of it, 'studies' for the study shelf, 'quiet', 'today', or a shelf's id. */
+  function openLibrary(arg) {
+    LIB.tab = arg === 'studies' ? 'studies' : 'chats'; LIB.f = blankLib(); LIB.open = null; LIB.form = '';
+    if (/^\d+$/.test(arg || '')) LIB.f.label = Number(arg);
+    if (arg === 'quiet' || arg === 'today') LIB.f.state = arg;
+    openView('library');
+  }
+  /** Change a chat, marking what MK set by hand so a later refresh never undoes it. */
+  async function libSet(c, data, mine) {
+    var row = Object.assign({}, data); if (mine) row.set_by_me = (c.set_by_me || []).filter(function (x) { return x !== mine; }).concat(mine);
+    var r = await sb.from('office_library_chats').update(row).eq('id', c.id);
+    if (r.error) { LIB.msg = libSay(r.error, 'That was not saved. Check your connection and try again.'); return false; }
+    Object.assign(c, row); LIB.msg = ''; return true;
+  }
+  function libSay(e, other) { return /password or a key/.test(String(e && e.message)) ? 'That looks like it holds a password or a key, so it was not saved. Take it out and try again.' : other; }
+
+  function viewLibrary(body) {
+    $('sheetTitle').textContent = 'Library';
+    $('sheetStamp').textContent = LIB.tab === 'studies' ? 'what you study in My PD' : LIB.ready ? LIB.chats.length + ' chats, ' + libFresh() : '';
+    var bar = el('div', 'tabs'), panel = el('div', 'tabpanel libpanel'); bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Library'); panel.setAttribute('role', 'tabpanel'); panel.id = 'tp-library';
+    [['chats', 'Chats', 'chat'], ['studies', 'Studies', 'library']].forEach(function (t) {
+      var b = ibtn('tab' + (LIB.tab === t[0] ? ' on' : ''), t[2], t[1]); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', LIB.tab === t[0] ? 'true' : 'false'); b.setAttribute('aria-controls', 'tp-library');
+      b.addEventListener('click', function () { LIB.tab = t[0]; render(); }); bar.appendChild(b);
+    });
+    body.appendChild(bar); body.appendChild(panel);
+    if (LIB.tab === 'studies') viewStudies(panel); else viewChats(panel);
+  }
+  function option(sel, v, t) { var o = el('option', null, t); o.value = v; sel.appendChild(o); }
+  /** The Chats tab: the shelves, then what moved, what went quiet, and everything else, newest first. */
+  function viewChats(panel) {
+    if (!LIB.ready) { panel.appendChild(el('p', 'empty', LIB.missing ? 'The library is not switched on yet. It opens once its tables are added.' : 'Opening the library…')); return; }
+    var f = LIB.f, seen = LIB.chats.filter(function (c) { return !c.hidden; });
+    var acts = el('div', 'gacts libacts'), add = ibtn('btn sm', 'plus', 'Add a chat'), ed = ibtn('btn sm', 'sliders', 'Edit shelves');
+    [[add, 'add'], [ed, 'shelves']].forEach(function (x) { x[0].setAttribute('aria-expanded', LIB.form === x[1] ? 'true' : 'false'); x[0].addEventListener('click', function () { LIB.form = LIB.form === x[1] ? '' : x[1]; LIB.msg = ''; render(); }); acts.appendChild(x[0]); });
+    panel.appendChild(acts);
+    if (LIB.form === 'add') panel.appendChild(libAddForm());
+    if (LIB.form === 'shelves') panel.appendChild(libShelfEditor());
+    // The shelves: one book spine per label, with its count; a second tap takes the filter off.
+    var shelves = el('div', 'shelves'); shelves.setAttribute('role', 'group'); shelves.setAttribute('aria-label', 'Shelves');
+    function spine(id, name, color, n) {
+      var b = libTint(el('button', 'spine'), color); b.type = 'button'; b.setAttribute('aria-pressed', f.label === id ? 'true' : 'false'); b.setAttribute('data-l', String(id));
+      b.appendChild(el('strong', null, name)); b.appendChild(el('small', null, String(n))); b.setAttribute('aria-label', name + ', ' + n + (n === 1 ? ' chat' : ' chats'));
+      b.addEventListener('click', function () { f.label = f.label === id ? 'all' : id; f.n = LIB_PAGE; fill(); }); shelves.appendChild(b);
+    }
+    LIB.labels.forEach(function (l) { spine(l.id, l.name, l.color, seen.filter(function (c) { return c.label_id === l.id; }).length); });
+    var loose = seen.filter(function (c) { return !libLabel(c.label_id); }).length; if (loose) spine('none', 'No label yet', 0, loose);
+    var bar = el('div', 'hubfilters libfilters'), src = el('select'), st = el('select'), pr = el('select'), q = el('input');
+    src.id = 'lib-src'; st.id = 'lib-st'; pr.id = 'lib-pr'; q.id = 'lib-q'; q.type = 'search'; q.placeholder = 'Search titles, projects and notes'; q.value = f.q; q.setAttribute('aria-label', 'Search the library');
+    src.setAttribute('aria-label', 'Where the chat is'); st.setAttribute('aria-label', 'State'); pr.setAttribute('aria-label', 'Project');
+    option(src, 'all', 'Every tool'); Object.keys(LIB_SRC).forEach(function (k) { if (LIB.chats.some(function (c) { return c.source === k; })) option(src, k, LIB_SRC[k][0]); });
+    [['all', 'Any state'], ['quiet', 'Went quiet'], ['today', 'Since yesterday'], ['active', 'Open'], ['done', 'Done'], ['reference', 'For reference'], ['pinned', 'Pinned'], ['noted', 'With a note'], ['hidden', 'Hidden']].forEach(function (o) { option(st, o[0], o[1]); });
+    option(pr, 'all', 'Every project'); var ps = {}; LIB.chats.forEach(function (c) { if (c.project && !libMasked(c)) ps[c.project] = (ps[c.project] || 0) + 1; });
+    Object.keys(ps).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (p) { option(pr, 'p:' + p, p); });
+    src.value = f.source; st.value = f.state; pr.value = f.project;
+    if (pr.selectedIndex < 0) { pr.value = 'all'; f.project = 'all'; } if (src.selectedIndex < 0) { src.value = 'all'; f.source = 'all'; }
+    bar.appendChild(q); bar.appendChild(src); bar.appendChild(st); bar.appendChild(pr); panel.appendChild(bar); panel.appendChild(shelves);
+    var box = el('div', 'liblist'); panel.appendChild(box);
+    function matches(c) {
+      if (f.state === 'hidden' ? !c.hidden : c.hidden) return false;
+      if (f.label === 'none' ? libLabel(c.label_id) : f.label !== 'all' && c.label_id !== f.label) return false;
+      if (f.source !== 'all' && c.source !== f.source) return false;
+      if (f.project !== 'all' && (libMasked(c) || 'p:' + c.project !== f.project)) return false;
+      if (f.state === 'quiet' && !libQuiet(c)) return false;
+      if (f.state === 'pinned' && !c.pinned) return false;
+      if (f.state === 'noted' && !(LIB.notes[c.id] || []).length) return false;
+      if (LIB_STATE[f.state] && c.status !== f.state) return false;
+      var words = f.q.trim().toLowerCase(); if (!words) return true;
+      var hay = (libMasked(c) ? 'personal chat' : [c.title, c.project, c.summary, c.open_work, (LIB.notes[c.id] || []).map(function (n) { return n.body; }).join(' ')].join(' ')).toLowerCase();
+      return words.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+    }
+    function group(title, rows, note) { if (!rows.length) return; box.appendChild(el('h3', null, title + ' · ' + rows.length)); if (note) box.appendChild(el('p', 'stamp', note)); }
+    function rowsInto(rows) { var ul = el('ul', 'librows'); rows.forEach(function (c) { ul.appendChild(chatRow(c, fill)); }); box.appendChild(ul); }
+    function more(text, fn) { var b = ibtn('btn libmore', 'chevD', text); b.addEventListener('click', fn); box.appendChild(b); }
+    function fill() {
+      box.textContent = '';
+      Array.prototype.forEach.call(shelves.children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-l') === String(f.label) ? 'true' : 'false'); });
+      var plain = f.label === 'all' && f.source === 'all' && f.project === 'all' && f.state === 'all' && !f.q.trim(), list = LIB.chats.filter(matches), rest = list;
+      if (f.state === 'today') { var tdy = libToday(); list = rest = list.filter(function (c) { return tdy.indexOf(c) >= 0; }); }
+      if (LIB.msg) { var m = el('p', 'err', LIB.msg); m.setAttribute('role', 'alert'); box.appendChild(m); }
+      if (!LIB.chats.length) { box.appendChild(el('p', 'empty', 'No chats yet. Add one above, or say "sweep my chats" to Claude in Duet.')); return; }
+      if (plain) {
+        var pins = list.filter(function (c) { return c.pinned; }), used = {}; pins.forEach(function (c) { used[c.id] = true; });
+        var today = libToday().filter(function (c) { return !used[c.id]; }); today.forEach(function (c) { used[c.id] = true; });
+        // quiet: the ones that stopped most recently are the easiest to pick back up, so the oldest sit at the bottom
+        var quiet = list.filter(function (c) { return libQuiet(c) && !used[c.id]; }); quiet.forEach(function (c) { used[c.id] = true; });
+        group('Pinned', pins); if (pins.length) rowsInto(pins);
+        group('Since yesterday', today); if (today.length) rowsInto(today);
+        group('Went quiet with work left', quiet, 'Nothing new for two weeks or more. Oldest at the bottom.');
+        if (quiet.length) { rowsInto(f.quietAll ? quiet : quiet.slice(0, 5)); if (!f.quietAll && quiet.length > 5) more('Show all ' + quiet.length, function () { f.quietAll = true; fill(); }); }
+        rest = list.filter(function (c) { return !used[c.id]; }); group('Everything else', rest);
+      } else box.appendChild(el('p', 'stamp', list.length === 0 ? 'Nothing matches. Take a filter off or try another word.' : list.length + (list.length === 1 ? ' chat' : ' chats') + ', newest first.'));
+      if (rest.length) rowsInto(rest.slice(0, f.n));
+      if (rest.length > f.n) more('Show ' + Math.min(LIB_PAGE, rest.length - f.n) + ' more', function () { f.n += LIB_PAGE; fill(); });
+    }
+    q.addEventListener('input', function () { f.q = q.value.slice(0, 80); f.n = LIB_PAGE; fill(); });
+    [[src, 'source'], [st, 'state'], [pr, 'project']].forEach(function (x) { x[0].addEventListener('change', function () { f[x[1]] = x[0].value; f.n = LIB_PAGE; fill(); }); });
+    fill();
+    panel.appendChild(el('p', 'stamp libfoot', 'To bring this up to date, say "sweep my chats" to Claude in Duet. The library keeps a title, a link and a line about each chat, never what was said in it.'));
+  }
+  /** One chat: its title opens the chat in a new tab; More holds everything MK can change, and his notes. */
+  function chatRow(c, redraw) {
+    var li = libTint(el('li', 'librow' + (LIB.open === c.id ? ' open' : '')), (libLabel(c.label_id) || {}).color || 0), mask = libMasked(c), url = libUrl(c), notes = LIB.notes[c.id] || [];
+    var hd = el('div', 'lrhead'), name = url ? el('a', 'lrname') : el('span', 'lrname');
+    if (url) { name.href = url; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
+    name.appendChild(el('strong', null, libTitle(c))); if (url) name.appendChild(svgIcon('external')); hd.appendChild(name);
+    var mb = ibtn('more lrmore', LIB.open === c.id ? 'chevU' : 'more', ''); mb.setAttribute('aria-label', (LIB.open === c.id ? 'Close ' : 'Change or add a note: ') + libTitle(c)); mb.setAttribute('aria-expanded', LIB.open === c.id ? 'true' : 'false');
+    mb.addEventListener('click', function () { LIB.open = LIB.open === c.id ? null : c.id; LIB.msg = ''; redraw(); }); hd.appendChild(mb); li.appendChild(hd);
+    var tags = el('div', 'lrtags'), lb = libLabel(c.label_id);
+    tags.appendChild(el('span', 'lrsrc', LIB_SRC[c.source] ? LIB_SRC[c.source][0] : 'Another tool'));
+    if (lb) tags.appendChild(el('span', 'lrlab', lb.name));
+    if (c.project && !mask) tags.appendChild(el('span', null, c.project));
+    if (libWhen(c)) tags.appendChild(el('span', null, fmtDay(c.last_activity_at)));
+    if (libQuiet(c)) tags.appendChild(el('span', 'lrquiet', 'Went quiet')); else if (c.status === 'active') tags.appendChild(el('span', 'lropen', 'Open')); else if (c.status === 'done') tags.appendChild(el('span', 'lrdone', 'Done'));
+    if (c.pinned) tags.appendChild(el('span', null, 'Pinned'));
+    if (notes.length) tags.appendChild(el('span', 'lrnote', notes.length + (notes.length === 1 ? ' note' : ' notes') + (notes.some(function (n) { return n.answer; }) ? ', answered' : '')));
+    li.appendChild(tags);
+    if (mask) { var sh = ibtn('linkbtn', 'info', 'Show what is kept'); sh.addEventListener('click', function () { LIB.shown[c.id] = true; redraw(); }); li.appendChild(sh); }
+    else { if (c.summary) li.appendChild(el('p', 'lrsum', c.summary)); if (c.open_work && c.status === 'active') { var w = el('p', 'lrwork'); w.appendChild(el('strong', null, 'Left to do: ')); w.appendChild(document.createTextNode(c.open_work)); li.appendChild(w); } }
+    if (LIB.open === c.id) li.appendChild(chatEditor(c, redraw));
+    return li;
+  }
+  function chatEditor(c, redraw) {
+    var box = el('div', 'lredit'), grid = el('div', 'lrgrid'), id = 'lc' + c.id, mask = libMasked(c);
+    async function save(data, mine) { await libSet(c, data, mine); redraw(); }
+    var lab = el('select'), st = el('select'), pr = el('input'), ti = el('input');
+    lab.id = id + 'l'; st.id = id + 's'; pr.id = id + 'p'; ti.id = id + 't'; pr.type = ti.type = 'text'; pr.maxLength = 120; ti.maxLength = 200;
+    option(lab, '', 'No label'); LIB.labels.forEach(function (l) { option(lab, String(l.id), l.name); }); lab.value = libLabel(c.label_id) ? String(c.label_id) : '';
+    Object.keys(LIB_STATE).forEach(function (k) { option(st, k, LIB_STATE[k]); }); st.value = c.status; pr.value = c.project; ti.value = c.title;
+    lab.addEventListener('change', function () { save({ label_id: lab.value ? Number(lab.value) : null }, 'label'); });
+    st.addEventListener('change', function () { save({ status: st.value }, 'status'); });
+    pr.addEventListener('change', function () { save({ project: pr.value.trim() }, 'project'); });
+    ti.addEventListener('change', function () { if (ti.value.trim()) save({ title: ti.value.trim() }, 'title'); });
+    grid.appendChild(field('Shelf', lab)); grid.appendChild(field('State', st)); if (!mask) { grid.appendChild(field('Title', ti)); grid.appendChild(field('Project', pr)); }
+    box.appendChild(grid);
+    var acts = el('div', 'gacts');
+    [['bookmark', c.pinned ? 'Unpin' : 'Pin', { pinned: !c.pinned }, ''], ['shield', c.private ? 'Not personal' : 'Mark as personal', { private: !c.private }, 'private'], [c.hidden ? 'undo' : 'x', c.hidden ? 'Bring back' : 'Hide', { hidden: !c.hidden }, '']].forEach(function (x) {
+      var b = ibtn('btn sm', x[0], x[1]); b.addEventListener('click', function () { if (x[3] === 'private') delete LIB.shown[c.id]; save(x[2], x[3]); }); acts.appendChild(b);
+    });
+    box.appendChild(acts);
+    // Notes: kept here. They cannot be posted into the chat, so MK copies one and opens the chat, or asks Pia.
+    var notes = LIB.notes[c.id] || [], ul = el('ul', 'lrnotes');
+    notes.forEach(function (n) {
+      var ni = el('li'); ni.appendChild(el('p', null, n.body)); if (n.answer) { var an = el('p', 'lrans'); an.appendChild(el('strong', null, 'Pia: ')); an.appendChild(document.createTextNode(n.answer)); ni.appendChild(an); }
+      ni.appendChild(el('span', 'stamp', fmt(n.created_at) + (n.for_pia && n.status !== 'done' ? ', waits for Pia\'s next run' : n.status === 'done' ? ', done' : ''))); ul.appendChild(ni);
+    });
+    if (notes.length) box.appendChild(ul);
+    var ta = el('textarea'), msg = el('p', 'err'); ta.id = id + 'n'; ta.rows = 2; ta.maxLength = 2000; ta.placeholder = 'What to do next, or a question'; ta.value = LIB.draft[c.id] || ''; msg.setAttribute('role', 'status');
+    ta.addEventListener('input', function () { LIB.draft[c.id] = ta.value; });
+    box.appendChild(field('Your note', ta, 'Kept here. It is not posted into the chat. No passwords or codes.'));
+    async function keep(forPia) {
+      var t = ta.value.trim(); if (!t) { msg.textContent = 'Write the note first.'; ta.focus(); return null; }
+      var r = await sb.from('office_library_notes').insert({ chat_id: c.id, body: t, for_pia: !!forPia }).select('id,chat_id,body,status,answer,for_pia,created_at').single();
+      if (r.error) { msg.textContent = libSay(r.error, 'The note was not saved. Check your connection and try again.'); return null; }
+      (LIB.notes[c.id] = LIB.notes[c.id] || []).unshift(r.data); delete LIB.draft[c.id]; return r.data;
+    }
+    var na = el('div', 'gacts'), sv = ibtn('btn sm primary', 'check', 'Save note'), cp = ibtn('btn sm', 'copy', 'Copy and open chat'), ask = ibtn('btn sm', 'send', 'Ask ' + WHO.pa.name), idea = ibtn('btn sm', 'hanger', 'File as an idea');
+    sv.addEventListener('click', async function () { sv.disabled = true; if (await keep(false)) redraw(); else sv.disabled = false; });
+    cp.addEventListener('click', function () {
+      var t = ta.value.trim(); if (!t && notes[0]) t = notes[0].body; if (!t) { msg.textContent = 'Write the note first.'; ta.focus(); return; }
+      copyText(t, cp); var u = libUrl(c); if (u) window.open(u, '_blank', 'noopener,noreferrer'); if (ta.value.trim()) keep(false);
+    });
+    // Pia hears of it as a directive for her next run; the directive names the note, never what it or the chat says.
+    ask.addEventListener('click', async function () {
+      ask.disabled = true; var n = await keep(true); if (!n) { ask.disabled = false; return; }
+      var r = await sb.from('office_directives').insert({ audience: 'pa', body: 'MK left you a question on a chat in the library: office_library_notes id ' + n.id + '. Read it and its chat row in office_library_chats, answer within your rules, then write the answer on the note: update public.office_library_notes set answer = \'…\', status = \'done\' where id = ' + n.id + '. Keep it private; change nothing else in the library.' });
+      if (r.error) LIB.msg = 'The note is saved, but it did not reach ' + WHO.pa.name + '. Check your connection and ask again.';
+      redraw();
+    });
+    idea.addEventListener('click', async function () {
+      var t = ta.value.trim(); if (!t) { msg.textContent = 'Write the idea first.'; ta.focus(); return; }
+      idea.disabled = true; var r = await sb.from('office_finds').insert({ bot: 'mk', kind: 'idea', title: t.split('\n')[0].slice(0, 140), summary: t.slice(0, 1000), source: c.private ? '' : libUrl(c).slice(0, 300) });
+      if (r.error) { idea.disabled = false; msg.textContent = 'The idea was not filed. Check your connection and try again.'; return; }
+      ta.value = ''; delete LIB.draft[c.id]; idea.disabled = false; msg.className = 'stamp'; msg.textContent = 'Filed in the Hanger with your other finds.'; loadHanger();
+    });
+    [sv, cp, ask].concat(HANGER.ready ? [idea] : []).forEach(function (b) { na.appendChild(b); }); box.appendChild(na); box.appendChild(msg);
+    return box;
+  }
+  /** Add a chat by its link: any tool, any account. */
+  function libAddForm() {
+    var f = el('form', 'hire libform'), link = el('input'), src = el('select'), title = el('input'), lab = el('select'), msg = el('p', 'err'), go = setLabel(el('button', 'btn primary'), 'plus', 'Add to the library');
+    link.id = 'la-link'; src.id = 'la-src'; title.id = 'la-title'; lab.id = 'la-lab'; link.type = 'url'; link.placeholder = 'https://'; title.type = 'text'; title.maxLength = 200; go.type = 'submit'; msg.setAttribute('role', 'status');
+    Object.keys(LIB_SRC).forEach(function (k) { option(src, k, LIB_SRC[k][0]); }); option(lab, '', 'No label'); LIB.labels.forEach(function (l) { option(lab, String(l.id), l.name); });
+    link.addEventListener('input', function () { var p = libFromLink(link.value); if (p) src.value = p.source; });
+    f.appendChild(field('Link to the chat', link)); f.appendChild(field('Where it is', src)); f.appendChild(field('Title', title)); f.appendChild(field('Shelf', lab)); f.appendChild(msg); f.appendChild(go);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); msg.textContent = ''; var p = libFromLink(link.value);
+      if (!p) { msg.textContent = 'Paste the chat\'s full address, starting with https://'; link.focus(); return; }
+      if (!title.value.trim()) { msg.textContent = 'Give it a title you will recognize.'; title.focus(); return; }
+      if (src.value !== 'other' && LIB_SRC[src.value][1].indexOf(new URL(p.link).hostname) < 0) { msg.textContent = 'That address is not ' + LIB_SRC[src.value][0] + '. Pick where it is, or Another tool.'; return; }
+      if (LIB.chats.some(function (c) { return c.source === src.value && c.external_id === p.external_id; })) { msg.textContent = 'That chat is already in the library.'; return; }
+      go.disabled = true;
+      var r = await sb.from('office_library_chats').insert({ source: src.value, external_id: p.external_id, link: p.link, title: title.value.trim(), label_id: lab.value ? Number(lab.value) : null, status: 'active', last_activity_at: new Date().toISOString(), set_by_me: lab.value ? ['title', 'label'] : ['title'] }).select(LIB_COLS).single();
+      go.disabled = false;
+      if (r.error) { msg.textContent = libSay(r.error, 'It was not added. Check your connection and try again.'); return; }
+      LIB.chats.unshift(r.data); LIB.form = ''; render();
+    });
+    return f;
+  }
+  /** The shelves themselves: add, rename, recolor, move, and put one shelf's chats on another. */
+  function libShelfEditor() {
+    var box = el('div', 'libform shelfed'), msg = el('p', 'err'); msg.setAttribute('role', 'status');
+    async function run(p, why) { var r = await p; if (r.error) { msg.textContent = /duplicate|unique/i.test(r.error.message || '') ? 'You already have a shelf with that name.' : why || 'That was not saved. Check your connection and try again.'; return false; } return true; }
+    var ls = LIB.labels;
+    ls.forEach(function (l, i) {
+      var row = libTint(el('div', 'shelfrow'), l.color), dot = el('button', 'shelfdot'), nm = el('input'), up = ibtn('more', 'chevU', ''), dn = ibtn('more', 'chevD', ''), mv = el('select');
+      dot.type = 'button'; dot.setAttribute('aria-label', 'Change the color of ' + l.name); nm.type = 'text'; nm.maxLength = 40; nm.value = l.name; nm.setAttribute('aria-label', 'Name of the shelf ' + l.name);
+      up.setAttribute('aria-label', 'Move ' + l.name + ' up'); dn.setAttribute('aria-label', 'Move ' + l.name + ' down'); up.disabled = i === 0; dn.disabled = i === ls.length - 1;
+      dot.addEventListener('click', async function () { var n = l.color % 8 + 1; if (await run(sb.from('office_library_labels').update({ color: n }).eq('id', l.id))) { l.color = n; render(); } });
+      nm.addEventListener('change', async function () { var t = nm.value.trim(); if (!t) { nm.value = l.name; return; } if (await run(sb.from('office_library_labels').update({ name: t }).eq('id', l.id))) { l.name = t; render(); } else nm.value = l.name; });
+      async function swap(j) { // two rows trade places; every shelf gets a fresh number, so equal ones sort out too
+        var o = ls.slice(), t = o[i]; o[i] = o[j]; o[j] = t;
+        for (var k = 0; k < o.length; k++) if (o[k].sort !== (k + 1) * 10) { if (!(await run(sb.from('office_library_labels').update({ sort: (k + 1) * 10 }).eq('id', o[k].id)))) return; o[k].sort = (k + 1) * 10; }
+        LIB.labels = o; render();
+      }
+      up.addEventListener('click', function () { swap(i - 1); }); dn.addEventListener('click', function () { swap(i + 1); });
+      mv.setAttribute('aria-label', 'Move the chats of ' + l.name + ' to another shelf'); option(mv, '', 'Move all to…'); ls.forEach(function (o) { if (o !== l) option(mv, String(o.id), o.name); });
+      mv.addEventListener('change', function () {
+        var to = libLabel(Number(mv.value)); if (!to) return; var n = LIB.chats.filter(function (c) { return c.label_id === l.id; }).length;
+        msg.textContent = ''; msg.className = 'shelfask'; msg.appendChild(document.createTextNode('Move ' + n + (n === 1 ? ' chat' : ' chats') + ' to ' + to.name + ' and take the ' + l.name + ' shelf down? '));
+        var y = ibtn('btn sm primary', 'check', 'Move them'), no = ibtn('btn sm', 'x', 'Cancel'); msg.appendChild(y); msg.appendChild(no); no.addEventListener('click', function () { render(); });
+        y.addEventListener('click', async function () {
+          y.disabled = true; msg.className = 'err'; if (!(await run(sb.from('office_library_chats').update({ label_id: to.id }).eq('label_id', l.id)))) return;
+          LIB.chats.forEach(function (c) { if (c.label_id === l.id) c.label_id = to.id; });
+          if (await run(sb.from('office_library_labels').delete().eq('id', l.id))) LIB.labels = LIB.labels.filter(function (x) { return x !== l; });
+          if (LIB.f.label === l.id) LIB.f.label = 'all'; render();
+        });
+      });
+      [dot, nm, up, dn].concat(ls.length > 1 ? [mv] : []).forEach(function (n) { row.appendChild(n); }); box.appendChild(row);
+    });
+    var f = el('form', 'shelfadd'), nn = el('input'), go = setLabel(el('button', 'btn sm primary'), 'plus', 'Add a shelf'); nn.type = 'text'; nn.id = 'ls-new'; nn.maxLength = 40; nn.placeholder = 'A new shelf\'s name'; nn.setAttribute('aria-label', 'A new shelf\'s name'); go.type = 'submit';
+    f.appendChild(nn); f.appendChild(go);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); var t = nn.value.trim(); if (!t) { nn.focus(); return; } go.disabled = true;
+      var r = await sb.from('office_library_labels').insert({ name: t, color: ls.length % 8 + 1, sort: ls.reduce(function (m, l) { return Math.max(m, l.sort || 0); }, 0) + 10 }).select('id,name,color,sort').single(); go.disabled = false;
+      if (await run(Promise.resolve(r))) { LIB.labels.push(r.data); render(); }
+    });
+    box.appendChild(f); box.appendChild(msg); return box;
+  }
+
+  /** What is in My PD, and where each piece opens. The office reads titles, counts and dates only (office_study_shelf). */
+  function studyUrl(kind, id) { return STUDY_HOME + '#' + kind + '/' + encodeURIComponent(id); }
+  function studyLink(cls, url) { var a = el('a', cls); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
+  /** The Studies tab: the course studied last, the other courses, then topics and words with a search. */
+  function viewStudies(panel) {
+    var s = LIB.study;
+    if (!s) { panel.appendChild(el('p', 'empty', LIB.at ? 'Your studies could not be read just now. They are still in My PD.' : 'Opening your studies…')); }
+    else {
+      var cs = s.courses || [], cont = cs.filter(function (c) { return c.last_studied; })[0];
+      if (cont) { panel.appendChild(el('h3', null, 'Continue')); panel.appendChild(courseCard(cont, true)); }
+      var others = cs.filter(function (c) { return c !== cont; });
+      if (others.length) { panel.appendChild(el('h3', null, cont ? 'Other courses' : 'Courses')); var g = el('div', 'studygrid'); others.forEach(function (c) { g.appendChild(courseCard(c, false)); }); panel.appendChild(g); }
+      if (!cs.length) panel.appendChild(el('p', 'empty', 'No courses in My PD yet.'));
+      var items = [['topic', 'Topics', s.topics], ['word', 'Words', s.words], ['idea', 'Ideas', s.ideas]].filter(function (x) { return (x[2] || []).length; });
+      if (items.length) {
+        var q = el('input', 'studyq'), box = el('div'); q.type = 'search'; q.id = 'lib-sq'; q.placeholder = 'Search topics and words'; q.value = LIB.sq; q.setAttribute('aria-label', 'Search topics and words');
+        var fill = function () {
+          box.textContent = ''; var w = LIB.sq.trim().toLowerCase(), any = false;
+          items.forEach(function (x) {
+            var list = x[2].filter(function (i) { return !w || (i.title + ' ' + (i.subject || '')).toLowerCase().indexOf(w) >= 0; }); if (!list.length) return; any = true;
+            box.appendChild(el('h3', null, x[1] + ' · ' + list.length)); var ul = el('ul', 'studylist');
+            list.forEach(function (i) { var li = el('li'), a = studyLink('', studyUrl(x[0], i.id)); a.appendChild(el('strong', null, i.title)); if (i.subject) a.appendChild(el('small', null, i.subject)); li.appendChild(a); ul.appendChild(li); }); box.appendChild(ul);
+          });
+          if (!any) box.appendChild(el('p', 'empty', 'Nothing matches that.'));
+        };
+        q.addEventListener('input', function () { LIB.sq = q.value.slice(0, 80); fill(); }); panel.appendChild(q); panel.appendChild(box); fill();
+      }
+    }
+    var home = studyLink('btn libmore', STUDY_HOME); setLabel(home, 'external', 'Open My PD'); panel.appendChild(home);
+    panel.appendChild(el('p', 'stamp libfoot', 'Read from My PD as you open this. Nothing is copied here, and studying happens there.'));
+  }
+  function courseCard(c, first) {
+    var a = studyLink('coursecard' + (first ? ' first' : ''), studyUrl('study', c.id)), hd = el('span', 'cchead'), pct = c.answered ? Math.round(100 * c.correct / c.answered) : 0, bits = [];
+    hd.appendChild(el('strong', null, c.title)); hd.appendChild(svgIcon('external')); a.appendChild(hd);
+    if (c.provider) bits.push(c.provider); bits.push(c.lessons + (c.lessons === 1 ? ' lesson' : ' lessons'));
+    if (c.last_studied) bits.push('studied ' + fmtDay(c.last_studied)); else bits.push('not started');
+    a.appendChild(el('small', null, bits.join(' · ')));
+    if (c.answered) { a.appendChild(el('small', 'ccscore', c.answered + (c.answered === 1 ? ' question' : ' questions') + ' answered, ' + pct + '% right')); var bar = el('span', 'ccbar'), i = el('i'); i.style.width = pct + '%'; bar.setAttribute('aria-hidden', 'true'); bar.appendChild(i); a.appendChild(bar); }
+    if (c.exam_date) { var p = String(c.exam_date).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), left = Math.round((d - new Date(new Date().toDateString())) / 864e5); a.appendChild(el('small', 'ccexam', 'Exam ' + fmtDay(d) + (left > 1 ? ', in ' + left + ' days' : left === 1 ? ', tomorrow' : left === 0 ? ', today' : ''))); }
+    return a;
   }
   /* ---------- the action book: who does what, how, and what it needs (migration office_playbook) ---------- */
   var BOOK_MODES = { does: ['Bot does it', 'go'], drafts: ['Bot drafts, MK sends', 'wait'], builder: ['A builder chat', ''], mk: ['MK only', 'bad'] };
@@ -5066,6 +5430,7 @@
     });
     badge('sc-todo', CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length);
     badge('sc-tray', waitingTotal());
+    badge('sc-chats', LIB.ready ? libToday().length : 0); $('sc-chats').setAttribute('aria-label', 'Today\'s chats' + (LIB.ready ? ', ' + libToday().length + ' since yesterday, ' + libFresh() : ''));
     badge('sc-log', issueCount());
     var hb = botHealth(), hbad = hb.filter(function (h) { return BOTST[h.state][1] === 'bad'; }).length, hwait = hb.some(function (h) { return h.waiting > 0 || BOTST[h.state][1] === 'wait'; });
     badge('sc-hub', hbad);
@@ -5202,7 +5567,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['tools', 'Tools', 0, 'grid'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['library', 'Library', 0, 'library'], ['tools', 'Tools', 0, 'grid'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -5221,7 +5586,7 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else if (view === 'tools') viewTools(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else if (view === 'library') viewLibrary(body); else if (view === 'tools') viewTools(body); else viewLog(body);
   }
   /* ---------- the World layout (world.js, WORLD.md) ---------- */
   var WORLD = null, worldOn = false;
@@ -5246,7 +5611,14 @@
       directives: function () { return HUB.directives || []; },
       talking: function (k) { return !!CONV[k]; },
       stateLabel: function (s) { return (BOTST[s] || [''])[0]; },
-      open: function (v) { if (v === 'sync') pageSync(); else openView(v); },
+      open: function (v) { var lb = /^library(?::(.+))?$/.exec(v); if (v === 'sync') pageSync(); else if (lb) openLibrary(lb[1] || ''); else openView(v); },
+      /** The library's shelves for its room: names, colours and counts only, never a chat's title. */
+      library: function () {
+        var on = LIB.chats.filter(function (c) { return !c.hidden; }), st = LIB.study || {};
+        return { ready: LIB.ready, today: libToday().length, quiet: on.filter(libQuiet).length, fresh: LIB.ready ? libFresh() : '', total: on.length,
+          shelves: LIB.labels.map(function (l) { return { id: l.id, name: l.name, color: l.color, n: on.filter(function (c) { return c.label_id === l.id; }).length }; }),
+          courses: (st.courses || []).length, topics: (st.topics || []).length + (st.words || []).length };
+      },
       /** The daily sync, for the boardroom's screen: { state, time, line }. */
       sync: function () { var i = syncInfo(); return { state: i.state, time: i.time, line: i.line }; },
       /** Who is meeting right now: the daily sync, and assistants working the same scheduled run. */
@@ -5303,7 +5675,7 @@
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
-    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings()]);
+    await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings(), loadLibrary()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;
     render();
@@ -5326,7 +5698,7 @@
     } else conf = first[0].c;
     var st = first[1];
     if (st.data && st.data.data && typeof st.data.data === 'object') { settings = st.data.data; if (!settings.models) settings.models = {}; }
-    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings()]);
+    await Promise.all([loadConversations(), loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings(), loadLibrary()]);
     notice(!conf.voice ? 'One step left: add GEMINI_API_KEY to the Vercel project (Settings, Environment Variables), then redeploy. Until then the assistants cannot answer.' : '');
     render(); fromAddress(); setInterval(syncTick, 20000);
     // A wrong key is the commonest reason nothing answers, so say so up front and name the key.

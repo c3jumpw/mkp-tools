@@ -43,6 +43,7 @@
     v40 2026-12-23  Mail day: page Pia and answer Needs you as a stack of cards (app.js v43, world.js v10, app.css v30; no database change).
     v41 2026-12-24  The daily sync and two boardrooms (app.js v44, world.js v11, app.css v31, WORLD.md v11; migration office_meetings).
     v42 2026-12-24  The CRM is in MKC Core: no old CRM app, no accounts made in ClickUp (app.js v45).
+    v43 2026-12-26  The library: AI chats on labeled shelves and a Studies tab for My PD (app.js v46, world.js v12, app.css v32, WORLD.md v12; migration office_library).
 -->
 # Office MKP
 
@@ -213,7 +214,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). `office_sources` and `office_sweeps` (once approved, migration `office_sweeps`) keep the two leads in step: a source is one place to check, with its `lane` (`work` for Sloane, `personal` for Pia), `how`, and `max_hours` it may go unchecked; a sweep is one check of a lane. `office_sweep_start(user, lane)` gives the time since the lane's last sweep, its sources, what the office recorded since then and the other lead's last sweep; `office_log_sweep()` closes it, and refuses a source that is not on the lane's list. MKC Core's side of the feed is `core.office_changes(since, lane)` (jtg-tools `frontrow-manager/sql/035`). `office_meetings` (once approved, migration `office_meetings`) holds the daily sync: one row per weekday with its time, each lead's lines (`agenda`, keyed `pa` and `ea`), how many things waited on MK, and when he joined or passed; the leads write it with `office_sync_note()`, and the time comes from `office_settings` (`data.sync`). Bots read `office_sources` and never change it. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). `office_sources` and `office_sweeps` (once approved, migration `office_sweeps`) keep the two leads in step: a source is one place to check, with its `lane` (`work` for Sloane, `personal` for Pia), `how`, and `max_hours` it may go unchecked; a sweep is one check of a lane. `office_sweep_start(user, lane)` gives the time since the lane's last sweep, its sources, what the office recorded since then and the other lead's last sweep; `office_log_sweep()` closes it, and refuses a source that is not on the lane's list. MKC Core's side of the feed is `core.office_changes(since, lane)` (jtg-tools `frontrow-manager/sql/035`). `office_meetings` (once approved, migration `office_meetings`) holds the daily sync: one row per weekday with its time, each lead's lines (`agenda`, keyed `pa` and `ea`), how many things waited on MK, and when he joined or passed; the leads write it with `office_sync_note()`, and the time comes from `office_settings` (`data.sync`). Bots read `office_sources` and never change it. `office_library_labels`, `office_library_chats` and `office_library_notes` (migration `office_library`) hold the library; see The library. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
@@ -232,6 +233,9 @@ review before it is applied.
 | `office_gates` | The approval gate (after `office_hanger`): a bot's ask before an action that changes the world outside the office: the `action`, where (`target`), what will change (`detail`), an https `proof` link and the `risk` of undoing it. `state` waiting, approved, denied, expired or used. A trigger refuses a rewrite of the ask, a decision on an expired ask and any jump in state; a yes is used once. Each ask expires after three days |
 | `office_rules` | The rule book (after `office_rules`): one row per rule, for `all`, a lead's team (`team:pa`, `team:ea`) or one bot's code, with a `topic` (work, usage, safety, team, role), a title, the rule, its `sort` and `active`. Bots read the active rules that apply to them at the start of every run; `read_my_desk` returns them as `rules` |
 | `office_inbox_gates` | A view (after `office_needs_you`): the asks still waiting at the gate, soonest to expire first, urgent within 24 hours of expiring. Claude Duet reads it; `office_gate_answer(id, approve\|deny, note, source)` records MK's yes or no from Duet (`office_gates.answer_source`), and a decided ask answers `already` |
+| `office_library_labels` | The library's shelves (after `office_library`): a name (one of each, whatever the case), a color from 1 to 8 and its place |
+| `office_library_chats` | One row per AI chat: `source` (claude, claude_second, perplexity, chatgpt, other) and its id there, link, title, project, shelf, one line about it, the work left (`open_work`), `status` (active, done, reference), `private`, `pinned`, `hidden`, when it last moved and was last read, how much was read (`read_depth`), and which fields MK set by hand (`set_by_me`). Never what was said in the chat. A trigger refuses text that looks like a password, a key or a card number |
+| `office_library_notes` | MK's notes on a chat, with Pia's `answer` when he asked her (`for_pia`) |
 | `office_bot_keys` | Bridge keys (after `office_bot_loop`): one live key per bot, stored only as a SHA-256 fingerprint with its last four characters, its `scope` (`own`, or `review` for a supervisor), when it was made and last used, and `revoked_at` once switched off. Read only through `office_bridge_directives`, `office_bridge_event` and `office_bridge_directive`, the three functions `anon` may call |
 
 ## Checks and balances
@@ -432,6 +436,39 @@ missed run (the `brief` row of `core.office_open('ea')`). A bot reads MK's
 answers in `core.office_open` (rows with `"type": "answer"`), acts within its
 rules, and marks each with `core.office_ack_answer`. An answer is never the
 gate: anything that sends, pays, signs or deletes still asks there.
+
+## The library
+
+Every AI chat MK has, in one place, and beside it what he studies. It opens
+from the Library tile, the bookcase on the Office layout's wall, the tray of
+today's chats on his desk, and the library room in the World.
+
+- **Chats** lists pinned chats, then what moved since yesterday, then what
+  **went quiet with work left** (open, work written down, nothing new for 14
+  days; the oldest at the bottom), then the rest, newest first. Shelves, search
+  and filters narrow it.
+- **Each chat** opens in a new tab. MK can move it to another shelf, change its
+  title, project or state, pin it, hide it or mark it personal. What he sets by
+  hand is never undone by a later refresh. A personal chat shows only
+  "Personal chat" until he taps it.
+- **Notes stay in the office.** They cannot be posted into the chat: Copy and
+  open chat does that by hand, and Ask Pia sends her a directive for her next
+  run. The directive names the note's number, never what the note or the chat
+  says. File as an idea puts it with the Hanger's finds.
+- **Filling it** is one call, `office_library_save(user, rows)`: it adds and
+  updates, never deletes, and answers how many were added, updated and refused.
+  `office_library_due(user)` lists what is worth looking at again and the notes
+  waiting for Pia. A scheduled run cannot list MK's chats, so the refresh is a
+  sweep MK asks Claude Duet for ("sweep my chats").
+- **Studies** lists My PD's courses (lessons, questions answered, share right,
+  last studied, exam date), topics, words and ideas, and opens each in My PD.
+  It reads `office_study_shelf()`, which answers office members only and gives
+  titles, counts and dates: no lesson text, question, answer or personal note.
+  Nothing is copied into an office table. The addresses (`#study/<id>`,
+  `#topic/<id>`, `#word/<id>`, `#idea/<id>`) open My PD's front page until My PD
+  reads them.
+- **Who sees it.** Library data may go to a Claude model and to no other
+  provider. No bridge key, Hanger tool or Grok bot reads these tables.
 
 ## The rule book
 

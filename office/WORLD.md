@@ -16,6 +16,7 @@
                     on the carpet, rug tassels, the run card; §16 the same faces on every layout.
     v10 2026-12-23  §17 Mail day: the one scripted scene, and the close-up over the cards.
     v11 2026-12-24  §18 where people meet, and the daily sync; §5 and §7 follow: two boardrooms.
+    v12 2026-12-26  §19 the library; §7 follows: a room along the bottom.
 -->
 # The World: art and animation standard
 
@@ -142,12 +143,12 @@ not caught up yet.
 Tiles in `buildMap()`: `X` wall top, `w` wall face (windows by the hour:
 day, dusk, night), `d` doorway with a mat, `p` / `e` / `s` / `b` the carpets of
 Pia's office, Sloane's office, the small and the large boardroom, `r` the records room's
-floor, `H` the Hanger's bay door, `.` wood floor.
+floor, `l` the library's carpet, `H` the Hanger's bay door, `.` wood floor.
 
 Rows: the four rooms (rows 1–7), a wall with four doors, the
 MKC OFFICE plaque and a plate by each boardroom's door (row 8), the open floor of eight desk columns (each desk
 row is seat, desk, aisle), then the records room, MK's desk and the bay
-door, and the outer wall. Each team keeps its own columns, Pia's on the
+door, then a wall with one door (`LIBDOOR`), the library, and the outer wall. Each team keeps its own columns, Pia's on the
 left, on a rug in its office's carpet colours with "TEAM <lead>" on it. The
 floor adds a desk row whenever both teams, plus one spare desk (Help
 wanted), no longer fit in eight columns.
@@ -368,3 +369,21 @@ the cards. The close-up over the cards (`MKCWorld.room`) shows the two of them a
 MK, three dots beside whoever's card is up, and a paper for each thing that waits on him.
 
 Daylight (§15) stops at a room's wall.
+
+## 19. The library
+
+A room five tiles deep under the front desk, with one door west of MK's desk and a LIBRARY plate
+beside it. Its carpet is a soft green (`lib`, `libD`).
+
+- **A bookcase per shelf** stands along its top wall, five left of the door and six right of it, in the
+  order MK keeps them. It is 32 by 24 like every shelf. Its books are drawn in the shelf's own color
+  (six shades of it, with a paper one between) and its plate holds up to eight letters: as many
+  whole words of the shelf's name as fit. A shelf past the eleventh is on the Library sheet only. A
+  case with no shelf yet has no plate.
+- **STUDIES** is the last bookcase, in Sloane's teal, a plant apart from the others: it opens the
+  Studies tab.
+- **The reading table** holds what went quiet with work left; the sofa is only a sofa.
+- **Today's chats** is a small table with a tray and a speech card, west of MK's desk.
+- A opens the shelf on the sheet, nothing else. The room gets names, colors and counts from
+  `worldApi().library()`, never a chat's title, so nothing private is ever drawn on the floor.
+- A shelf added, renamed, moved or recolored rebuilds the floor plan, as a new hire does.
