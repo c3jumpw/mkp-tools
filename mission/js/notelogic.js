@@ -32,9 +32,12 @@ export const dayOf = (n) => String(n.noted_on || '').slice(0, 10);
 /** Where a note came from. */
 export const sourceOf = (n) => n.source || 'duet';
 
-/** Clock time in the owner's home zone, or "time not known". */
+/**
+ * Clock time in the owner's home zone, or "time not known". A note added later
+ * than the day it's dated has no real time, so its clock time isn't shown.
+ */
 export function timeText(n) {
-  if (n.time_known === false || !n.created_at) return 'time not known';
+  if (n.time_known === false || !n.created_at || new Date(n.created_at).toLocaleDateString('en-CA', { timeZone: HOME_TZ }) !== dayOf(n)) return 'time not known';
   return new Date(n.created_at).toLocaleTimeString('en-US', { timeZone: HOME_TZ, hour: 'numeric', minute: '2-digit' });
 }
 
