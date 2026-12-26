@@ -220,6 +220,8 @@
  *                   on the wall and a tray of today's chats on MK's desk; in the World a library room (world v12).
  *   v47 2026-12-26  Tools: the sheet also lists tools kept in the routing map (kind tool-<key>), so a private page such as
  *                   Lightbulb Studio can be added without its address in this public code.
+ *   v48 2026-12-26  The library: an opened chat had borrowed the general class "open" (small inline text) and was
+ *                   squeezed into columns; it has its own class now, and the phone layout has bigger controls.
  * =========================================================================
  */
 (function () {
@@ -3943,7 +3945,7 @@
   }
   /** One chat: its title opens the chat in a new tab; More holds everything MK can change, and his notes. */
   function chatRow(c, redraw) {
-    var li = libTint(el('li', 'librow' + (LIB.open === c.id ? ' open' : '')), (libLabel(c.label_id) || {}).color || 0), mask = libMasked(c), url = libUrl(c), notes = LIB.notes[c.id] || [];
+    var li = libTint(el('li', 'librow' + (LIB.open === c.id ? ' lropened' : '')), (libLabel(c.label_id) || {}).color || 0), mask = libMasked(c), url = libUrl(c), notes = LIB.notes[c.id] || [];
     var hd = el('div', 'lrhead'), name = url ? el('a', 'lrname') : el('span', 'lrname');
     if (url) { name.href = url; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
     name.appendChild(el('strong', null, libTitle(c))); if (url) name.appendChild(svgIcon('external')); hd.appendChild(name);
