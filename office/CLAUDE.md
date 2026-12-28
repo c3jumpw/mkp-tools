@@ -21,6 +21,7 @@
     v18 2026-12-24  Rule 2c: the CRM is in MKC Core; the office makes no accounts.
     v19 2026-12-26  Rule 2e: the library and the study shelf.
     v20 2026-12-28  Rule 2f: the building.
+    v21 2026-12-28  Rule 2d: MKC Core shows MK the gate's asks and writes MK's answer back.
 -->
 
 # Working on MKC office
@@ -150,6 +151,12 @@ expires, only an approved one is used, once. The trail (`office_hanger_trail`)
 writes every find, pick, ask, decision and use to `office_events`; keep it a
 trigger so no bot can skip it. `hangerLines()` gives Claude bots the same
 steps in SQL; keep it, the Hanger tools and the two tables' columns in step.
+MK answers in the office, in Claude Duet or in MKC Core (`answer_source`).
+MKC Core's server is the only outside caller that may write an answer, through
+`office_core_gate_answer()` with its own key (`office_core_door`, migration
+`office_gate_core`), and it does so only while MK is signed in there as MK.
+That is not a bot door: no bridge, desk or Hanger key opens it, and it can do
+nothing but read the waiting asks and record a yes or a no.
 No yes widens the house rules: a bot still never sends as MK, pays, signs,
 types a password or deletes.
 

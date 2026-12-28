@@ -231,6 +231,8 @@
  *                   The team is read again with every refresh, so a new hire shows up without a reload.
  *   v50 2026-12-28  A failing, missed or quiet bot says so in red on the Team cards and the Building sheet, and the state
  *                   beside it reads Active, not Working, so a bot whose runs fail never looks fine.
+ *   v51 2026-12-28  An ask at the gate says where MK answered it (MKC Core or Claude Duet), and a note on an ask that
+ *                   ran out is no longer shown as MK's.
  * =========================================================================
  */
 (function () {
@@ -3450,7 +3452,7 @@
   async function loadHanger() {
     var f = await sb.from('office_finds').select('id,bot,kind,title,summary,source,score,state,worker,directive_id,decided_at,created_at').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(150);
     if (f.error) { HANGER.ready = false; HANGER.finds = []; HANGER.gates = []; return; }
-    var g = await sb.from('office_gates').select('id,bot,job,action,target,detail,proof,risk,state,note,decided_at,expires_at,used_at,created_at').gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(150);
+    var g = await sb.from('office_gates').select('id,bot,job,action,target,detail,proof,risk,state,note,answer_source,decided_at,expires_at,used_at,created_at').gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(150);
     HANGER.ready = !g.error; HANGER.finds = f.data || []; HANGER.gates = g.error ? [] : (g.data || []);
   }
   /** An ask's state as MK should see it: a waiting ask past its time is expired, whether or not a bot has read it since. */
@@ -3526,7 +3528,9 @@
     }
     var proof = safeLink(g.proof);
     if (proof) { var pa = setLabel(el('a', 'askbtn'), 'external', 'Open the preview'); pa.href = proof; pa.target = '_blank'; pa.rel = 'noopener noreferrer'; li.appendChild(pa); }
-    if (g.note) li.appendChild(el('small', 'gnote', 'Your note: ' + g.note));
+    if (g.decided_at && (g.answer_source === 'core' || g.answer_source === 'duet')) li.appendChild(el('small', null, 'Answered in ' + (g.answer_source === 'core' ? 'MKC Core' : 'Claude Duet')));
+    // Only a note on a decision is MK's; one on an ask that ran out was written by whoever tidied it.
+    if (g.note) li.appendChild(el('small', 'gnote', (g.decided_at ? 'Your note: ' : 'Note: ') + g.note));
     if (st !== 'waiting') return li;
     var note = el('input'); note.type = 'text'; note.maxLength = 300; note.placeholder = 'Note for the bot (optional)'; note.setAttribute('aria-label', 'Note for ' + botName(g.bot));
     var msg = el('p', 'err', ''), acts = el('div', 'gacts');
