@@ -32,6 +32,8 @@
  *                   stable part between turns (faster first words, cheaper input).
  *   v7  2026-12-11  Exports SUPABASE_URL and SUPABASE_KEY for the Grok bridge (api/bridge.js).
  *   v8  2026-12-14  Sloane is the Operations Director: her remit takes in running the digital team.
+ *   v9  2026-12-28  claudeRounds(): a streamed Claude reply that may stop for read-only look-ups
+ *                   (api/_look.js) and carry on; every Claude reply reports its token use.
  * =========================================================================
  */
 
@@ -289,6 +291,79 @@ async function readSse(body, onEvent) {
   }
 }
 
+/** Add one response's token use to a running total. */
+function addUse(sum, u) {
+  if (!u) return;
+  sum.in += u.input_tokens || 0; sum.cacheWrite += u.cache_creation_input_tokens || 0; sum.cacheRead += u.cache_read_input_tokens || 0;
+}
+
+const MAX_ROUNDS = 5;       // requests to Claude in one turn, look-ups included
+const MAX_LOOKS = 6;        // look-ups in one turn
+const LOOK_BUDGET = 32000;  // no new look-ups after this long, so the reply fits the function's 60 seconds
+
+/**
+ * One streamed Claude reply. With o.look ({ tools, run, label }, see api/_look.js) Claude may stop to
+ * look something up: the look-ups run here, their results go back, and it carries on, a few times at most.
+ * o.onLook(label) is called before each one. Without o.look this is one plain request.
+ * Returns { ok, text, model, use, looked } or { ok:false, message }.
+ */
+async function claudeRounds(m, o, turns, onDelta) {
+  const key = secret('ANTHROPIC_API_KEY');
+  if (!key) return { ok: false, message: 'ANTHROPIC_API_KEY is not set in the Vercel project.' };
+  const messages = turns.slice(), look = o.look || null, started = Date.now();
+  const use = { in: 0, cacheWrite: 0, cacheRead: 0, out: 0, requests: 0 }, looked = [];
+  let text = '';
+  for (let round = 1; round <= (look ? MAX_ROUNDS : 1); round++) {
+    const payload = { model: m.model, max_tokens: look ? Math.max(o.maxTokens || 0, 4000) : o.maxTokens || 1200, stream: true, system: claudeSystem(o.system), messages };
+    if (look) payload.tools = look.tools;
+    let res;
+    try {
+      res = await timed('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(payload) },
+        Math.max(8000, (o.timeoutMs || 55000) - (Date.now() - started)));
+    } catch (e) { return { ok: false, message: 'Could not reach Claude. Try again.' }; }
+    if (!res.ok) { const t = await res.text(); console.error('claude stream failed', res.status, m.model, t.slice(0, 300)); return { ok: false, message: why(res.status, t, 'ANTHROPIC_API_KEY') }; }
+    // The answer is put back together block by block: thinking blocks must go back exactly as they came.
+    const blocks = [];
+    let failed = '', stop = '', out = 0, fresh = true;
+    await readSse(res.body, (ev, data) => {
+      let j = null; try { j = JSON.parse(data); } catch (e) { return; }
+      if (j.type === 'message_start') addUse(use, j.message && j.message.usage);
+      else if (j.type === 'content_block_start') blocks[j.index] = Object.assign({}, j.content_block, j.content_block && j.content_block.type === 'tool_use' ? { json: '' } : null);
+      else if (j.type === 'content_block_delta' && j.delta) {
+        const b = blocks[j.index] || (blocks[j.index] = { type: 'text', text: '' }), d = j.delta;
+        if (d.type === 'text_delta' && d.text) {
+          b.text = (b.text || '') + d.text;
+          const piece = fresh && text && !/\s$/.test(text) ? ' ' + d.text : d.text; // a second round starts a new sentence
+          fresh = false; text += piece; onDelta(piece);
+        }
+        else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + (d.thinking || '');
+        else if (d.type === 'signature_delta') b.signature = (b.signature || '') + (d.signature || '');
+        else if (d.type === 'input_json_delta') b.json = (b.json || '') + (d.partial_json || '');
+      }
+      else if (j.type === 'message_delta') { stop = (j.delta && j.delta.stop_reason) || stop; out = (j.usage && j.usage.output_tokens) || out; }
+      else if (j.type === 'error') failed = (j.error && j.error.type) || 'error';
+    });
+    use.out += out; use.requests++;
+    if (failed && !text) return { ok: false, message: 'Claude stopped with an error (' + failed + '). Try again.' };
+    const calls = blocks.filter((b) => b && b.type === 'tool_use');
+    if (failed || !look || stop !== 'tool_use' || !calls.length) break;
+    // Every call gets an answer, in one message, also when the limit is reached or its values can't be read.
+    const results = await Promise.all(calls.map(async (b) => {
+      let input = null; try { input = JSON.parse(b.json || '{}'); } catch (e) { /* answered below */ }
+      b.input = input && typeof input === 'object' ? input : {};
+      if (!input) return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Those values could not be read. Ask again.' };
+      if (looked.length >= MAX_LOOKS || round >= MAX_ROUNDS - 1 || Date.now() - started > LOOK_BUDGET) return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'No more look-ups in this turn. Answer with what you have, and say what you could not check.' };
+      const l = look.label(b.name, input); looked.push(l); if (l.text && o.onLook) o.onLook(l);
+      const r = await look.run(o.me, b.name, input);
+      return { type: 'tool_result', tool_use_id: b.id, is_error: !r.ok || undefined, content: r.text };
+    }));
+    messages.push({ role: 'assistant', content: blocks.filter(Boolean).map((b) => { const c = Object.assign({}, b); delete c.json; return c; }).filter((b) => b.type !== 'text' || b.text) });
+    messages.push({ role: 'user', content: results });
+  }
+  console.log('claude use', JSON.stringify(use), 'look-ups', looked.length); // counts only, never words
+  return text ? { ok: true, text: text.trim(), model: m.model, use, looked } : { ok: false, message: 'The model did not write anything. Try again.' };
+}
+
 /**
  * Stream one reply. onDelta(text) is called with each new piece as the model writes it.
  * Gemini steps past an overloaded model as gemini() does, but only before the first words.
@@ -306,24 +381,7 @@ async function streamReply(m, o, onDelta) {
   while (turns.length && turns[0].role !== 'user') turns.shift();
   if (!turns.length) return { ok: false, message: 'Nothing to answer.' };
   let text = '';
-  if (m.provider === 'claude') {
-    const key = secret('ANTHROPIC_API_KEY');
-    if (!key) return { ok: false, message: 'ANTHROPIC_API_KEY is not set in the Vercel project.' };
-    let res;
-    try {
-      res = await timed('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: m.model, max_tokens: o.maxTokens || 1200, stream: true, system: claudeSystem(o.system), messages: turns }) }, o.timeoutMs || 55000);
-    } catch (e) { return { ok: false, message: 'Could not reach Claude. Try again.' }; }
-    if (!res.ok) { const t = await res.text(); console.error('claude stream failed', res.status, m.model, t.slice(0, 300)); return { ok: false, message: why(res.status, t, 'ANTHROPIC_API_KEY') }; }
-    let failed = '';
-    await readSse(res.body, (ev, data) => {
-      let j = null; try { j = JSON.parse(data); } catch (e) { return; }
-      if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && j.delta.text) { text += j.delta.text; onDelta(j.delta.text); }
-      else if (j.type === 'error') failed = (j.error && j.error.type) || 'error';
-    });
-    if (failed && !text) return { ok: false, message: 'Claude stopped with an error (' + failed + '). Try again.' };
-    return text ? { ok: true, text: text.trim(), model: m.model } : { ok: false, message: 'The model did not write anything. Try again.' };
-  }
+  if (m.provider === 'claude') return claudeRounds(m, o, turns, onDelta);
   const key = secret('GEMINI_API_KEY');
   if (!key) return { ok: false, message: 'GEMINI_API_KEY is not set in the Vercel project.' };
   const payload = { contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })), generationConfig: { temperature: 0.4, maxOutputTokens: o.maxTokens || 1200 } };
