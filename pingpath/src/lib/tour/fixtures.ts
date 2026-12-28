@@ -310,3 +310,16 @@ export const SAMPLE_CSV = `Name,Main phone label,Main phone,Phone 2 label,Phone 
 Tasha Green,Mobile,(555) 302-1189,No label,(555) 302-7720,tasha@example.com
 Ray Douglas,Mobile,(555) 870-4432,Work,(555) 870-0000,
 Ana Lucia Reyes,iPhone,(555) 228-9051,,,ana@example.com`;
+
+/** A pasted birthdays list, in the shape a copied page often has. */
+export const SAMPLE_BIRTHDAYS = `January
+Dana Whitfield
+January 6
+Rosa Delgado
+January 14
+February
+Bethany C.
+February 2
+Omar Haddad
+February 19
+Theo Lindqvist and 3 others`;

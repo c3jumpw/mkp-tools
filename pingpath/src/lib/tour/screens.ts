@@ -28,6 +28,8 @@ export const SCREEN_IDS = [
   "deck/running",
   "settings/menu",
   "settings/calendar",
+  "settings/alerts",
+  "settings/birthdays",
   "settings/iphone",
   "settings/changelog",
   "signup/form",

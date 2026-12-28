@@ -7,6 +7,8 @@ const ROWS = [
   { href: "/tour?track=whatsnew", title: "What's new", sub: `Version ${CURRENT_RELEASE.version} · ${CURRENT_RELEASE.date}` },
   { href: "/guide", title: "How to use PingPath", sub: "Illustrated guide to every screen, plus setup notes for the owner" },
   { href: "/settings/calendar", title: "Calendar sync", sub: "Bring in birthdays & anniversaries from Google Calendar" },
+  { href: "/settings/alerts", title: "Birthday alerts", sub: "A notification on this device when it's someone's birthday" },
+  { href: "/settings/birthdays", title: "Add birthdays from a list", sub: "Paste your Facebook birthdays and tick the ones you want" },
   { href: "/settings/iphone", title: "iPhone contacts", sub: "New people on your iPhone come into PingPath on their own" },
   { href: "/contacts/import", title: "Import contacts", sub: "Add or update people from a CSV file, like your iPhone export" },
   { href: "/contacts/review", title: "Review contacts", sub: "New people, missing details and possible duplicates" },

@@ -14,6 +14,8 @@ import EventDetailClient from "@/components/events/EventDetailClient";
 import BlastDeckButton from "@/components/events/BlastDeckButton";
 import DeckClient from "@/components/events/DeckClient";
 import CalendarSettingsClient from "@/components/home/CalendarSettingsClient";
+import AlertsClient from "@/components/settings/AlertsClient";
+import BirthdayPickerClient from "@/components/settings/BirthdayPickerClient";
 import ICloudSettingsClient from "@/components/settings/ICloudSettingsClient";
 import WhatsNew from "@/components/updates/WhatsNew";
 import AdminChangeLog from "@/components/updates/AdminChangeLog";
@@ -21,7 +23,7 @@ import SettingsMenu from "@/components/SettingsMenu";
 import ImportPage from "@/app/(app)/contacts/import/page";
 import SignupPage from "@/app/signup/page";
 import { RELEASES, unseenUpdates } from "@/lib/changelog";
-import { buildFixtures, SAMPLE_CSV } from "@/lib/tour/fixtures";
+import { buildFixtures, SAMPLE_BIRTHDAYS, SAMPLE_CSV } from "@/lib/tour/fixtures";
 import { findAll, findTarget, type Target } from "@/lib/tour/find";
 import type { ScreenId } from "@/lib/tour/screens";
 import { MONTH_NAMES, addDays } from "@/lib/occasions";
@@ -152,6 +154,12 @@ const PREP: Partial<Record<ScreenId, (today: Date) => Promise<void>>> = {
     if (box) typeInto(box, SAMPLE_CSV);
     await waitFor({ sel: "table" });
   },
+  "settings/birthdays": async () => {
+    const box = (await waitFor({ sel: "textarea" })) as HTMLTextAreaElement | null;
+    if (box) typeInto(box, SAMPLE_BIRTHDAYS);
+    await waitFor({ sel: "#paste-list" });
+    for (const name of ["Dana Whitfield", "Rosa Delgado"]) await click({ sel: "#paste-list label", text: name });
+  },
   "tags/edit": () => click({ sel: "button", text: "Jordan Ellis" }),
   "blasts/edit-step": () => click({ sel: "button", text: "Edit", exact: true }),
   "blasts/roster": async () => {
@@ -258,6 +266,10 @@ function Screen({ id, now }: { id: ScreenId; now: Date }) {
         return <SettingsMenu isAdmin={false} />;
       case "settings/calendar":
         return <CalendarSettingsClient feeds={f.feedViews} />;
+      case "settings/alerts":
+        return <AlertsClient birthdays={f.occasions} sample="on" />;
+      case "settings/birthdays":
+        return <BirthdayPickerClient contacts={f.picker} held={f.occasions.filter((o) => o.kind === "birthday")} />;
       case "settings/iphone":
         return <ICloudSettingsClient link={f.icloudLink} waiting={f.icloudWaiting} ignored={[]} />;
       case "settings/changelog":

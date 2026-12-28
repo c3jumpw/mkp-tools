@@ -31,12 +31,35 @@ Live at **https://pingpath.mkcworkspace.com** (also https://pingpath-two.vercel.
 Every update keeps these in step; `npm run build` refuses to build if it
 doesn't. The checklist is in [TOUR.md](TOUR.md).
 
+## Birthday alerts
+
+Settings › Birthday alerts signs a device up in `pingpath_push_subs`. `pg_cron`
+runs `pingpath_push_tick()` around 9 AM Eastern, which calls the
+`pingpath-push` edge function; `src/lib/birthdayAlert.ts` decides what to say,
+or to stay quiet. `pingpath_push_log` holds one row per person per day, claimed
+before sending, so nothing goes out twice.
+
+- The function in `supabase/functions/pingpath-push` is deployed by hand, not by
+  Vercel, with verify_jwt off (it checks every caller itself). Deploy it with a
+  copy of `src/lib/birthdayAlert.ts`, and again whenever that file changes.
+- The signing key (`pingpath_push_vapid`) and the schedule's secret
+  (`pingpath_push_cron`) live in Supabase Vault. Never print, copy or log them.
+- To stop every alert: `select cron.unschedule('pingpath-push');`
+
+## Birthdays from a list
+
+Settings › Add birthdays from a list reads pasted text or a saved page in the
+browser (`src/lib/birthdayPaste.ts`), compares it with what's held
+(`src/lib/birthdayMatch.ts`), and sends only ticked people to be saved. Lines it
+can't read are shown, never dropped. `npm test` covers the list shapes.
+
 ## Scripts
 
 ```bash
 npm install
 npm run dev          # needs NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY (see .env.example)
 npm run tour:check   # change log, tour and page coverage
+npm test             # list reading, matching and alert wording
 npm run build        # runs tour:check first
 ```
 

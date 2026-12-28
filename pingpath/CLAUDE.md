@@ -15,7 +15,7 @@ checklist.
    `src/lib/tour/slides.ts` (every page needs a step's `covers`), sample
    screens in `src/components/tour/TourScreen.tsx`, and
    `src/app/(app)/guide/page.tsx`.
-3. **Checks passing**: `npm run tour:check` and `npx tsc --noEmit`.
+3. **Checks passing**: `npm run tour:check`, `npm test` and `npx tsc --noEmit`.
    `npm run build` runs the tour check first and fails without it.
 
 ## Deploying
@@ -24,6 +24,9 @@ Push to `main`. Vercel project `pingpath` builds this folder and publishes it
 to pingpath.mkcworkspace.com (and the older pingpath-two.vercel.app). Pushes
 that don't touch `pingpath/` are skipped. A build that fails the tour check
 never goes live.
+
+`supabase/functions/pingpath-push` is not deployed by Vercel: redeploy it by hand
+when it or `src/lib/birthdayAlert.ts` changes (README, Birthday alerts).
 
 ## Data
 
