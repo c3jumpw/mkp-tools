@@ -26,6 +26,7 @@
  *   v1  2026-12-10  Initial version.
  *   v2  2026-12-10  New CRM accounts: checked against every account already in the CRM, and
  *                   against the CRM's branches, sub-branches and statuses.
+ *   v3  2026-12-28  The rule checks are exported for api/_propose.js, so a card in the chat meets the same rules.
  */
 const { send, member, body, secret, pickModel, claudeFor, ask, parseJson, WHO, personaOf } = require('./_lib');
 // ClickUp is reached only through api/clickup.js; this route uses its read-only helper.
@@ -187,3 +188,4 @@ module.exports = async (req, res) => {
   });
   return send(res, 200, { by: reviewer.name, reviews, rules: Boolean(token), model: used, at: new Date().toISOString() });
 };
+module.exports.checks = { rules, looksSecret, overlap, dayOf };
