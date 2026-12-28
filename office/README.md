@@ -47,6 +47,7 @@
     v44 2026-12-26  Tools can also come from the routing map: a row of kind tool-<key> (app.js v47).
     v45 2026-12-26  The library's phone layout: an opened chat fits the screen (app.js v48, app.css v33).
     v46 2026-12-28  The building: a floor for each kind of work, a lift, the Building sheet, In test (app.js v49, world.js v13, app.css v34, WORLD.md v13; migration office_floors).
+    v47 2026-12-28  A bot whose runs fail says so in red beside its state, which now reads Active (app.js v50, app.css v35).
 -->
 # Office MKP
 
@@ -81,9 +82,10 @@ are rows in `office_floors`, not code.
 - **Moving.** In the World: the floor buttons over the screen, the lift, PageUp
   and PageDown, or Start, Floors. In the Office layout: the same buttons. The
   Team layout groups the cards by floor. The device remembers the floor.
-- **How someone stands.** Working, In test, Being built or Paused, in words on
+- **How someone stands.** Active, In test, Being built or Paused, in words on
   every card and by the nameplate's color in the World. In test is
   `office_staff.in_test`: the member drafts and saves only. Paused wins over it.
+  A red mark beside it (Failing, Missed a run, Gone quiet) means its runs need a look.
 - **What runs them.** Claude, Grok or another tool, from `platform`: a chip on
   the cards, a C, G or T on the desk.
 - **The Building sheet** (the Building tile, a floor's board, the lift) lists

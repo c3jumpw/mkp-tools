@@ -229,6 +229,8 @@
  *                   floor, who sits there, how each one stands and what runs it. In test (office_staff.in_test) is
  *                   its own state beside working, being built and paused. The hiring desk and Edit profile set both.
  *                   The team is read again with every refresh, so a new hire shows up without a reload.
+ *   v50 2026-12-28  A failing, missed or quiet bot says so in red on the Team cards and the Building sheet, and the state
+ *                   beside it reads Active, not Working, so a bot whose runs fail never looks fine.
  * =========================================================================
  */
 (function () {
@@ -296,12 +298,14 @@
     return hit ? hit.key : lobbyKey();
   }
   /** How a member stands: paused wins, then in test, then being built, then working. */
-  var STAND = { active: 'Working', test: 'In test', building: 'Being built', paused: 'Paused' };
+  var STAND = { active: 'Active', test: 'In test', building: 'Being built', paused: 'Paused' };
   function standOf(w) { var m = WHO[w]; return !m ? 'active' : m.status === 'paused' ? 'paused' : m.inTest ? 'test' : m.status === 'building' ? 'building' : 'active'; }
   /** What runs it: Claude, Grok or another tool. */
   var MADE = { claude: 'Claude', grok: 'Grok', tool: 'Other tool' };
   function madeOf(w) { var m = WHO[w], p = m && (m.row || m.leadRow || {}).platform; return p === 'grok' ? 'grok' : p === 'outside_tool' ? 'tool' : 'claude'; }
   function standChip(w) { var s = standOf(w); return el('span', 'stand ' + s, STAND[s]); }
+  /** Whose runs need a look, as bot code to words ("Failing", "Missed a run", "Gone quiet"). */
+  function troubles() { var o = {}; try { botHealth().forEach(function (h) { var t = BOTST[h.state]; if (t[1] === 'bad') o[h.bot] = t[0]; }); } catch (e) { o = {}; } return o; }
   function madeChip(w) { var m = madeOf(w), c = el('span', 'made ' + m, MADE[m]); return c; }
   /** Move the Office layout and the World to a floor. */
   function setFloor(k) {
@@ -309,7 +313,7 @@
   }
   /** The floor buttons: one per floor, its number, short name and how many sit there, with a mark when something waits or failed there. */
   function floorBar(node, cur, pick) {
-    var bad = {}; try { botHealth().forEach(function (h) { if (BOTST[h.state][1] === 'bad') bad[h.bot] = 1; }); } catch (e) { bad = {}; }
+    var bad = troubles();
     var sig = cur + '|' + FLOORS.map(function (f) { var on = peopleOn(f.key); return [f.key, f.level, f.short, on.length, on.filter(function (w) { return bad[w]; }).length, on.some(function (w) { return pendingCount(w) > 0; }) ? 1 : 0].join(':'); }).join('|');
     node.pick = pick; if (node.sig === sig) return; node.sig = sig;
     var had = node.contains(document.activeElement) ? document.activeElement.getAttribute('data-f') : ''; node.textContent = '';
@@ -333,6 +337,8 @@
     ['active', 'test', 'building', 'paused'].forEach(function (s) { var c = el('span', 'stand ' + s, STAND[s]); c.appendChild(el('b', null, String(n(s)))); sum.appendChild(c); });
     ['claude', 'grok', 'tool'].forEach(function (k) { if (!g(k)) return; var c = el('span', 'made ' + k, MADE[k]); c.appendChild(el('b', null, String(g(k)))); sum.appendChild(c); });
     body.appendChild(sum);
+    var bad = troubles(), nBad = all.filter(function (w) { return bad[w]; }).length;
+    if (nBad) { var bc = el('span', 'stand bad', 'Need a look'); bc.appendChild(el('b', null, String(nBad))); sum.appendChild(bc); }
     var stack = el('div', 'bldg'); body.appendChild(stack);
     FLOORS.slice().reverse().forEach(function (f) {
       var on = peopleOn(f.key), open = Math.max(1, f.desks - on.filter(function (w) { return !WHO[w].builtin; }).length), s = el('section', 'bfloor'); s.style.setProperty('--fc', 'var(--c' + f.color + ')'); s.id = 'bf-' + f.key;
@@ -344,7 +350,7 @@
       on.forEach(function (w) {
         var li = el('li'), b = el('button', 'bperson' + (WHO[w].builtin ? ' who-' + w : '')); b.type = 'button'; if (!WHO[w].builtin) tint(b, w);
         b.appendChild(faceOf(w)); var t = el('span', 'bt'); t.appendChild(el('strong', null, WHO[w].name)); t.appendChild(el('small', null, WHO[w].title)); b.appendChild(t);
-        var ch = el('span', 'bchips'); ch.appendChild(standChip(w)); ch.appendChild(madeChip(w)); var pn = pendingCount(w); if (pn) ch.appendChild(el('span', 'stand wait', pn + ' for you')); b.appendChild(ch);
+        var ch = el('span', 'bchips'); ch.appendChild(standChip(w)); if (bad[w]) ch.appendChild(el('span', 'stand bad', bad[w])); ch.appendChild(madeChip(w)); var pn = pendingCount(w); if (pn) ch.appendChild(el('span', 'stand wait', pn + ' for you')); b.appendChild(ch);
         b.addEventListener('click', function () { openView(w); }); li.appendChild(b); ul.appendChild(li);
       });
       s.appendChild(ul);
@@ -5564,7 +5570,7 @@
     var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }), working = bots.filter(function (k) { return standOf(k) === 'active'; }).length;
     var waitMk = bots.filter(function (k) { return WHO[k].status === 'building' && WHO[k].waitsOn; }).length;
     var fnw = floorNow(), nHere = peopleOn(fnw.key).length; setT('sc-teamsub', 'Floor ' + fnw.level + ' · ' + nHere + (nHere === 1 ? ' person' : ' people') + ' here');
-    setT('sc-teamsub2', waitMk ? waitMk + (waitMk === 1 ? ' waits on you to finish setting up' : ' wait on you to finish setting up') : (bots.length + 2) + ' in the building · ' + (working + 2) + ' working');
+    setT('sc-teamsub2', waitMk ? waitMk + (waitMk === 1 ? ' waits on you to finish setting up' : ' wait on you to finish setting up') : (bots.length + 2) + ' in the building · ' + (working + 2) + ' active');
     roomLayout();
     Array.prototype.forEach.call(room.querySelectorAll('.obj'), function (g) { g.classList.toggle('on', g.getAttribute('data-open') === view); });
   }
@@ -5679,7 +5685,7 @@
       b.appendChild(meta); b.addEventListener('click', go(w)); pp.appendChild(b);
     });
     var tm = $('team'); tm.textContent = '';
-    var lastFloor = '', lv0 = {}; FLOORS.forEach(function (f) { lv0[f.key] = f.level; });
+    var bad = troubles(), lastFloor = '', lv0 = {}; FLOORS.forEach(function (f) { lv0[f.key] = f.level; });
     Object.keys(WHO).filter(function (k) { return !WHO[k].builtin && k !== 'cos'; }).sort(function (a, b) { var o = { pa: 0, cos: 1, ea: 2 }; return lv0[WHO[a].floor] - lv0[WHO[b].floor] || o[leadOf(a)] - o[leadOf(b)]; }).forEach(function (w) {
       var fk = WHO[w].floor, ff = floorBy(fk);
       if (ff && fk !== lastFloor) { lastFloor = fk; var fh = el('h3', 'flhead'); fh.style.setProperty('--fc', 'var(--c' + ff.color + ')'); fh.appendChild(el('b', null, String(ff.level))); fh.appendChild(document.createTextNode(ff.name)); tm.appendChild(fh); }
@@ -5688,6 +5694,7 @@
       var meta = el('div', 'pmeta'); meta.appendChild(el('strong', null, m.name)); meta.appendChild(el('small', null, m.title));
       var sd0 = standOf(w), chips = el('div', 'bchips');
       if (sd0 === 'active' && st === 'working') chips.appendChild(el('span', 'stand active', 'Working now')); else chips.appendChild(standChip(w));
+      if (bad[w]) chips.appendChild(el('span', 'stand bad', bad[w]));
       if (sd0 === 'building' && m.waitsOn) chips.appendChild(el('span', 'stand wait', 'Needs you'));
       b.title = 'Reports to ' + WHO[leadOf(w)].name;
       chips.appendChild(madeChip(w)); meta.appendChild(chips);
