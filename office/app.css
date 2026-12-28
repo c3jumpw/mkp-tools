@@ -900,7 +900,8 @@ body.wfull-on .stage.wfull .floorbar{flex:none}
 .made{color:var(--muted)}.made.grok{background:var(--ink);border-color:var(--ink);color:var(--card)}.made.tool{border-style:dashed}
 .standkey{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}.standkey b{font:600 11px var(--mono)}
 .bchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.person.small .bchips{margin-top:3px}.person.small .bchips .pst{margin-top:0}
+.person.small .bchips{margin-top:3px}
+#team .person.small{padding:8px;gap:8px}#team .person.small .face{width:40px}
 .bldg{display:flex;flex-direction:column;border:2px solid var(--line);border-radius:14px 14px 6px 6px;overflow:hidden}
 .bfloor{--fc:var(--c1);padding:12px 12px 10px;border-left:6px solid var(--fc);background:var(--card);min-width:0}
 .bfloor + .bfloor{border-top:2px solid var(--line)}

@@ -981,7 +981,7 @@
       a.week = h ? { exp: h.expected || 0, log: h.logged || 0, bad: (h.missed || 0) + (h.failed || 0) } : null;
       var td = W.today.filter(function (x) { return x.bot === a.code; });
       a.today = [td.filter(function (x) { return DONE.test(x.state); }).length, td.length];
-      a.state = [a.t.standLabel || '', a.t.standLabel === W.api.stateLabel(st) ? '' : W.api.stateLabel(st) || ''].filter(Boolean).join(', '); a.said = h && h.said ? String(h.said) : (last ? String(last.what || '') : '');
+      a.state = [a.t.standLabel || '', !a.t.standLabel || /^(failing|missing|silent)$/.test(st) ? W.api.stateLabel(st) || '' : ''].filter(Boolean).join(', '); a.said = h && h.said ? String(h.said) : (last ? String(last.what || '') : '');
       if ((a.mood === 'sleep' || a.mood === 'build') && a.job && a.job.phase !== 'back' && !W.scene) { freeMeetSeat(a); goHome(a); }
     });
     W.tick = ticker(now);

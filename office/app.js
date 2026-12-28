@@ -5686,8 +5686,9 @@
       b.appendChild(faceOf(w));
       var meta = el('div', 'pmeta'); meta.appendChild(el('strong', null, m.name)); meta.appendChild(el('small', null, m.title));
       var sd0 = standOf(w), chips = el('div', 'bchips');
-      if (sd0 === 'active') chips.appendChild(el('span', 'pst ' + (st === 'working' ? 'working' : ''), st === 'working' ? 'Working now' : WHO[leadOf(w)].name + '\u2019s team'));
-      else { chips.appendChild(standChip(w)); if (sd0 === 'building' && m.waitsOn) chips.appendChild(el('span', 'stand wait', 'Waits on you')); }
+      if (sd0 === 'active' && st === 'working') chips.appendChild(el('span', 'stand active', 'Working now')); else chips.appendChild(standChip(w));
+      if (sd0 === 'building' && m.waitsOn) chips.appendChild(el('span', 'stand wait', 'Needs you'));
+      b.title = 'Reports to ' + WHO[leadOf(w)].name;
       chips.appendChild(madeChip(w)); meta.appendChild(chips);
       b.appendChild(meta); b.addEventListener('click', go(w)); tm.appendChild(b);
     });
