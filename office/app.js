@@ -236,6 +236,7 @@
  *                   there; the floor view stays the first thing shown. The Office layout rides the lift too.
  *   v52 2026-12-28  An ask at the gate says where MK answered it (MKC Core or Claude Duet), and a note on an ask that
  *                   ran out is no longer shown as MK's.
+ *   v53 2026-12-28  A bot takes back its own waiting ask when it needs no answer any more, and says why (office_gate_withdraw).
  * =========================================================================
  */
 (function () {
@@ -3827,6 +3828,7 @@
       '- Finds: when you come across something worth MK\'s look that is not yours to act on (a lead, an idea, an issue, an opportunity, content), file it and carry on: insert into public.office_finds (user_id, bot, kind, title, summary, source, score) values (\'' + id + '\', \'' + code + '\', \'<lead|idea|issue|opportunity|content|other>\', $q$<what you found, one line>$q$, $q$<why it matters, under 1000 characters, no private people\'s details>$q$, $q$<https link, or empty>$q$, <0 to 100, or null>); MK picks what becomes a brief.',
       '- The gate: before any action that changes the world outside the office (publishing or posting, changing a live site, record, setting or account), ask, and do not take that action in this run: insert into public.office_gates (user_id, bot, job, action, target, detail, proof, risk) values (\'' + id + '\', \'' + code + '\', $q$<job or directive-<id>>$q$, $q$<exactly what you will do, one line>$q$, $q$<where>$q$, $q$<what will change, or the draft>$q$, $q$<https link to a preview, or empty>$q$, \'<low|normal|high: how hard to undo>\');',
       '- Start of a session, read the answers: select id, action, state, note from public.office_gates where user_id = \'' + id + '\' and bot = \'' + code + '\' and state = \'approved\' order by created_at; do each one exactly as asked and as the note says, then mark it used: update public.office_gates set state = \'used\' where id = <id> and bot = \'' + code + '\'; A yes is for one use. Denied or expired means do not act; ask again only with something new.',
+      '- When one of your waiting asks needs no answer any more (it went live another way, or a newer ask replaces it), take it back so MK is not asked for nothing: update public.office_gates set state = \'expired\', note = $q$<why, one line>$q$ where id = <id> and bot = \'' + code + '\' and state = \'waiting\'; That is never a yes.',
       '- The gate never widens the house rules: no yes lets you send a message as MK, pay, sign, type a password or delete.'
     ];
   }

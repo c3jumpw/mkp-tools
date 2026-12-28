@@ -147,7 +147,8 @@ address.
 The gate (`office_gates`) is the one way a bot asks before changing anything
 outside the office. Its rules live in the database (`office_gates_guard`):
 an ask cannot be rewritten, only a waiting ask is decided and only before it
-expires, only an approved one is used, once. The trail (`office_hanger_trail`)
+expires, only an approved one is used, once. A waiting ask can be taken back
+early (`expired`) only with a note that says why; that is never a yes. The trail (`office_hanger_trail`)
 writes every find, pick, ask, decision and use to `office_events`; keep it a
 trigger so no bot can skip it. `hangerLines()` gives Claude bots the same
 steps in SQL; keep it, the Hanger tools and the two tables' columns in step.

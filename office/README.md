@@ -50,6 +50,7 @@
     v47 2026-12-28  A bot whose runs fail says so in red beside its state, which now reads Active (app.js v50, app.css v35).
     v48 2026-12-28  A quick lift ride between floors on both layouts, and all floors at once (app.js v51, world.js v14, app.css v36, WORLD.md v14).
     v49 2026-12-28  MK answers the gate's asks in MKC Core too (migration office_gate_core, MKC Core sql/055); an ask says where it was answered (app.js v52).
+    v50 2026-12-28  A waiting ask can be taken back with a reason (migration office_gate_withdraw, app.js v53).
 -->
 # Office MKP
 
@@ -556,7 +557,8 @@ opens one view for the six steps of the team's work:
    (publishing, posting, changing a live site, record, setting or account),
    a bot asks and waits. Approve or Deny, with an optional note; an ask marked
    hard to undo takes a second tap. Asks also show in Waiting on you and on the
-   bot's badge. A yes is for one use; an unanswered ask expires in three days.
+   bot's badge. A yes is for one use; an unanswered ask expires in three days, and one
+   that needs no answer any more can be taken back early with a note that says why.
 6. **The trail**: every find, pick, ask, decision and use writes a line to the
    live feed through the database's own triggers, so no bot can skip it. The
    trail shows the Hanger's steps or everything, for one bot or all.
