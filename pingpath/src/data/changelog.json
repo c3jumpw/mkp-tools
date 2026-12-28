@@ -6,6 +6,7 @@
       "date": "2026-12-27",
       "title": "Birthday alerts, and birthdays from a list",
       "summary": "PingPath can now tell you when it's someone's birthday, and you can paste a list of birthdays and tick the ones you want.",
+      "deployments": ["dpl_5Uu5WbzKe62DDNHmYSXyXZbmgDMV"],
       "slides": ["settings-alerts", "settings-birthdays"],
       "changes": [
         {
