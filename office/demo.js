@@ -17,6 +17,7 @@
     P('pa', 'Pia', 'Personal assistant', 'lobby', { reports_to: 'mk' }), P('ea', 'Sloane', 'Executive director', 'lobby', { reports_to: 'mk' }), P('old', 'Gone', 'Retired', null, { status: 'retired' })];
   var q = (typeof location !== 'undefined' ? location.search : '') || '';
   if (/many/.test(q)) for (var i = 0; i < 14; i++) T.push(P('x' + i, 'New' + i, 'Copy helper ' + i, 'media', { in_test: i % 2 === 0, status: 'building', platform: i % 3 ? 'claude_scheduled' : 'grok' }));
+  (q.match(/(layout|floor)=\w+/g) || []).forEach(function (x) { x = x.split('='); try { localStorage.setItem(x[0] === 'layout' ? 'mkc-office-layout' : 'mkc-world-floor', x[1]); } catch (e) { /* no storage */ } });
   var day = function (d) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() + (d || 0) * 864e5)); };
   function runs() { var o = []; T.forEach(function (t, k) { if (t.status !== 'active') return; o.push({ bot: t.code, job: 'run-' + k, what: 'a test run', day: day(0), due_at: new Date(Date.now() - (k % 5 - 2) * 36e5).toISOString(), state: k % 5 < 2 ? 'upcoming' : k === 5 ? 'failed' : 'ok', summary: 'Test run finished', waiting: 0, run_id: null }); }); return o; }
   var DB = window.DEMO = { office_floors: F, office_staff: T, office_settings: [{ data: {} }], office_events: [{ id: 1, bot: 't6', kind: 'step', job: 'follow-ups', what: 'Reading a test note', at: new Date(Date.now() - 6e4).toISOString() }], office_directives: [],
