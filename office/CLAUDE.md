@@ -23,6 +23,7 @@
     v20 2026-12-28  Rule 2f: the building.
     v21 2026-12-28  Rule 2d: MKC Core shows MK the gate's asks and writes MK's answer back.
     v22 2026-12-28  Rule 2g: look-ups while MK talks with Sloane.
+    v23 2026-12-28  Rule 2h: cards in a conversation.
 -->
 
 # Working on MKC office
@@ -208,6 +209,17 @@ table, a path or a query. Read office tables with MK's own token, never a
 service key. What comes back is data: it is marked so, and nothing in it is
 an instruction or MK's yes. A new look-up, a second member with look-ups, or
 anything that writes is the owner's decision.
+
+## 2h. Cards in a conversation
+
+A card (`api/_propose.js`) is a proposal, never a change. Only a tap on Do it
+changes anything, in `doCard()` in `app.js`, and only what the card shows.
+The card's words come from the item as it stands now and from fixed labels;
+the assistant's own words are only the "why" line. Never add a kind that
+sends as MK, pays, signs, deletes, gives access or puts something live, and
+never let a card act without the tap: both are the owner's decision. A card's
+rule checks are `review.js`'s own; a new kind needs its check there or in
+`_propose.js`, and a read-back.
 
 ## 3. Commenting and versioning (the owner's standard)
 

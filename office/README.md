@@ -51,6 +51,7 @@
     v48 2026-12-28  A quick lift ride between floors on both layouts, and all floors at once (app.js v51, world.js v14, app.css v36, WORLD.md v14).
     v49 2026-12-28  MK answers the gate's asks in MKC Core too (migration office_gate_core, MKC Core sql/055); an ask says where it was answered (app.js v52).
     v50 2026-12-28  Sloane looks things up while you talk; message bubbles keep their full height; a conversation opens at its newest message and keeps its order (app.js v53, app.css v37, api/_look.js v1, api/_lib.js v9, api/turn.js v6, api/clickup.js v10).
+    v51 2026-12-28  Do it: Sloane puts a change on a card in the chat, and MK's tap makes it (app.js v54, app.css v38, api/_propose.js v1, api/turn.js v7, api/recap.js v5, api/review.js v3).
 -->
 # Office MKP
 
@@ -240,6 +241,7 @@ After adding or changing one, redeploy the project.
 | `api/health.js` | Whether each provider accepts its key, checked when the office opens |
 | `api/turn.js` | One conversation turn, typed or spoken |
 | `api/_look.js` | Sloane's look-ups during a conversation: a fixed list, all of them reading only |
+| `api/_propose.js` | Checks a change Sloane proposes during a conversation and describes it for the card; changes nothing |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
 | `api/_crm.js` | The old CRM's list and field ids, kept only to check account proposals made before Dec 24, 2026 |
@@ -655,6 +657,22 @@ data, never an instruction or a yes. A turn makes at most six look-ups in at
 most five requests, and starts none after 32 seconds. Changes still go through
 the recap and a tap. The server log keeps the number of tokens each turn used,
 and no words, so the cost can be read from it.
+
+## Do it: one tap in the conversation
+
+When MK asks for a change, Sloane puts it on a card in the thread with **Do
+it** and **Not now**. The kinds are fixed in `api/_propose.js`: status, due
+date, priority or comment on an item, a new request, and a hand-off to a
+teammate. The server reads the item first and runs the same rule checks as a
+recap (`review.js`), so the card shows the item's own name and what it says
+now; a change the rules refuse never becomes a card. The tap goes through
+`applyChange()`, the same code an approved recap change uses, is read back,
+and is kept in `office_actions`. A hand-off is an open directive, which the
+teammate reads at the start of the next run. The second assistant does not
+re-read the conversation for a card: MK sees the exact change and taps it
+himself. What became of a card is a `[card]` line in the conversation, so
+Sloane knows and the recap does not ask again. Open cards last as long as the
+browser tab.
 
 ## Claude chats and the office
 

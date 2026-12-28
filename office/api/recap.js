@@ -15,6 +15,7 @@
  *                   may come back with a coach note for the person to save.
  *   v3  2026-12-10  Sloane can propose a new CRM account (change new_account, with detail).
  *   v4  2026-12-24  Accounts are made in MKC Core: a new_account becomes a next step.
+ *   v5  2026-12-28  A change already made or turned down on a card in the chat is not proposed again.
  */
 const { send, member, body, pickModel, claudeFor, ask, parseJson, WHO, personaOf } = require('./_lib');
 
@@ -45,7 +46,7 @@ module.exports = async (req, res) => {
     'qa: array of {q, a} for each question MK asked and the answer he got.\n' +
     'updates: array of {change, item_id, item, value, summary}. change is one of status, due_date, priority, comment, new_task. item_id is an id from ITEMS (empty for new_task). ' +
     "value is the new status name, a date as YYYY-MM-DD, a priority (urgent, high, normal, low, none), the comment text, or the new task's title. summary is one sentence. " +
-    'Include only changes MK asked for or clearly agreed to, and notes he wanted recorded on an item.\n' +
+    'Include only changes MK asked for or clearly agreed to, and notes he wanted recorded on an item. Lines that start with [card] record changes already made, or turned down, during the conversation: never list those again.\n' +
     'context_needed: array of questions MK must answer before the work can continue.\n' +
     'next_steps: array of short strings saying who does what next.\n' +
     (isPrivate ? 'coach_note: null, or {kind, title, body} when the conversation was a check-in, a review or a planning session about his plan, habits, quests or money. ' +

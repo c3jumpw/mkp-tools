@@ -312,7 +312,7 @@ async function claudeRounds(m, o, turns, onDelta) {
   if (!key) return { ok: false, message: 'ANTHROPIC_API_KEY is not set in the Vercel project.' };
   const messages = turns.slice(), look = o.look || null, started = Date.now();
   const use = { in: 0, cacheWrite: 0, cacheRead: 0, out: 0, requests: 0 }, looked = [];
-  let text = '';
+  let text = '', asked = 0;
   for (let round = 1; round <= (look ? MAX_ROUNDS : 1); round++) {
     const payload = { model: m.model, max_tokens: look ? Math.max(o.maxTokens || 0, 4000) : o.maxTokens || 1200, stream: true, system: claudeSystem(o.system), messages };
     if (look) payload.tools = look.tools;
@@ -357,9 +357,11 @@ async function claudeRounds(m, o, turns, onDelta) {
       let input = null; try { input = JSON.parse(b.json || '{}'); } catch (e) { /* answered below */ }
       b.input = input && typeof input === 'object' ? input : {};
       if (!input) return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Those values could not be read. Ask again.' };
-      if (looked.length >= MAX_LOOKS || round >= MAX_ROUNDS - 1 || Date.now() - started > LOOK_BUDGET) return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'No more look-ups in this turn. Answer with what you have, and say what you could not check.' };
-      const l = look.label(b.name, input); looked.push(l); if (l.text && o.onLook) o.onLook(l);
+      if (asked >= MAX_LOOKS || round >= MAX_ROUNDS - 1 || Date.now() - started > LOOK_BUDGET) return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'No more look-ups in this turn. Answer with what you have, and say what you could not check.' };
+      asked++;
+      const l = look.label(b.name, input); if (l.text) { looked.push(l); if (o.onLook) o.onLook(l); }
       const r = await look.run(o.me, b.name, input);
+      if (r.card && o.onCard) o.onCard(r.card); // a proposal for MK to tap; nothing has changed
       return { type: 'tool_result', tool_use_id: b.id, is_error: !r.ok || undefined, content: r.text };
     }));
     messages.push({ role: 'assistant', content: blocks.filter(Boolean).map((b) => { const c = Object.assign({}, b); delete c.json; return c; }).filter((b) => b.type !== 'text' || b.text) });

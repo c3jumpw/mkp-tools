@@ -144,4 +144,4 @@ async function run(me, name, input) {
 /** Who has look-ups: Sloane, on a Claude model. */
 function forTurn(w, m) { return w === 'ea' && m && m.provider === 'claude' ? { tools: TOOLS, run, label } : null; }
 
-module.exports = { TOOLS, run, label, forTurn };
+module.exports = { TOOLS, run, label, forTurn, helpers: { rows, CODE, cut } };
