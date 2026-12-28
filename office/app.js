@@ -343,7 +343,7 @@
     if (on && LAYOUT === 'cards') { LAYOUT = window.MKCWorld ? 'world' : 'office'; try { localStorage.setItem('mkc-office-layout', LAYOUT); } catch (e) { /* this device only */ } }
     if (CUTGO) { clearTimeout(CUTGO.t); CUTGO = null; }
     endRide(); CUT = !!on && !!window.MKCWorld; render();
-    var c = CUT ? $('cut') : null; if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView({ block: 'start' });
+    var c = CUT ? $('cut') : null, q = c && c.getBoundingClientRect(); if (q && (q.top < 0 || q.bottom > window.innerHeight)) c.scrollIntoView({ block: 'start', behavior: lessMotion() ? 'auto' : 'smooth' }); // as much of the building as the screen can hold
   }
   /** From the cutaway to a floor (and a person on it): the car runs up or down the shaft, then the doors open there. */
   function cutGo(k, w) {
@@ -376,8 +376,7 @@
     if (waits) { var nb = ibtn('stand wait cutneeds', '', 'Needs you'); nb.appendChild(el('b', null, String(waits))); nb.addEventListener('click', function () { openView('tray'); }); sum.appendChild(nb); }
     var nBad = all.filter(function (w) { return bad[w]; }).length; if (nBad) { var bc = el('span', 'stand bad', 'Need a look'); bc.appendChild(el('b', null, String(nBad))); sum.appendChild(bc); }
     ['active', 'test', 'building', 'paused'].forEach(function (s) { var n = all.filter(function (w) { return standOf(w) === s; }).length; if (!n) return; var c = el('span', 'stand ' + s, STAND[s]); c.appendChild(el('b', null, String(n))); sum.appendChild(c); });
-    host.appendChild(sum);
-    var b = el('div', 'cbld'); b.appendChild(el('div', 'croof', 'MKC OFFICE')); host.appendChild(b);
+    var b = el('div', 'cbld'); b.appendChild(el('div', 'croof', 'MKC OFFICE')); host.appendChild(b); host.appendChild(sum); // the counts double as the key, under the building
     FLOORS.slice().reverse().forEach(function (f) {
       var on = peopleOn(f.key), n = on.reduce(function (t, w) { return t + waitsFrom(w); }, 0), open = Math.max(1, f.desks - on.filter(function (w) { return !WHO[w].builtin; }).length);
       var s = el('div', 'cfl' + (f.key === here ? ' here' : '')); s.setAttribute('data-floor', f.key); s.style.setProperty('--fc', 'var(--c' + f.color + ')'); s.style.setProperty('--fcs', 'var(--c' + f.color + 's)');
