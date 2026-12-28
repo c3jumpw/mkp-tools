@@ -17,6 +17,7 @@
     v10 2026-12-23  §17 Mail day: the one scripted scene, and the close-up over the cards.
     v11 2026-12-24  §18 where people meet, and the daily sync; §5 and §7 follow: two boardrooms.
     v12 2026-12-26  §19 the library; §7 follows: a room along the bottom.
+    v13 2026-12-28  §20 the building: floors, the lift, open desks, and what a desk says about its owner.
 -->
 # The World: art and animation standard
 
@@ -388,3 +389,29 @@ beside it. Its carpet is a soft green (`lib`, `libD`).
 - A opens the shelf on the sheet, nothing else. The room gets names, colors and counts from
   `worldApi().library()`, never a chat's title, so nothing private is ever drawn on the floor.
 - A shelf added, renamed, moved or recolored rebuilds the floor plan, as a new hire does.
+
+## 20. The building
+
+The World is one floor at a time. `worldApi().floors()` hands over the rows of `office_floors`.
+
+- **The lobby** (look `lobby`) is the plan of §7, with the lift in the wall between Sloane's office and
+  the small boardroom (`LIFTX`). Its desks are the people who sit there; each team keeps its columns.
+- **A floor above** (`buildFloor()`) is 22 tiles wide: a front room and a lounge along the top, the lift
+  between them, a corridor, six desk columns on one rug, and a strip along the south wall. Its carpet, rug
+  and edge come from the floor's one color (`tintOf()`), so a new floor needs no palette.
+- **The front room** follows the floor's look (`LOOKSET`): a deal room, a studio, a client room, a server
+  room, or a plain workroom. What stands there opens a part of the office that exists; nothing is
+  pretended.
+- **Desks fill outward from the lift**, so a phone shows the team as the doors open.
+- **The lift**: a talk with a button per floor. On the way the doors close over the screen (260 ms), the
+  floor changes, the doors open. Instant under reduced motion. It is the one full-screen effect, plays only
+  when MK rides, and is drawn in the normal frame.
+- **Other floors stay real.** Meetings are in the lobby's boardrooms: people from other floors come out of
+  the lift for them, and on their own floor they are seen leaving by it. An errand whose thing is on another
+  floor is a ride. A finished run or a draft from another floor walks out of the lift with the news.
+- **A desk tells two things.** The nameplate's color says how its owner stands: paper working, blue in test
+  (with a flask), amber being built (with a cone, and the owner half see-through), gray paused. The small
+  sign on the desk says what runs them: C for Claude, G for Grok, T for another tool. The text box says both
+  in words, so color is never the only sign.
+- **An open desk** is paler wood with no screen and an OPEN plate.
+- Mail day and the daily sync play in the lobby; MK is taken there first.

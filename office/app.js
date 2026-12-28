@@ -222,6 +222,13 @@
  *                   Lightbulb Studio can be added without its address in this public code.
  *   v48 2026-12-26  The library: an opened chat had borrowed the general class "open" (small inline text) and was
  *                   squeezed into columns; it has its own class now, and the phone layout has bigger controls.
+ *   v49 2026-12-28  The building (MK, Dec 27; migration office_floors): a floor for each kind of work, kept as rows
+ *                   in office_floors. A member sits on the floor its row names (office_staff.floor), else the first
+ *                   floor whose words are in its title, else the lobby. Floor buttons and a lift in the World, the same
+ *                   buttons over the Office layout, the Team cards grouped by floor, and a Building sheet: every
+ *                   floor, who sits there, how each one stands and what runs it. In test (office_staff.in_test) is
+ *                   its own state beside working, being built and paused. The hiring desk and Edit profile set both.
+ *                   The team is read again with every refresh, so a new hire shows up without a reload.
  * =========================================================================
  */
 (function () {
@@ -264,6 +271,99 @@
   var PAST = {};   // finished conversations per team member, newest first
   var DECK = {};   // recap on screen per team member: {conv, actions, idx}
   var STAFFROWS = []; // recruited bots, from office_staff
+  /* ---------- the building (office_floors) ---------- */
+  // The floors until the table is read (or when it cannot be): the same five the migration office_floors starts with.
+  var FLOORS_BASE = [
+    { key: 'lobby', level: 1, name: 'Lobby and operations', short: 'LOBBY', room: 'Front desk', look: 'lobby', color: 4, desks: 16, words: [], blurb: 'Pia and Sloane, MK\'s own team and the people who keep the office running.' },
+    { key: 'revenue', level: 2, name: 'Revenue', short: 'REVENUE', room: 'Deal room', look: 'revenue', color: 3, desks: 12, words: ['leads', 'lead finder', 'sales', 'deal', 'revenue', 'relations', 'accounting', 'invoice'], blurb: 'Finding leads, following up, closing deals and keeping the books.' },
+    { key: 'media', level: 3, name: 'Attention and media', short: 'MEDIA', room: 'Studio', look: 'media', color: 5, desks: 12, words: ['copy', 'content', 'video', 'social', 'media'], blurb: 'Posts, video, copy and channels that get MKC\'s own brands seen.' },
+    { key: 'delivery', level: 4, name: 'Client delivery', short: 'CLIENTS', room: 'Client room', look: 'delivery', color: 2, desks: 12, words: ['client', 'onboarding', 'delivery', 'designer'], blurb: 'Work done for clients: onboarding, projects, design and reports.' },
+    { key: 'tech', level: 5, name: 'Tech', short: 'TECH', room: 'Server room', look: 'tech', color: 1, desks: 12, words: ['tech', 'build', 'bot', 'developer', 'qa', 'grok'], blurb: 'Builds, fixes, bots and the systems everything runs on.' }
+  ];
+  var FLOORS = FLOORS_BASE, FLOOR = ''; // FLOOR: the floor the Office layout shows (the World keeps the same one)
+  try { FLOOR = localStorage.getItem('mkc-world-floor') || ''; } catch (e) { FLOOR = ''; }
+  var HIRE_FLOOR = ''; // the floor an open desk was tapped on, offered first at the hiring desk
+  function floorBy(k) { return FLOORS.filter(function (f) { return f.key === k; })[0] || null; }
+  function lobbyKey() { return (FLOORS.filter(function (f) { return f.look === 'lobby'; })[0] || FLOORS[0]).key; }
+  function floorNow() { return floorBy(FLOOR) || floorBy(lobbyKey()); }
+  function peopleOn(k) { return Object.keys(WHO).filter(function (w) { return WHO[w].floor === k; }); }
+  /** Where a row sits: the leads in the lobby; its own floor; else the first floor with one of its words in the title; else the lobby. */
+  function floorOf(x) {
+    if (!x || x.code === 'pa' || x.code === 'ea') return lobbyKey();
+    if (x.floor && floorBy(x.floor)) return x.floor;
+    var t = ' ' + String(x.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    var hit = FLOORS.filter(function (f) { return (f.words || []).some(function (w) { w = String(w).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return w && t.indexOf(' ' + w) >= 0; }); })[0];
+    return hit ? hit.key : lobbyKey();
+  }
+  /** How a member stands: paused wins, then in test, then being built, then working. */
+  var STAND = { active: 'Working', test: 'In test', building: 'Being built', paused: 'Paused' };
+  function standOf(w) { var m = WHO[w]; return !m ? 'active' : m.status === 'paused' ? 'paused' : m.inTest ? 'test' : m.status === 'building' ? 'building' : 'active'; }
+  /** What runs it: Claude, Grok or another tool. */
+  var MADE = { claude: 'Claude', grok: 'Grok', tool: 'Other tool' };
+  function madeOf(w) { var m = WHO[w], p = m && (m.row || m.leadRow || {}).platform; return p === 'grok' ? 'grok' : p === 'outside_tool' ? 'tool' : 'claude'; }
+  function standChip(w) { var s = standOf(w); return el('span', 'stand ' + s, STAND[s]); }
+  function madeChip(w) { var m = madeOf(w), c = el('span', 'made ' + m, MADE[m]); return c; }
+  /** Move the Office layout and the World to a floor. */
+  function setFloor(k) {
+    if (!floorBy(k)) return; FLOOR = k; try { localStorage.setItem('mkc-world-floor', k); } catch (e) { /* this device only */ }
+  }
+  /** The floor buttons: one per floor, its number, short name and how many sit there, with a mark when something waits or failed there. */
+  function floorBar(node, cur, pick) {
+    var bad = {}; try { botHealth().forEach(function (h) { if (BOTST[h.state][1] === 'bad') bad[h.bot] = 1; }); } catch (e) { bad = {}; }
+    var sig = cur + '|' + FLOORS.map(function (f) { var on = peopleOn(f.key); return [f.key, f.level, f.short, on.length, on.filter(function (w) { return bad[w]; }).length, on.some(function (w) { return pendingCount(w) > 0; }) ? 1 : 0].join(':'); }).join('|');
+    node.pick = pick; if (node.sig === sig) return; node.sig = sig;
+    var had = node.contains(document.activeElement) ? document.activeElement.getAttribute('data-f') : ''; node.textContent = '';
+    node.setAttribute('role', 'group'); node.setAttribute('aria-label', 'Floors'); node.style.setProperty('--n', String(Math.min(FLOORS.length, 6)));
+    FLOORS.forEach(function (f) {
+      var on = peopleOn(f.key), nb = on.filter(function (w) { return bad[w]; }).length, wait = on.some(function (w) { return pendingCount(w) > 0; });
+      var b = el('button', 'fl' + (f.key === cur ? ' on' : '')); b.type = 'button'; b.setAttribute('data-f', f.key); b.setAttribute('aria-pressed', f.key === cur ? 'true' : 'false'); b.style.setProperty('--fc', 'var(--c' + f.color + ')');
+      b.setAttribute('aria-label', 'Floor ' + f.level + ', ' + f.name + ', ' + on.length + (on.length === 1 ? ' person' : ' people') + (nb ? ', ' + nb + ' need a look' : wait ? ', something waits on you' : ''));
+      b.appendChild(el('b', null, String(f.level))); b.appendChild(el('span', 'fln', f.short.charAt(0).toUpperCase() + f.short.slice(1).toLowerCase())); b.appendChild(el('small', null, String(on.length)));
+      if (nb || wait) b.appendChild(el('i', nb ? 'bad' : 'wait'));
+      b.addEventListener('click', function () { node.pick(f.key); }); node.appendChild(b);
+      if (had === f.key) b.focus({ preventScroll: true });
+    });
+  }
+  /** The Building sheet: every floor from the top down, who sits there, how each one stands and what runs it. */
+  var FLOOR_OPEN = ''; // the floor to bring into view when the sheet opens from a floor's board
+  function viewFloors(body) {
+    var all = Object.keys(WHO), n = function (s) { return all.filter(function (w) { return standOf(w) === s; }).length; }, g = function (k) { return all.filter(function (w) { return madeOf(w) === k; }).length; };
+    $('sheetTitle').textContent = 'Building'; $('sheetStamp').textContent = FLOORS.length + ' floors, ' + all.length + ' on the team';
+    var sum = el('div', 'standkey');
+    ['active', 'test', 'building', 'paused'].forEach(function (s) { var c = el('span', 'stand ' + s, STAND[s]); c.appendChild(el('b', null, String(n(s)))); sum.appendChild(c); });
+    ['claude', 'grok', 'tool'].forEach(function (k) { if (!g(k)) return; var c = el('span', 'made ' + k, MADE[k]); c.appendChild(el('b', null, String(g(k)))); sum.appendChild(c); });
+    body.appendChild(sum);
+    var stack = el('div', 'bldg'); body.appendChild(stack);
+    FLOORS.slice().reverse().forEach(function (f) {
+      var on = peopleOn(f.key), open = Math.max(1, f.desks - on.filter(function (w) { return !WHO[w].builtin; }).length), s = el('section', 'bfloor'); s.style.setProperty('--fc', 'var(--c' + f.color + ')'); s.id = 'bf-' + f.key;
+      var h = el('div', 'bhead'); h.appendChild(el('b', 'bnum', String(f.level)));
+      var ht = el('div', 'bt'); ht.appendChild(el('strong', null, f.name)); if (f.blurb) ht.appendChild(el('small', null, f.blurb)); h.appendChild(ht);
+      if (window.MKCWorld) { var go = ibtn('askbtn', 'chevR', 'Go there'); go.setAttribute('aria-label', 'Go to floor ' + f.level + ', ' + f.name); go.addEventListener('click', function () { goToFloor(f.key); }); h.appendChild(go); }
+      s.appendChild(h);
+      var ul = el('ul', 'bpeople');
+      on.forEach(function (w) {
+        var li = el('li'), b = el('button', 'bperson' + (WHO[w].builtin ? ' who-' + w : '')); b.type = 'button'; if (!WHO[w].builtin) tint(b, w);
+        b.appendChild(faceOf(w)); var t = el('span', 'bt'); t.appendChild(el('strong', null, WHO[w].name)); t.appendChild(el('small', null, WHO[w].title)); b.appendChild(t);
+        var ch = el('span', 'bchips'); ch.appendChild(standChip(w)); ch.appendChild(madeChip(w)); var pn = pendingCount(w); if (pn) ch.appendChild(el('span', 'stand wait', pn + ' for you')); b.appendChild(ch);
+        b.addEventListener('click', function () { openView(w); }); li.appendChild(b); ul.appendChild(li);
+      });
+      s.appendChild(ul);
+      var o = ibtn('bopen', 'plus', open + (open === 1 ? ' open desk' : ' open desks')); o.setAttribute('aria-label', open + ' open desks on floor ' + f.level + '. Hire someone for ' + f.name); o.addEventListener('click', function () { HIRE_FLOOR = f.key; HIRE_MODE = 'new'; openView('hire'); }); s.appendChild(o);
+      stack.appendChild(s);
+    });
+    body.appendChild(el('p', 'stamp', 'A member\u2019s floor is in its profile (Setup, Edit profile). In test means it drafts and saves only: it sends, posts, pays and deletes nothing.'));
+    if (FLOOR_OPEN) { var t0 = $('bf-' + FLOOR_OPEN); FLOOR_OPEN = ''; if (t0) { t0.classList.add('here'); if (body.closest('.wfull')) t0.scrollIntoView({ block: 'nearest' }); } }
+  }
+  /** Show a floor: in the World when that is the layout on screen (or can be), else on the Office layout. */
+  function goToFloor(k) {
+    if (LAYOUT === 'office') { setFloor(k); render(); $('room').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (LAYOUT !== 'world') setLayout('world');
+    if (WORLD && WORLD.floor) WORLD.floor(k); var h = $('world'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  /** The floors as rows; when they cannot be read the last ones (or the starting five) stay. */
+  async function loadFloors() {
+    try { var r = await sb.from('office_floors').select('key,level,name,short,blurb,room,look,color,desks,words').eq('active', true).order('level'); if (!r.error && r.data && r.data.length) FLOORS = r.data; } catch (e) { /* keep the last floors */ }
+  }
   var LEADROW = {}; // Pia's and Sloane's profile rows in office_staff (codes pa, ea), when they exist
   var LEAD_BASE = {}; // their built-in seats, kept to fall back on when a row goes away
   var RETIRED = {};   // code -> name of members who left the team (status retired); their rows stay
@@ -359,6 +459,8 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
     library: '<path d="M4 4h4v16H4zM8 6h4v14H8z"/><path d="M13.2 6.6l3.6-1.2 4 13.4-3.7 1.2z"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    building: '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21M3 21h18"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01" stroke-width="2.6"/><path d="M11 21v-3h2v3"/>',
+    flask: '<path d="M9.5 3h5M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3"/><path d="M8 15h8"/>',
     org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>'
   };
   var SVGNS = 'http://www.w3.org/2000/svg';
@@ -1332,7 +1434,7 @@
     var m = WHO[w], st = stateOf(w);
     $('sheetTitle').textContent = m.name + ', ' + softTitle(m.title);
     $('sheetStamp').textContent = CONV[w] ? 'in conversation' : st === 'working' ? 'working now' : st === 'waiting' ? 'has something for you'
-      : m.builtin ? 'at desk' : m.status === 'building' ? 'being built' : m.status === 'paused' ? 'paused' : 'on the team';
+      : m.builtin ? 'at desk' : standOf(w) !== 'active' ? STAND[standOf(w)].toLowerCase() : 'on the team';
     var menu = settingsRow(w), more = el('button', 'more');
     menu.id = 'menu-' + w; menu.hidden = MENU !== w;
     var done = ibtn('linkbtn', 'check', 'Done'); done.addEventListener('click', function () { more.click(); more.focus(); }); menu.appendChild(done);
@@ -1876,7 +1978,8 @@
   var HOUSE_RULES = "Works alone on reading, sorting, summarizing, logging and drafting. Anything sent to another person is a draft for MK. Changes to MK's existing items need his approval.";
   /** Load recruited bots and add them to the team map next to Pia and Sloane. */
   async function loadStaff() {
-    var r = await sb.from('office_staff').select('*').order('created_at', { ascending: true });
+    var got = await Promise.all([sb.from('office_staff').select('*').order('created_at', { ascending: true }), loadFloors()]), r = got[0];
+    if (r.error && STAFFROWS.length) return; // a refresh that did not get through keeps the team as it is
     // A retired member keeps its row (and its name on past log lines) but leaves the team.
     RETIRED = {};
     LEADROW = {};
@@ -1891,13 +1994,13 @@
       WHO[x.code] = { builtin: false, row: x, name: x.name, title: x.title, code: x.code.toUpperCase(), purpose: x.purpose, duties: Array.isArray(x.duties) ? x.duties : [], color: x.color,
         platformLabel: PLATFORM[x.platform] + (x.platform_detail ? ': ' + x.platform_detail : ''), tools: Array.isArray(x.tools) ? x.tools : [], schedule: x.schedule, rules: x.rules, status: x.status,
         playbook: x.playbook || '', homeId: x.home_list_id || '', source: x.source || 'hired', boss: x.reports_to === 'pa' ? 'pa' : 'ea', reportsTo: 'ea',
-        checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '', waitsOn: x.waits_on || '', voice: x.voice === 'male' || x.voice === 'female' ? x.voice : '' };
+        checklist: checklistOf(x), clientId: x.client_account_id || '', clientName: x.client_name || '', waitsOn: x.waits_on || '', voice: x.voice === 'male' || x.voice === 'female' ? x.voice : '', floor: floorOf(x), inTest: x.in_test === true };
     });
     // A layout can be drawn before the lists arrive, so every seat has its (empty) tray from the start.
     Object.keys(WHO).forEach(function (k) { if (!S.per[k]) S.per[k] = blank(); });
     // Second pass, once every bot is known: a line to the Chief of Staff counts only while that seat is filled.
     STAFFROWS.forEach(function (x) { var m = WHO[x.code]; if (!m) return; m.reportsTo = reportsOf(x.code, x.reports_to); m.boss = m.reportsTo === 'mk' ? 'ea' : m.reportsTo; });
-    if (view !== 'tray' && view !== 'item' && view !== 'todos' && view !== 'log' && view !== 'hire' && view !== 'plan' && view !== 'org' && view !== 'hub' && view !== 'hanger' && !WHO[view]) view = 'pa';
+    if (['tray', 'item', 'todos', 'log', 'hire', 'plan', 'org', 'hub', 'hanger', 'score', 'library', 'tools', 'floors'].indexOf(view) < 0 && !WHO[view]) view = 'pa';
   }
   /**
    * A lead's seat (Pia, Sloane): built in, so Mission Control, the face and the desk stay as they are; its profile row in
@@ -1907,7 +2010,7 @@
     var m = WHO[k];
     if (!LEAD_BASE[k]) LEAD_BASE[k] = { title: m.title, duties: m.duties.slice(), schedule: m.schedule };
     var b = LEAD_BASE[k];
-    m.title = b.title; m.duties = b.duties.slice(); m.schedule = b.schedule; m.purpose = ''; m.checklist = []; m.playbook = ''; m.tools = []; m.rules = ''; m.waitsOn = ''; m.leadRow = null; m.status = 'active';
+    m.title = b.title; m.duties = b.duties.slice(); m.schedule = b.schedule; m.purpose = ''; m.checklist = []; m.playbook = ''; m.tools = []; m.rules = ''; m.waitsOn = ''; m.leadRow = null; m.status = 'active'; m.floor = lobbyKey(); m.inTest = false;
     if (!x) return;
     m.leadRow = x;
     if (x.title) m.title = x.title;
@@ -2277,6 +2380,11 @@
     try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
   }
   function field(label, node, hint) { var l = el('label', 'hf'); l.appendChild(el('span', null, label)); l.appendChild(node); if (hint) l.appendChild(el('small', null, hint)); l.htmlFor = node.id; return l; }
+  /** A menu of the floors, with "Pick by job title" first. */
+  function floorSelect(id, cur) {
+    var s = el('select'); s.id = id; var o0 = el('option', null, 'Pick by job title'); o0.value = ''; s.appendChild(o0);
+    FLOORS.forEach(function (f) { var o = el('option', null, f.level + ' ' + f.name); o.value = f.key; if (f.key === cur) o.selected = true; s.appendChild(o); }); return s;
+  }
   function viewHire(body) {
     $('sheetTitle').textContent = 'Hiring desk'; $('sheetStamp').textContent = 'add someone to the team';
     var seg = el('div', 'seg hireseg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Who is joining');
@@ -2298,6 +2406,7 @@
     // Start from a seat in the team blueprint: it fills the form, and every field can still be changed.
     var role = el('select'); role.id = 'h-role'; var r0 = el('option', null, 'A blank profile'); r0.value = ''; role.appendChild(r0);
     Object.keys(ROLES).forEach(function (k) { var R = ROLES[k]; if (k === 'cos' && (WHO.cos || RETIRED.cos)) return; if (R.plat === 'grok' && !HUB.ready) return; var o = el('option', null, R.title + ' (' + R.name + ')'); o.value = k; role.appendChild(o); });
+    var flr = floorSelect('h-floor', HIRE_FLOOR);
     var tools = el('div', 'chips'); TOOLS.forEach(function (t, i) { var l = el('label', 'chipbox'), c = el('input'); c.type = 'checkbox'; c.id = 'h-tool-' + i; c.value = t; l.appendChild(c); l.appendChild(el('span', null, t)); l.htmlFor = c.id; tools.appendChild(l); });
     var other = input('h-other', 'Any other tools, separated by commas', 160), msg = el('p', 'err', ''), go = setLabel(el('button', 'btn primary'), 'userplus', 'Create profile and build prompt'); go.type = 'submit';
     var dl = field('Which outside tool', detail); dl.hidden = true;
@@ -2312,6 +2421,7 @@
     f.appendChild(field('Start from', role, 'A seat from the team blueprint fills the form for you. Change anything before you save.'));
     f.appendChild(el('h3', null, '1. Who is it?')); f.appendChild(field('Name', name)); f.appendChild(field('Job title', title)); f.appendChild(field('Voice', vc, 'Used when replies are read aloud, and for its face.')); f.appendChild(field('Purpose', purpose));
     f.appendChild(el('h3', null, '2. What does it do?')); f.appendChild(field('Duties', duties)); f.appendChild(field('Reports to', boss, 'Every bot reports to Pia, Sloane or the Chief of Staff, and only the Chief of Staff reports to you. Pia checks the proposals of the bots under her; Sloane checks everyone else\'s.'));
+    f.appendChild(field('Floor', flr, 'Where its desk is. Left alone, the office picks one from its job title.'));
     f.appendChild(el('h3', null, '3. Where does it run?')); f.appendChild(field('Runs on', plat, 'Bots on outside tools still report to the office and are checked by Claude.')); f.appendChild(dl); f.appendChild(field('Schedule', sched));
     f.appendChild(el('h3', null, '4. What can it use?')); f.appendChild(tools); f.appendChild(field('Other tools', other));
     f.appendChild(el('h3', null, '5. What are its limits?')); f.appendChild(field('Rules', rules, 'The hard rules (no sending, paying, signing or deleting) apply to every bot and are added for you.'));
@@ -2324,12 +2434,13 @@
       if (boss.value === 'mk' && WHO.cos) { msg.textContent = 'There is already a Chief of Staff. Pick who this bot reports to.'; return; }
       var p = { code: boss.value === 'mk' ? 'cos' : codeFrom(name.value), name: name.value.trim(), title: title.value.trim(), purpose: purpose.value.trim(), duties: duties.value.split('\n').map(function (d) { return d.trim(); }).filter(Boolean).slice(0, 12),
         platform: plat.value, platform_detail: plat.value === 'outside_tool' ? detail.value.trim() : '', tools: picked.slice(0, 20), schedule: sched.value.trim(), rules: rules.value.trim(), reports_to: boss.value, voice: vc.value, color: (STAFFROWS.length % 6) + 1, status: 'building' };
+      if (flr.value) p.floor = flr.value;
       p.build_prompt = buildPrompt(p);
       go.disabled = true;
       var r = await sb.from('office_staff').insert(p);
       go.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
-      await loadStaff(); await syncJobs(p.code); digest(); view = p.code; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      HIRE_FLOOR = ''; await loadStaff(); await syncJobs(p.code); digest(); view = p.code; render(); $('sheet').scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
     body.appendChild(f);
   }
@@ -2382,8 +2493,10 @@
     var pb = el('textarea'); pb.id = 'e-play-' + w; pb.rows = 6; pb.maxLength = 8000; pb.value = x.playbook || ''; pb.placeholder = 'How this bot works. Used as its voice when you talk to it here.';
     var ck = el('textarea'); ck.id = 'e-check-' + w; ck.rows = 4; ck.maxLength = 3000; ck.value = checklistText(m.checklist); ck.placeholder = 'week · expenses · Log last week\'s expenses';
     var ci = inp('e-client-' + w, x.client_account_id, 20), cn = inp('e-cname-' + w, x.client_name, 60), sd = inp('e-sched-' + w, x.schedule, 300);
+    var fl = floorSelect('e-floor-' + w, x.floor || ''), it = el('input'); it.type = 'checkbox'; it.id = 'e-test-' + w; it.checked = x.in_test === true;
+    var itl = el('label', 'chipbox'); itl.appendChild(it); itl.appendChild(el('span', null, 'In test: it drafts and saves, and changes nothing outside')); itl.htmlFor = it.id;
     var sv = setLabel(el('button', 'btn primary'), 'check', 'Save profile'); sv.type = 'submit';
-    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Schedule', sd, 'When it runs and what each run does, e.g. "Weekdays at 7:39 am for the morning brief; Fridays at 1:10 pm for the report; builds when asked". The run sheet on the org chart reads this line.')); f.appendChild(field('Claude chat (address)', ch, 'Its Claude Duet channel or Claude project. The Talk buttons on its popup and desk open it.')); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Waits on you', wo, 'What it needs from you before it can run in full, in plain words. Empty when nothing waits on you.')); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
+    f.appendChild(field('Name', nm)); f.appendChild(field('Job title', tt)); f.appendChild(field('Voice', vo)); f.appendChild(field('Reports to', bs)); f.appendChild(field('Floor', fl, 'Where its desk is in the building.')); f.appendChild(itl); f.appendChild(field('Schedule', sd, 'When it runs and what each run does, e.g. "Weekdays at 7:39 am for the morning brief; Fridays at 1:10 pm for the report; builds when asked". The run sheet on the org chart reads this line.')); f.appendChild(field('Claude chat (address)', ch, 'Its Claude Duet channel or Claude project. The Talk buttons on its popup and desk open it.')); f.appendChild(field('Where it works (address)', lk)); f.appendChild(field('Waits on you', wo, 'What it needs from you before it can run in full, in plain words. Empty when nothing waits on you.')); f.appendChild(field('Home list id in ClickUp', hl, 'Found by itself when the list is named "… (' + m.code + ')" in the Digital Team folder.')); f.appendChild(field('Playbook', pb)); f.appendChild(field('Checklist', ck, 'One duty per line: how often (day, week, month, request) · key · task. ' + (m.reportsTo === 'mk' ? 'MK' : WHO[m.boss].name) + ' checks each key against the Run Log.')); var made = AUDIT.filter(function (q) { return q.change === 'new_account' && q.state === 'done' && q.detail && q.detail.id; });
     if (made.length) { var pick = el('select'); pick.id = 'e-pick-' + w; var o0 = el('option', null, 'Pick an account Sloane created…'); o0.value = ''; pick.appendChild(o0); made.forEach(function (q) { var o = el('option', null, q.value + (q.detail.branch ? ' (' + q.detail.branch + ')' : '')); o.value = q.detail.id; pick.appendChild(o); }); pick.addEventListener('change', function () { var q = made.filter(function (z) { return z.detail.id === pick.value; })[0]; if (q) { ci.value = q.detail.id; cn.value = q.value; } }); f.appendChild(field('CRM account', pick, 'Fills in the client and its account id below.')); }
     f.appendChild(field('Client', cn, 'If it works for a client: the client\'s name.')); f.appendChild(field('Client\'s account id', ci, 'Its activity for the client is recorded on this account and shown in its Activity tab.')); f.appendChild(msg); f.appendChild(sv);
     f.addEventListener('submit', async function (ev) {
@@ -2394,7 +2507,8 @@
       if (ci.value.trim() && !/^[A-Za-z0-9_-]{5,20}$/.test(ci.value.trim())) { msg.textContent = 'That does not look like a ClickUp task id.'; return; }
       var cks = parseChecklist(ck.value); if (ck.value.trim() && !cks.length) { msg.textContent = 'Write each checklist line as: week · key · task.'; return; }
       sv.disabled = true;
-      var r = await sb.from('office_staff').update({ name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, schedule: sd.value.trim(), link: lk.value.trim() || null, chat_link: ch.value.trim() || null, waits_on: wo.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', x.id);
+      var place = {}; if (fl.value !== (x.floor || '')) place.floor = fl.value || null; if (it.checked !== (x.in_test === true)) place.in_test = it.checked;
+      var r = await sb.from('office_staff').update(Object.assign(place, { name: nm.value.trim(), title: tt.value.trim(), voice: vo.value, reports_to: bs.value, schedule: sd.value.trim(), link: lk.value.trim() || null, chat_link: ch.value.trim() || null, waits_on: wo.value.trim() || null, home_list_id: hl.value.trim() || null, playbook: pb.value.trim() || null, checklist: cks, client_account_id: ci.value.trim() || null, client_name: cn.value.trim() || null, updated_at: new Date().toISOString() })).eq('id', x.id);
       sv.disabled = false;
       if (r.error) { msg.textContent = 'The profile was not saved. Check your connection and try again.'; return; }
       var moved = (x.schedule || '') !== sd.value.trim();
@@ -2802,15 +2916,9 @@
   var ORG_PLACE = { claude_scheduled: 'Claude, scheduled', claude_chat: 'Claude chat', office_app: 'Office app', outside_tool: 'Outside tool', grok: 'Grok' };
   /** Who someone reports to: Pia and Sloane report to MK; a recruited bot to its line in office_staff. */
   function orgParent(k) { var m = WHO[k]; if (!m) return ''; return m.builtin ? 'mk' : (m.reportsTo || 'ea'); }
-  /** How full the office is, by the growth stages Rowan works from: room 8, bigger room 12, sections 20, floors 40, then a building. */
-  function officeStage(n) {
-    var st = [[8, 'one room'], [12, 'a bigger room'], [20, 'sections'], [40, 'floors']];
-    for (var i = 0; i < st.length; i++) if (n <= st[i][0]) return { now: st[i][1], cap: st[i][0], next: i + 1 < st.length ? st[i + 1][1] : 'a building' };
-    return { now: 'a building', cap: 0, next: '' };
-  }
   /** Everyone on the team and who they report to, as a tree under MK. Tapping someone opens their desk. */
   function viewOrg(body) {
-    var all = Object.keys(WHO), seats = all.length, active = all.filter(function (k) { return WHO[k].builtin || WHO[k].status === 'active'; }).length;
+    var all = Object.keys(WHO), seats = all.length, active = all.filter(function (k) { return standOf(k) === 'active'; }).length;
     $('sheetTitle').textContent = 'Org chart'; $('sheetStamp').textContent = seats + ' on the team';
     body.appendChild(el('p', 'olead', 'Everyone on the team, when each one runs and what the run does, and who they report to. Tap anyone to open their desk.'));
     runSheetInto(body);
@@ -2826,7 +2934,8 @@
       var tags = el('div', 'otags');
       var place = m.builtin ? 'Office assistant' : (ORG_PLACE[m.row && m.row.platform] || 'Bot');
       tags.appendChild(el('span', 'otag' + (place === 'Grok' ? ' grok' : ''), place));
-      if (!m.builtin && m.status !== 'active') tags.appendChild(el('span', 'otag ' + (m.status === 'paused' ? 'off' : 'wait'), m.status === 'paused' ? 'Paused' : 'Being built'));
+      if (standOf(k) !== 'active') tags.appendChild(standChip(k));
+      var fo = floorBy(m.floor); if (fo) tags.appendChild(el('span', 'otag', 'Floor ' + fo.level));
       var n = (kids[k] || []).length; if (n) tags.appendChild(el('span', 'otag', n + (n === 1 ? ' reports' : ' report') + ' here'));
       var nx = nextRun(k), rq = runsOf(k).some(function (r) { return r.on.indexOf('request') >= 0; });
       tags.appendChild(el('span', 'otag run', nx ? 'Next: ' + whenShort(nx.t, nx.r.about) + (nx.r.what ? ', ' + nx.r.what.toLowerCase() : '') : rq ? 'Runs when asked' : 'No set run time'));
@@ -2862,12 +2971,9 @@
     }
     var stray = all.filter(function (k) { return !seen[k]; });
     if (stray.length) { var su = el('ul', 'org'); stray.forEach(function (k) { su.appendChild(branch(k)); }); body.appendChild(el('h3', null, 'Not placed yet')); body.appendChild(su); }
-    var g = officeStage(seats);
-    body.appendChild(el('h3', null, 'The office'));
-    body.appendChild(el('p', null, seats + ' seats: ' + active + ' working, ' + (seats - active) + ' being built or paused. ' +
-      (seats < 8 ? 'The team fits in one room, which holds 8.' :
-       seats === 8 ? 'The room is full; the next hire calls for a bigger room.' :
-       'A team this size needs ' + g.now + (g.cap ? ' (up to ' + g.cap + ')' : '') + ', so Sloane suggests growing the office in her morning brief, for your yes.')));
+    body.appendChild(el('h3', null, 'The building'));
+    body.appendChild(el('p', null, seats + ' seats on ' + FLOORS.length + (FLOORS.length === 1 ? ' floor: ' : ' floors: ') + active + ' working, ' + (seats - active) + ' in test, being built or paused. A floor adds desks by itself as it fills.'));
+    var bl = ibtn('askbtn', 'building', 'See every floor'); bl.addEventListener('click', function () { openView('floors'); }); body.appendChild(bl);
   }
   /* ---------- run times: each member's schedule, read from its Schedule line ---------- */
   var DAYNAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -3221,9 +3327,10 @@
   /** Draw the room once and wire its objects; each one opens its part of the office. */
   function buildScene(room) {
     room.innerHTML = SCENE; // fixed markup above
+    var fb = el('div', 'floorbar'); fb.id = 'sc-floors'; room.insertBefore(fb, room.firstChild);
     function act(g) {
       var v = g.getAttribute('data-open');
-      if (v === '__cards') setLayout('cards'); else if (WHO[v]) openPop(v, g); else if (/^library/.test(v)) openLibrary(v.slice(8)); else if (v) openView(v);
+      if (v === '__cards') setLayout('cards'); else if (WHO[v]) openPop(v, g); else if (/^library/.test(v)) openLibrary(v.slice(8)); else if (v) { if (v === 'hire') HIRE_FLOOR = floorNow().key; openView(v); }
     }
     room.addEventListener('click', function (ev) { var g = ev.target.closest && ev.target.closest('.obj'); if (g) act(g); });
     room.addEventListener('keydown', function (ev) {
@@ -5454,10 +5561,10 @@
     // The team wall: the next run and the head count. The desks themselves are on the floor.
     var soon = null; Object.keys(WHO).forEach(function (k) { var r = nextRun(k); if (r && (!soon || r.t < soon.t)) soon = { t: r.t, r: r.r, who: [k] }; else if (r && soon && r.t === soon.t && r.r.what === soon.r.what) soon.who.push(k); });
     setT('sc-teamlab', soon ? ('ORG CHART · NEXT RUN ' + whenShort(soon.t, soon.r.about).replace(/^Today /, '') + ' · ' + soon.who.map(function (k) { return WHO[k].name; }).join(' & ')).toUpperCase().slice(0, 54) : 'ORG CHART · TEAM');
-    var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }), working = bots.filter(function (k) { return WHO[k].status === 'active'; }).length;
+    var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }), working = bots.filter(function (k) { return standOf(k) === 'active'; }).length;
     var waitMk = bots.filter(function (k) { return WHO[k].status === 'building' && WHO[k].waitsOn; }).length;
-    setT('sc-teamsub', (bots.length + 2) + ' on the team · ' + (working + 2) + ' working');
-    setT('sc-teamsub2', waitMk ? waitMk + (waitMk === 1 ? ' waits on you to finish setting up' : ' wait on you to finish setting up') : 'Tap a desk to open it');
+    var fnw = floorNow(), nHere = peopleOn(fnw.key).length; setT('sc-teamsub', 'Floor ' + fnw.level + ', ' + fnw.name + ' · ' + nHere + ' here');
+    setT('sc-teamsub2', waitMk ? waitMk + (waitMk === 1 ? ' waits on you to finish setting up' : ' wait on you to finish setting up') : (bots.length + 2) + ' in the building · ' + (working + 2) + ' working');
     roomLayout();
     Array.prototype.forEach.call(room.querySelectorAll('.obj'), function (g) { g.classList.toggle('on', g.getAttribute('data-open') === view); });
   }
@@ -5502,35 +5609,38 @@
       eg.appendChild(svgEl('text', { class: 'tagtxt', x: 180, y: 316, 'text-anchor': 'middle' }, 'Open seat'));
       lead.appendChild(eg);
     }
-    // The pods
+    // The pods: the floor on show. In the lobby each lead's team sits under its lead; on any other floor everyone sits in one band.
+    var FN = floorNow(), up = FN.look !== 'lobby', perRow = up ? 9 : DESK.per;
     var pods = { pa: [], cos: [], ea: [] };
-    Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin && k !== 'cos') pods[leadOf(k)].push(k); });
-    var keys = WHO.cos ? ['pa', 'cos', 'ea'] : ['pa', 'ea'];
+    Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin && k !== 'cos' && WHO[k].floor === FN.key) pods[up ? 'pa' : leadOf(k)].push(k); });
+    var bar = $('sc-floors'); if (bar) floorBar(bar, FN.key, function (k) { setFloor(k); render(); });
+    var keys = up ? ['pa'] : WHO.cos ? ['pa', 'cos', 'ea'] : ['pa', 'ea'];
     var hireAt = keys.slice().sort(function (a, b) { return pods[a].length - pods[b].length || (a === 'cos' ? -1 : b === 'cos' ? 1 : 0); })[0];
     var rows = 0;
     keys.forEach(function (p) {
-      var list = pods[p].concat(p === hireAt ? ['__hire'] : []), x0 = DESK.cols[p], n = Math.ceil(list.length / DESK.per);
+      var list = pods[p].concat(p === hireAt ? ['__hire'] : []), x0 = DESK.cols[p], n = Math.ceil(list.length / perRow);
       rows = Math.max(rows, n);
       if (!list.length) return;
-      desks.appendChild(svgEl('rect', { x: x0 + 4, y: DESK.top - 6, width: 112, height: n * DESK.row + 2, rx: 10, fill: 'var(--wall)', opacity: 0.35 }));
+      desks.appendChild(svgEl('rect', { x: x0 + 4, y: DESK.top - 6, width: up ? 352 : 112, height: n * DESK.row + 2, rx: 10, fill: up ? 'var(--c' + FN.color + 's)' : 'var(--wall)', opacity: up ? 0.7 : 0.35 }));
       list.forEach(function (k, i) {
-        var x = x0 + (i % DESK.per) * DESK.slot + 2, y = DESK.top + Math.floor(i / DESK.per) * DESK.row;
+        var x = x0 + (i % perRow) * DESK.slot + (up ? 9 : 2), y = DESK.top + Math.floor(i / perRow) * DESK.row;
         if (k === '__hire') {
-          var h = svgEl('g', { class: 'obj', 'data-open': 'hire', role: 'button', tabindex: '0', 'aria-label': 'Empty chair: hire a new bot' });
+          var h = svgEl('g', { class: 'obj', 'data-open': 'hire', role: 'button', tabindex: '0', 'aria-label': 'Open desk on floor ' + FN.level + ': hire a new bot' });
           h.appendChild(svgEl('rect', { x: x + 4, y: y, width: 34, height: 38, rx: 5, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
           h.appendChild(svgEl('path', { d: 'M' + (x + 21) + ' ' + (y + 11) + 'v16M' + (x + 13) + ' ' + (y + 19) + 'h16', stroke: 'var(--amber)', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
-          h.appendChild(svgEl('text', { class: 'deskn', x: x + 21, y: y + 50, 'text-anchor': 'middle' }, 'Hire'));
+          h.appendChild(svgEl('text', { class: 'deskn', x: x + 21, y: y + 50, 'text-anchor': 'middle' }, 'Open'));
           h.appendChild(svgEl('rect', { class: 'hl', x: x + 1, y: y - 3, width: 40, height: 58, rx: 6 }));
           desks.appendChild(h); return;
         }
         var m = WHO[k], pn = pendingCount(k), cc = m.color ? 'var(--c' + m.color + ')' : 'var(--muted)', cs = m.color ? 'var(--c' + m.color + 's)' : 'var(--paper)';
-        var g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + ', reports to ' + WHO[p].name + (m.status === 'building' ? ', being built' + (m.waitsOn ? ', waits on you' : '') : m.status === 'paused' ? ', paused' : '') + (pn ? ', ' + pn + ' waiting on you' : '') });
+        var g = svgEl('g', { class: 'obj', 'data-open': k, role: 'button', tabindex: '0', 'aria-label': m.name + ', ' + m.title + ', reports to ' + WHO[leadOf(k)].name + ', ' + STAND[standOf(k)].toLowerCase() + (m.status === 'building' && m.waitsOn ? ', waits on you' : '') + ', runs on ' + MADE[madeOf(k)] + (pn ? ', ' + pn + ' waiting on you' : '') });
         g.appendChild(svgEl('rect', { x: x + 4, y: y, width: 34, height: 38, rx: 5, fill: 'var(--card)', stroke: 'var(--metal)', 'stroke-width': 2 }));
         g.appendChild(svgEl('circle', { cx: x + 21, cy: y + 19, r: 12, fill: cs }));
         var px = null; try { px = window.MKCWorld && window.MKCWorld.portrait ? window.MKCWorld.portrait({ code: k, color: m.color || 0, voice: m.voice || '', sprite: (m.row && m.row.sprite) || null }).toDataURL() : null; } catch (e) { px = null; }
         if (px) g.appendChild(svgEl('image', { href: px, x: x + 8, y: y + 5, width: 26, height: 26, class: 'pximg', 'aria-hidden': 'true' })); // the World sprite's head and shoulders
         else g.appendChild(svgEl('text', { class: 'ini', x: x + 21, y: y + 23.5, 'text-anchor': 'middle', fill: cc }, initialsOf(m.name)));
-        if (m.status !== 'active') g.appendChild(svgEl('circle', { cx: x + 35, cy: y + 34, r: 4.5, fill: m.status === 'paused' ? 'var(--muted)' : 'var(--warn)' }));
+        var sdk = standOf(k); if (sdk !== 'active') g.appendChild(svgEl('circle', { cx: x + 35, cy: y + 34, r: 4.5, fill: sdk === 'paused' ? 'var(--muted)' : sdk === 'test' ? 'var(--c5)' : 'var(--warn)', stroke: 'var(--card)', 'stroke-width': 1 }));
+        if (madeOf(k) === 'grok') { g.appendChild(svgEl('rect', { x: x + 3, y: y - 2, width: 11, height: 11, rx: 3, fill: 'var(--ink)' })); g.appendChild(svgEl('text', { class: 'gmark', x: x + 8.5, y: y + 6.6, 'text-anchor': 'middle' }, 'G')); }
         g.appendChild(svgEl('text', { class: 'deskn', x: x + 21, y: y + 50, 'text-anchor': 'middle' }, String(m.name).split(/\s+/)[0].slice(0, 8)));
         g.appendChild(svgEl('rect', { class: 'hl', x: x + 1, y: y - 3, width: 40, height: 58, rx: 6 }));
         if (pn) { g.appendChild(svgEl('circle', { class: 'bd', cx: x + 36, cy: y + 2, r: 8, fill: 'var(--bad)' })); g.appendChild(svgEl('text', { class: 'bdt sm', x: x + 36, y: y + 5.5, 'text-anchor': 'middle' }, pn > 99 ? '99+' : String(pn))); }
@@ -5568,11 +5678,17 @@
       b.appendChild(meta); b.addEventListener('click', go(w)); pp.appendChild(b);
     });
     var tm = $('team'); tm.textContent = '';
-    Object.keys(WHO).filter(function (k) { return !WHO[k].builtin && k !== 'cos'; }).sort(function (a, b) { var o = { pa: 0, cos: 1, ea: 2 }; return o[leadOf(a)] - o[leadOf(b)]; }).forEach(function (w) {
+    var lastFloor = '', lv0 = {}; FLOORS.forEach(function (f) { lv0[f.key] = f.level; });
+    Object.keys(WHO).filter(function (k) { return !WHO[k].builtin && k !== 'cos'; }).sort(function (a, b) { var o = { pa: 0, cos: 1, ea: 2 }; return lv0[WHO[a].floor] - lv0[WHO[b].floor] || o[leadOf(a)] - o[leadOf(b)]; }).forEach(function (w) {
+      var fk = WHO[w].floor, ff = floorBy(fk);
+      if (ff && fk !== lastFloor) { lastFloor = fk; var fh = el('h3', 'flhead'); fh.style.setProperty('--fc', 'var(--c' + ff.color + ')'); fh.appendChild(el('b', null, String(ff.level))); fh.appendChild(document.createTextNode(ff.name)); tm.appendChild(fh); }
       var m = WHO[w], st = stateOf(w), b = el('button', 'person small' + (view === w ? ' on' : '')); b.type = 'button'; tint(b, w);
       b.appendChild(faceOf(w));
       var meta = el('div', 'pmeta'); meta.appendChild(el('strong', null, m.name)); meta.appendChild(el('small', null, m.title));
-      meta.appendChild(el('span', 'pst ' + (m.status === 'building' ? 'waiting' : st === 'working' ? 'working' : ''), m.status === 'building' ? (m.waitsOn ? 'Waits on you' : 'Being built') : m.status === 'paused' ? 'Paused' : st === 'working' ? 'Working now' : WHO[leadOf(w)].name + '\u2019s team'));
+      var sd0 = standOf(w), chips = el('div', 'bchips');
+      if (sd0 === 'active') chips.appendChild(el('span', 'pst ' + (st === 'working' ? 'working' : ''), st === 'working' ? 'Working now' : WHO[leadOf(w)].name + '\u2019s team'));
+      else { chips.appendChild(standChip(w)); if (sd0 === 'building' && m.waitsOn) chips.appendChild(el('span', 'stand wait', 'Waits on you')); }
+      chips.appendChild(madeChip(w)); meta.appendChild(chips);
       b.appendChild(meta); b.addEventListener('click', go(w)); tm.appendChild(b);
     });
     // The empty chair: the way a new bot joins the team.
@@ -5583,7 +5699,7 @@
     hire.addEventListener('click', go('hire')); tm.appendChild(hire);
     var tl = $('tiles'); tl.textContent = '';
     var over = CU.todos.filter(function (t) { return num(t.due_date) && num(t.due_date) < Date.now(); }).length;
-    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['library', 'Library', 0, 'library'], ['tools', 'Tools', 0, 'grid'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org']].forEach(function (t) {
+    [['tray', 'Needs you', waitingTotal(), 'inbox'], ['hub', 'Activity hub', hubIssues(), 'pulse'], ['hanger', 'Hanger', hangerCount(), 'hanger'], ['score', 'Scorecard', 0, 'score'], ['library', 'Library', 0, 'library'], ['tools', 'Tools', 0, 'grid'], ['todos', 'To-dos', over, 'todos'], ['plan', 'Mission Control', MC.state === 'live' ? mcDue(3).length : 0, 'target'], ['log', 'Team log', issueCount(), 'log'], ['org', 'Org chart', 0, 'org'], ['floors', 'Building', 0, 'building']].forEach(function (t) {
       var b = ibtn('tile' + (view === t[0] ? ' on' : ''), t[3], t[1]); if (t[2]) b.appendChild(el('span', 'badge', t[2] > 99 ? '99+' : String(t[2])));
       b.addEventListener('click', go(t[0])); tl.appendChild(b);
     });
@@ -5602,7 +5718,7 @@
     if (shownView !== view) { body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter'); shownView = view; }
     sheet.className = 'sheet' + (view === 'pa' ? ' who-pa' : view === 'ea' ? ' who-ea' : ''); sheet.style.removeProperty('--me'); sheet.style.removeProperty('--me-soft');
     if (WHO[view]) { tint(sheet, view); viewAssistant(view, body); }
-    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else if (view === 'library') viewLibrary(body); else if (view === 'tools') viewTools(body); else viewLog(body);
+    else if (view === 'tray') viewTray(body); else if (view === 'item') viewItem(body); else if (view === 'todos') viewTodos(body); else if (view === 'hire') viewHire(body); else if (view === 'plan') viewMission(body); else if (view === 'org') viewOrg(body); else if (view === 'hub') viewHub(body); else if (view === 'hanger') viewHanger(body); else if (view === 'score') viewScore(body); else if (view === 'library') viewLibrary(body); else if (view === 'tools') viewTools(body); else if (view === 'floors') viewFloors(body); else viewLog(body);
   }
   /* ---------- the World layout (world.js, WORLD.md) ---------- */
   var WORLD = null, worldOn = false;
@@ -5618,16 +5734,21 @@
         return Object.keys(WHO).map(function (k) {
           var m = WHO[k];
           return { code: k, name: m.name, title: m.title, color: m.color || 0, voice: m.builtin ? 'female' : (m.voice || ''), tools: m.tools || [],
-            lead: m.builtin ? '' : (m.reportsTo === 'pa' ? 'pa' : 'ea'), status: m.status || 'active', sprite: (m.row && m.row.sprite) || null, platform: (m.row && PLATFORM[m.row.platform]) || '' };
+            lead: m.builtin ? '' : (m.reportsTo === 'pa' ? 'pa' : 'ea'), status: m.status || 'active', sprite: (m.row && m.row.sprite) || null, platform: (m.row && PLATFORM[m.row.platform]) || '',
+            floor: m.floor || lobbyKey(), stand: standOf(k), standLabel: standOf(k) === 'active' ? '' : STAND[standOf(k)], made: madeOf(k) };
         });
       },
+      /** The building's floors, lowest first, the buttons for them, and word of a ride. */
+      floors: function () { return FLOORS; },
+      floorBar: floorBar,
+      onFloor: setFloor,
       health: function () { try { return botHealth(); } catch (e) { return []; } },
       needs: function () { try { return needsYou(); } catch (e) { return []; } },
       events: function () { return HUB.events || []; },
       directives: function () { return HUB.directives || []; },
       talking: function (k) { return !!CONV[k]; },
       stateLabel: function (s) { return (BOTST[s] || [''])[0]; },
-      open: function (v) { var lb = /^library(?::(.+))?$/.exec(v); if (v === 'sync') pageSync(); else if (lb) openLibrary(lb[1] || ''); else openView(v); },
+      open: function (v) { var lb = /^library(?::(.+))?$/.exec(v); var fv = /^(hire|floors):(.+)$/.exec(v); if (v === 'sync') pageSync(); else if (lb) openLibrary(lb[1] || ''); else if (fv) { if (fv[1] === 'hire') { HIRE_FLOOR = fv[2]; HIRE_MODE = 'new'; } else FLOOR_OPEN = fv[2]; openView(fv[1]); } else openView(v); },
       /** The library's shelves for its room: names, colours and counts only, never a chat's title. */
       library: function () {
         var on = LIB.chats.filter(function (c) { return !c.hidden; }), st = LIB.study || {};
@@ -5686,11 +5807,13 @@
     if (!on && worldFullOn) worldFull(false);
     if (on && !WORLD) WORLD = window.MKCWorld.mount(worldApi(host));
     if (!WORLD) return;
-    if (on !== worldOn) { worldOn = on; WORLD.show(on); } else if (on) WORLD.sync();
+    if (on !== worldOn) { worldOn = on; WORLD.show(on, FLOOR); } else if (on) WORLD.sync();
   }
   /** Background refresh: never redraws under someone who is typing, talking or waiting on a reply. */
   async function refresh() {
     if (document.hidden) return;
+    // The team comes first: the lists below are filed by who is on it.
+    if (!busy && !REC) await loadStaff();
     await Promise.all([loadClickUp(), loadMission(), loadAudit(), loadHub(), loadActivity(), loadHanger(), loadRules(), loadScore(), loadBook(), loadSweeps(), loadMeetings(), loadLibrary()]);
     var a = document.activeElement;
     if (busy || REC || view === 'hire' || (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'))) return;

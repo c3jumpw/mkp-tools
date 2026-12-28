@@ -46,6 +46,8 @@
     v31 2026-12-24  The daily sync: the call card at the top, the leads' notes, the hub's panel, and the way to phone notifications.
     v32 2026-12-26  The library: shelves as book spines, chat rows with a colored edge, the shelf editor, and course cards.
     v33 2026-12-26  The library on a phone: bigger things to tap, a chat's buttons in even rows.
+    v34 2026-12-28  The building: the floor buttons, the marks for how someone stands (working, in test, being built,
+                    paused) and what runs them, the Building sheet, and floor headings on the Team layout.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -875,3 +877,44 @@ body.mail-on{overflow:hidden}
 /* On a phone: full-size things to tap, and a chat's buttons in even rows */
 @media(max-width:620px){.libpanel .btn.sm,.libfilters input,.libfilters select,.lredit .hf input,.lredit .hf select,.libform input,.libform select,.lrname,.lrmore,.shelfrow .more,.shelfdot,.librow>.linkbtn{min-height:44px}.lrmore,.shelfdot{width:44px}
 .lredit .gacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.lredit .gacts .btn{justify-content:center;text-align:center;padding:8px}.libacts{display:grid;grid-template-columns:1fr 1fr}.libacts .btn{justify-content:center}}
+
+/* v34 The building: floor buttons, how someone stands, what runs them, the Building sheet, floors on the Team layout */
+.floorbar{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:6px;margin:0 0 10px}
+.fl{--fc:var(--c1);position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:4px 6px;border:0;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:inset 0 -3px 0 var(--fc),0 1px 0 rgba(20,25,40,.12);font:600 13px/1.1 var(--body);cursor:pointer;touch-action:manipulation}
+.fl b{font:800 17px/1 var(--display);color:var(--fc)}
+.fl .fln{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl small{font:600 11px/1 var(--mono);color:var(--muted)}
+.fl i{position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--warn)}.fl i.bad{background:var(--bad)}
+.fl.on{background:var(--fc);color:var(--card)}.fl.on b,.fl.on small{color:inherit}
+.fl:focus-visible,.bperson:focus-visible,.bopen:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+@media (max-width:520px){.floorbar{gap:4px}.fl{flex-direction:column;gap:2px;font-size:11px;padding:6px 2px 7px;min-height:50px}.fl small{display:none}}
+body.wfull-on .stage.wfull .floorbar{flex:none}
+.wmenu .wfl{display:block;padding:8px 8px 2px;font:600 11px var(--mono);color:var(--muted)}
+.stand,.made{display:inline-flex;align-items:center;gap:5px;font-size:11px;line-height:1.5;font-weight:600;border-radius:999px;padding:1px 8px;border:1px solid var(--line);white-space:nowrap}
+.stand::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.stand.active{color:var(--good);border-color:var(--good)}
+.stand.test{color:var(--c5);border-color:var(--c5);background:var(--c5s)}.stand.test::before{border-radius:2px;transform:rotate(45deg)}
+.stand.building{color:var(--warn);border-color:var(--warn);border-style:dashed}.stand.building::before{border-radius:0;width:0;height:0;background:none;border:4px solid transparent;border-bottom:7px solid currentColor;border-top:0}
+.stand.paused{color:var(--muted)}.stand.paused::before{border-radius:0;width:6px;height:8px;background:linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px)}
+.stand.wait{color:var(--warn);border-color:var(--warn)}
+.made{color:var(--muted)}.made.grok{background:var(--ink);border-color:var(--ink);color:var(--card)}.made.tool{border-style:dashed}
+.standkey{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}.standkey b{font:600 11px var(--mono)}
+.bchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.person.small .bchips{margin-top:3px}.person.small .bchips .pst{margin-top:0}
+.bldg{display:flex;flex-direction:column;border:2px solid var(--line);border-radius:14px 14px 6px 6px;overflow:hidden}
+.bfloor{--fc:var(--c1);padding:12px 12px 10px;border-left:6px solid var(--fc);background:var(--card);min-width:0}
+.bfloor + .bfloor{border-top:2px solid var(--line)}
+.bfloor.here{background:var(--paper)}
+.bhead{display:flex;align-items:flex-start;gap:10px}
+.bnum{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--fc);color:var(--card);font:800 17px/1 var(--display)}
+.bt{display:flex;flex-direction:column;min-width:0;flex:1}.bt strong{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.bt small{font-size:12.5px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+.bpeople{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:6px}
+.bperson{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.bperson .face{width:34px;height:34px;flex:none;border-radius:50%;background:var(--me-soft,var(--paper));overflow:hidden;display:grid;place-items:center}
+.bperson .face svg,.bperson .face canvas{width:100%;display:block}
+.bperson .bchips{justify-content:flex-end;max-width:46%}
+.bopen{display:inline-flex;align-items:center;gap:6px;margin-top:8px;min-height:40px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--muted);padding:6px 12px;font:600 13px var(--body);cursor:pointer}
+.bopen svg{width:15px;height:15px}
+.flhead{--fc:var(--c1);grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:8px 0 0;font:700 14px/1.2 var(--body);color:var(--ink)}
+.flhead b{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--fc);color:var(--card);font:800 14px/1 var(--display)}
+.gmark{font:800 8.5px var(--body);fill:var(--card)}

@@ -20,6 +20,7 @@
     v17 2026-12-24  Rule 7: meetings follow WORLD.md §18 and are only ever real ones.
     v18 2026-12-24  Rule 2c: the CRM is in MKC Core; the office makes no accounts.
     v19 2026-12-26  Rule 2e: the library and the study shelf.
+    v20 2026-12-28  Rule 2f: the building.
 -->
 
 # Working on MKC office
@@ -180,6 +181,15 @@ title and `private` on. A directive about a note names its number only.
 My PD's `pdl_*` tables have no policies on purpose. The office reads them only
 through `office_study_shelf()`; a new field there is a widening, and it never
 returns lesson text, questions, answers or personal notes.
+
+## 2f. The building
+
+Floors are rows in `office_floors`; never write a floor into a layout. Who sits
+where comes from `floorOf()` in `app.js`, and how someone stands and what runs
+them from `standOf()` and `madeOf()`: every layout uses those three, so they
+always agree. `in_test` is a mark, not a permission: it never widens what a
+member may do. A new front room is a new look: add it to `LOOKSET` in
+`world.js`, to the `look` check in a named migration, and to WORLD.md §20.
 
 ## 3. Commenting and versioning (the owner's standard)
 

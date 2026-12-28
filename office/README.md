@@ -46,6 +46,7 @@
     v43 2026-12-26  The library: AI chats on labeled shelves and a Studies tab for My PD (app.js v46, world.js v12, app.css v32, WORLD.md v12; migration office_library).
     v44 2026-12-26  Tools can also come from the routing map: a row of kind tool-<key> (app.js v47).
     v45 2026-12-26  The library's phone layout: an opened chat fits the screen (app.js v48, app.css v33).
+    v46 2026-12-28  The building: a floor for each kind of work, a lift, the Building sheet, In test (app.js v49, world.js v13, app.css v34, WORLD.md v13; migration office_floors).
 -->
 # Office MKP
 
@@ -62,6 +63,34 @@ kept in Supabase so the team remembers it.
   Other, no build step. Server functions are the files in `api/`.
 - **Data:** Supabase project `mkp-tools` (`gnhrdsndmjswkmcmoamr`), tables
   `office_*`. Sign-in is the shared mkp-tools account.
+
+## The building
+
+The office is a building with a floor for each kind of work: Lobby and
+operations, Revenue, Attention and media, Client delivery, and Tech. The floors
+are rows in `office_floors`, not code.
+
+- **Who sits where.** `office_staff.floor` names a member's floor. When it is
+  empty the office takes the first floor (lowest level) one of whose `words` is
+  in the member's title, else the lobby. Pia and Sloane always sit in the lobby.
+  The team is read again with every refresh (90 seconds), so a new row gets its
+  desk without a reload or a code change.
+- **Desks.** A floor shows open desks up to its `desks` number, always one at
+  least, and adds rows as it fills. An open desk opens the hiring desk with that
+  floor chosen.
+- **Moving.** In the World: the floor buttons over the screen, the lift, PageUp
+  and PageDown, or Start, Floors. In the Office layout: the same buttons. The
+  Team layout groups the cards by floor. The device remembers the floor.
+- **How someone stands.** Working, In test, Being built or Paused, in words on
+  every card and by the nameplate's color in the World. In test is
+  `office_staff.in_test`: the member drafts and saves only. Paused wins over it.
+- **What runs them.** Claude, Grok or another tool, from `platform`: a chip on
+  the cards, a C, G or T on the desk.
+- **The Building sheet** (the Building tile, a floor's board, the lift) lists
+  every floor from the top down with who sits there and how many desks are open.
+- **A new floor** is one row with look `plain`. The looks `revenue`, `media`,
+  `delivery` and `tech` choose what stands in the front room; `lobby` is the
+  floor with the offices, boardrooms, records room, front desk and library.
 
 ## Layout
 
@@ -143,8 +172,7 @@ whom, where each one runs, and who is still being built), so a new hire
 shows up on its own. A member that waits on MK says so in plain words on
 its card (`office_staff.waits_on`, also on its popup and its Setup tab, and
 editable in Edit profile). Tap anyone to open their desk. Its last
-line counts the seats and names the next office stage (room 8, bigger
-room 12, sections 20, floors 40), which Sloane raises in her morning brief.
+line counts the seats and the floors, and opens the Building sheet.
 
 The org chart also carries the **run sheet**: every member's runs for a day
 (today by default, or any of the next six), with the time, what the run does
@@ -216,7 +244,7 @@ After adding or changing one, redeploy the project.
 All tables are in `public`, prefixed `office_`, with the "own rows" policy
 and `anon` revoked. Migrations: `office_app_tables`, `office_staff_registry`,
 `office_actions_review`, `office_staff_sync`, `office_ops_v2`, `office_team_hub`,
-`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). `office_sources` and `office_sweeps` (once approved, migration `office_sweeps`) keep the two leads in step: a source is one place to check, with its `lane` (`work` for Sloane, `personal` for Pia), `how`, and `max_hours` it may go unchecked; a sweep is one check of a lane. `office_sweep_start(user, lane)` gives the time since the lane's last sweep, its sources, what the office recorded since then and the other lead's last sweep; `office_log_sweep()` closes it, and refuses a source that is not on the lane's list. MKC Core's side of the feed is `core.office_changes(since, lane)` (jtg-tools `frontrow-manager/sql/035`). `office_meetings` (once approved, migration `office_meetings`) holds the daily sync: one row per weekday with its time, each lead's lines (`agenda`, keyed `pa` and `ea`), how many things waited on MK, and when he joined or passed; the leads write it with `office_sync_note()`, and the time comes from `office_settings` (`data.sync`). Bots read `office_sources` and never change it. `office_library_labels`, `office_library_chats` and `office_library_notes` (migration `office_library`) hold the library; see The library. Their SQL is kept in `migrations/` for
+`office_bot_loop`, `office_activity_hub`, `office_staff_retired`, `office_hanger`, `office_bridge_run`, `office_rules`, `office_needs_you`, and (once approved) `office_lead_rows`, which lets Pia (`pa`) and Sloane (`ea`) each keep one profile row in `office_staff`: the row fills in their built-in seats and never adds a desk, and `office_bot_health()` counts them once. `office_scorecard` (once approved) holds the JTG Friday scorecard: one row per week (the Friday it closes) and metric (`leads_added`, `followups_sent`, `deals_moved`, `posts_out`, `invoices_paid`, `approved_unedited`), with the value, what was due, the source in one line and the bot that logged it; bots write it with `office_log_score()`, and the Scorecard tile reads it with Sloane's midday sweeps (their `waiting` count is Needs you at noon). `office_action_book` (once approved, migration `office_playbook`) is the action book: one row per action with its `owner` and `fallback` (a bot's code, or `mk`, `duet`, `builder`), `channel`, `mode` (`does`, `drafts`, `builder`, `mk`), `how`, four flags (`needs_login`, `sensitive`, `needs_desktop`, `unattended`) and its dispatch `label`; `office_dispatch` is the label lookup (label, who runs it, where it is filed). MK keeps both in the Hanger's Action book; bots read them and never change them. The label goes on the MKC Core item as a tag (`core.office_file`'s `p_tags`, jtg-tools `frontrow-manager/sql/029`). `office_sources` and `office_sweeps` (once approved, migration `office_sweeps`) keep the two leads in step: a source is one place to check, with its `lane` (`work` for Sloane, `personal` for Pia), `how`, and `max_hours` it may go unchecked; a sweep is one check of a lane. `office_sweep_start(user, lane)` gives the time since the lane's last sweep, its sources, what the office recorded since then and the other lead's last sweep; `office_log_sweep()` closes it, and refuses a source that is not on the lane's list. MKC Core's side of the feed is `core.office_changes(since, lane)` (jtg-tools `frontrow-manager/sql/035`). `office_meetings` (once approved, migration `office_meetings`) holds the daily sync: one row per weekday with its time, each lead's lines (`agenda`, keyed `pa` and `ea`), how many things waited on MK, and when he joined or passed; the leads write it with `office_sync_note()`, and the time comes from `office_settings` (`data.sync`). Bots read `office_sources` and never change it. `office_library_labels`, `office_library_chats` and `office_library_notes` (migration `office_library`) hold the library; see The library. `office_floors`, `office_staff.floor` and `office_staff.in_test` (migration `office_floors`) hold the building; see The building. Their SQL is kept in `migrations/` for
 review before it is applied.
 
 | Table | Holds |
