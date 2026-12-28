@@ -169,6 +169,7 @@ details summary{cursor:pointer;font-weight:600;margin:14px 0 6px;color:var(--mut
 .docard .doline{white-space:pre-wrap}.docard .dowhy,.docard .donote{color:var(--muted);font-size:14px}.docard .dowarn{color:var(--warn);font-size:14px}
 .docard.is-done .donote{color:var(--good)}.docard.is-failed .donote,.docard.is-unsure .donote{color:var(--warn)}
 .docard .doacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+@media (max-width:520px){.docard{width:100%}}
 .ask{display:flex;gap:8px;margin-top:8px}
 .ask input{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
 .mic{min-width:74px;background:var(--me);color:var(--card);border-color:var(--me)}
