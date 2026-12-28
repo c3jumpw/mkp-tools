@@ -1,0 +1,35 @@
+# Throwaway branch only: tries PingPath with invented people and saves pictures. Never merge.
+name: PingPath pictures
+on:
+  push:
+    branches: [pingpath-birthdays-pictures]
+permissions:
+  contents: write
+jobs:
+  try:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build with a stand-in database
+        working-directory: pingpath
+        env: { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321", NEXT_PUBLIC_SUPABASE_ANON_KEY: sample }
+        run: npm ci && npm test && npm run build
+      - name: Browser
+        working-directory: pingpath-e2e
+        run: npm init -y >/dev/null && npm i playwright && npx playwright install --with-deps chromium
+      - name: Try it
+        env: { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321", NEXT_PUBLIC_SUPABASE_ANON_KEY: sample }
+        run: |
+          (cd pingpath-e2e && node mock.mjs > mock.log 2>&1 &)
+          (cd pingpath && npx next start > ../pingpath-e2e/app.log 2>&1 &)
+          sleep 6
+          cd pingpath-e2e && rm -rf pictures && timeout 400 node run.mjs 2>&1 | tee run.log || true
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f pingpath-e2e/pictures pingpath-e2e/*.log && git commit -qm "Pictures [skip ci]" && git push
