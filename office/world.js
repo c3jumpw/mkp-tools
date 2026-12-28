@@ -507,7 +507,8 @@
     if (W.dialog) endTalk();
     W.pending = null; W.queued = null; W.target = null; W.held = null; W.keysDown = []; W.floor = k; W.sig = ''; W.room = ''; W.arrive = true; W.boxSet = false;
     sync(); saveSpot(); fit();
-    var f = floorHere(); W.room = roomOf(W.me.tx, W.me.ty); banner(floorTitle(f)); showFacing();
+    var f = floorHere(), n = peopleOn(f.key).length, o = W.objs.filter(function (x) { return x.spare; }).length; W.room = roomOf(W.me.tx, W.me.ty); banner(floorTitle(f));
+    say(f.level + ' ' + f.name, n + (n === 1 ? ' person sits' : ' people sit') + ' here and ' + o + (o === 1 ? ' desk is' : ' desks are') + ' open. Tap a desk, or walk with ' + (W.full ? 'the arrow keys.' : 'the pad.'), '');
     if (W.api.onFloor) W.api.onFloor(k);
   }
   /** Ride to a floor: the doors close, the floor changes, the doors open. Instant under reduced motion. then() runs once MK is out. */
