@@ -102,6 +102,11 @@
                     Meetings stay in the lobby's boardrooms, so people from other floors ride the lift to them. A desk
                     shows how its owner stands (plate: paper working, blue in test, amber being built, gray paused; a
                     flask or a cone) and what runs it (a C for Claude, a G for Grok). Everything new is original art.
+    v14 2026-12-28  A real lift ride and the cutaway (MK, Dec 28). The doors close, the floors go by in their windows with
+                    the number over them, and the doors open: about six tenths of a second for one floor. It never
+                    blocks: another floor turns the car around, and a tap or a key ends the ride and counts. The Office
+                    layout has the same ride (MKCWorld.ride). C, the All button, the lift or the Start menu opens the
+                    cutaway, every floor at once, which app.js builds from MKCWorld.seat() and MKCWorld.car().
 */
 (function () {
   'use strict';
@@ -120,9 +125,9 @@
   var DIRKEY = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3, s: 0, w: 1, a: 2, d: 3, S: 0, W: 1, A: 2, D: 3 };
   var KEYS = [['Arrows or WASD', 'walk; hold to keep walking'], ['Shift', 'run'], ['Enter, Space or E', 'A: open, talk, choose'],
     ['B or Q', 'B: Needs you; closes a talk or the menu'], ['1, 2, 3', 'pick a choice in a talk'], ['M', 'the Start menu'], ['G', 'go to a person'],
-    ['N', 'the map'], ['PgUp, PgDn', 'one floor up or down'], ['P', 'Mail day: page Pia'], ['J', 'the daily sync: walk into the small boardroom'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
+    ['N', 'the map'], ['PgUp, PgDn', 'one floor up or down'], ['C', 'all floors at once'], ['P', 'Mail day: page Pia'], ['J', 'the daily sync: walk into the small boardroom'], ['L', 'office lights: on, or by the hour'], ['F', 'full screen, on or off'], ['+ and -', 'zoom, in full screen'], ['Esc', 'leave full screen'], ['?', 'this list']];
   var BUTTONS = [['Pad', 'walk; the first press turns MK, holding walks on'], ['A', 'open what MK faces, talk, or press the dark choice'],
-    ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'], ['Floors', 'the buttons over the screen, or the lift: ride to another floor'], ['Envelope', 'Mail day: page Pia, who brings what waits on you as cards'],
+    ['B', 'Needs you; closes a talk or the menu'], ['Tap', 'walk to a spot and open what is there'], ['Map', 'show or hide the whole floor; tap it to walk there'], ['Floors', 'the buttons over the screen, or the lift: ride to another floor. All shows every floor at once'], ['Envelope', 'Mail day: page Pia, who brings what waits on you as cards'],
     ['Full screen', 'fill the screen, with the sheet beside the World'], ['Start', 'the menu: Needs you, Go to, the lists, My look, the map, controls']];
   var LOOKS = { skin: SKIN, hair: HAIR, style: ['short', 'long', 'tail', 'cap'], shirt: ['#2b3757', '#5b5bd6', '#0b8580', '#c93a72', '#3a7d2c', '#b0660b', '#8a5a2b', '#3a3a44', '#8b2a2a'] };
   var DONE = /^(ok|nothing|reported)$/;
@@ -511,46 +516,98 @@
     say(f.level + ' ' + f.name, n + (n === 1 ? ' person sits' : ' people sit') + ' here and ' + o + (o === 1 ? ' desk is' : ' desks are') + ' open. Tap a desk, or walk with ' + (W.full ? 'the arrow keys.' : 'the pad.'), '');
     if (W.api.onFloor) W.api.onFloor(k);
   }
-  /** Ride to a floor: the doors close, the floor changes, the doors open. Instant under reduced motion. then() runs once MK is out. */
+  /**
+   * The ride, for the World and the Office layout alike (WORLD.md §20): the doors close, the car passes the floors on
+   * the way, the doors open. d.k is how far the doors are shut (0 to 1), d.pos where the car is, counted in floors.
+   * It never blocks: another floor pressed on the way turns the same car around, and rideSkip() ends it at once.
+   */
+  var CLOSE = 170, OPEN = 200; // ms for the doors
+  function rideNew(list, from, to) { return { list: list, pos: from, from: from, to: to, k: 0, step: 'close', last: performance.now(), per: ridePer(to - from) }; }
+  /** ms for each floor passed: 230 for one floor, 60 more for each floor after it. */
+  function ridePer(n) { n = Math.abs(n) || 1; return (170 + 60 * n) / n; }
+  /** Send the car somewhere else, from wherever it is. */
+  function rideTurn(d, to) { d.to = to; d.per = ridePer(to - d.pos); if (d.step !== 'ride') d.step = 'close'; }
+  /** One step on: 'there' once, when the car stands at its floor with the doors shut; 'done' when they are open. */
+  function rideStep(d, now) {
+    var dt = Math.max(0, Math.min(200, now - d.last)); d.last = now;
+    if (d.step === 'close') { d.k = Math.min(1, d.k + dt / CLOSE); if (d.k >= 1) d.step = 'ride'; return ''; }
+    if (d.step === 'ride') {
+      var left = d.to - d.pos, go = dt / d.per;
+      if (Math.abs(left) > go) { d.pos += left < 0 ? -go : go; return ''; }
+      d.pos = d.to; d.step = 'open'; return 'there';
+    }
+    d.k = Math.max(0, d.k - dt / OPEN); return d.k <= 0 ? 'done' : '';
+  }
+  /** Inside the lift: two steel doors with a window each, the floors going by, the number over the doors, MK from behind. */
+  function drawRide(c, P, vw, vh, d, sheet) {
+    var w = Math.ceil(vw / 2 * d.k), up = d.to > d.pos || (d.to === d.pos && d.to >= d.from); if (w <= 0) return;
+    var ww = Math.max(10, Math.min(26, Math.round(vw / 9))), wh = Math.round(vh * 0.42), wy = Math.round(vh * 0.3);
+    [[w - vw / 2, 1], [vw - w, -1]].forEach(function (q) {
+      var x = Math.floor(q[0]), pw = Math.ceil(vw / 2), wx = x + Math.round((pw - ww) / 2);
+      r(c, P.metal, x, 0, pw, vh); for (var y = 6; y < vh; y += 12) r(c, shade(P.metal, 0.1), x, y, pw, 1);
+      r(c, P.metalL, q[1] > 0 ? x + pw - 3 : x, 0, 3, vh); r(c, P.line, q[1] > 0 ? x + pw - 1 : x, 0, 1, vh);
+      // the window: each floor in its own colour, a dark slab between two floors
+      r(c, P.line, wx - 2, wy - 2, ww + 4, wh + 4); r(c, P.metalD, wx - 1, wy - 1, ww + 2, wh + 2);
+      c.save(); c.beginPath(); c.rect(wx, wy, ww, wh); c.clip(); r(c, P.dark, wx, wy, ww, wh);
+      d.list.forEach(function (f, i) {
+        var y0 = Math.round(wy + (d.pos - i) * wh), b = P['c' + f.color] || P.metal;
+        if (y0 > wy + wh || y0 + wh < wy) return;
+        r(c, mix(b, '#ffffff', P.scheme === 'dark' ? 0.12 : 0.5), wx, y0 + 4, ww, wh - 8); r(c, mix(b, '#ffffff', 0.72), wx, y0 + 4, ww, 3);
+        r(c, P.woodL, wx, y0 + wh - 8, ww, 4); r(c, P.line, wx, y0 + wh - 4, ww, 4); r(c, P.line, wx, y0, ww, 4);
+        var n = String(f.level); text(c, n, wx + Math.round((ww - n.length * 4 + 1) / 2), y0 + Math.round(wh / 2) - 3, P.line);
+      });
+      c.restore(); r(c, 'rgba(255,255,255,.35)', wx + 1, wy, 2, wh);
+    });
+    if (d.k < 1) return;
+    var f = d.list[Math.max(0, Math.min(d.list.length - 1, Math.round(d.pos)))], num = String(f.level), nm = floorTitle(f).slice(num.length + 1), tw = Math.max(nm.length * 4 - 1, 30) + 12, x0 = Math.round((vw - tw) / 2), h0 = Math.max(2, Math.round(vh * 0.07));
+    r(c, P.line, x0 - 1, h0 - 1, tw + 2, 28); r(c, P.dark, x0, h0, tw, 26); r(c, shade(P.dark, 0.25), x0, h0, tw, 1);
+    big(c, num, Math.round(vw / 2 - num.length * 6 + 1) + 5, h0 + 3, P.amber, 3);
+    var ax = Math.round(vw / 2) - 11, ay = h0 + 7, k; for (k = 0; k < 4; k++) r(c, P.amber, ax + 3 - k, up ? ay + k : ay + 6 - k, 1 + 2 * k, 1);
+    r(c, P.amber, ax + 2, up ? ay + 4 : ay, 3, 3); text(c, nm, Math.round((vw - nm.length * 4 + 1) / 2), h0 + 19, P.amber);
+    if (sheet) { var mw = T * 2, mh = PH * 2, my = vh - mh + 4; if (my > wy + wh - 26) c.drawImage(sheet, 0, PH, T, PH, Math.round(vw / 2 - mw / 2), my, mw, mh); }
+  }
+  /** The 3x5 letters, k times as large. */
+  function big(c, s, x, y, col, k) { c.fillStyle = col; for (var i = 0; i < s.length; i++) { var g = FONT[s[i]] || FONT[' ']; for (var q = 0; q < 15; q++) if (g[q] === '1') c.fillRect(x + (i * 4 + q % 3) * k, y + ((q / 3) | 0) * k, k, k); } }
+  /** Ride to a floor. Instant under reduced motion. then() runs once MK is out; a new floor pressed on the way drops it. */
   function goFloor(k, then) {
-    var f = floorBy(k); if (!f || W.ride) return;
+    var f = floorBy(k); if (!f) return;
     if (W.scene) { mailSkip(); return; }
     if (W.menuOn) menu(false);
-    if (k === W.floor) { banner(floorTitle(f)); if (then) then(); else if (W.quick) draw(performance.now()); return; }
+    var all = floorsNow(), at = all.indexOf(f), d = W.ride;
+    if (k === W.floor && (!d || d.step === 'open')) { banner(floorTitle(f)); if (d) d.then = null; if (then) then(); else if (W.quick) draw(performance.now()); return; }
     buzz();
-    if (W.quick || !W.on || document.hidden || W.visible === false) { land(k); if (then) then(); return; }
+    if (W.quick || !W.on || document.hidden || W.visible === false) { W.ride = null; if (k !== W.floor) land(k); updateFloors(); if (then) then(); return; }
     if (W.dialog) endTalk();
-    W.me.path = []; W.held = null; W.queued = null; W.ride = { to: f, up: f.level > floorHere().level, at: performance.now(), step: 'close', then: then };
+    W.me.path = []; W.held = null; W.queued = null; W.pending = null;
+    if (d) rideTurn(d, at); else W.ride = d = rideNew(all, all.indexOf(floorHere()), at);
+    d.key = k; d.then = then;
     updateFloors(); kick();
   }
-  var DOORS = 260; // ms for the doors to close, and again to open
   function rideTick(now) {
     var d = W.ride; if (!d) return;
-    if (d.step === 'close' && now - d.at >= DOORS + 120) { d.step = 'open'; d.at = now; land(d.to.key); }
-    else if (d.step === 'open' && now - d.at >= DOORS) { W.ride = null; if (d.then) d.then(); }
+    var ev = rideStep(d, now);
+    if (ev === 'there') { if (d.key !== W.floor) land(d.key); d.last = performance.now(); } // the time it takes to lay out the floor is not the doors'
+    else if (ev === 'done') rideSkip();
   }
-  /** The lift's doors over the screen while MK rides: two steel panels and the floor's number. */
-  function drawDoors(c, vw, vh, now) {
-    var d = W.ride, P = W.P, f = Math.min(1, (now - d.at) / DOORS), k = d.step === 'close' ? f : 1 - f, w = Math.ceil(vw / 2 * k);
-    if (w <= 0) return;
-    [[0, 1], [vw - w, -1]].forEach(function (q) { r(c, P.metal, q[0], 0, w, vh); for (var y = 6; y < vh; y += 12) r(c, shade(P.metal, 0.12), q[0], y, w, 1); r(c, P.metalL, q[1] > 0 ? w - 3 : vw - w, 0, 3, vh); r(c, P.line, q[1] > 0 ? w - 1 : vw - w, 0, 1, vh); });
-    if (k > 0.9) { var s = (d.up ? 'UP ' : 'DOWN ') + 'TO ' + floorTitle(d.to), tw = s.length * 4 - 1, x = Math.round((vw - tw) / 2), y0 = Math.round(vh / 2) - 6; r(c, P.line, x - 6, y0, tw + 12, 13); r(c, P.dark, x - 5, y0 + 1, tw + 10, 11); text(c, s, x, y0 + 4, P.amber); }
-  }
+  /** End the ride now: MK is on the floor he pressed, and what he wanted there happens. A tap or a key does this. */
+  function rideSkip() { var d = W.ride; if (!d) return; W.ride = null; if (d.key !== W.floor) land(d.key); updateFloors(); if (d.then) d.then(); }
   /** The lift's talk: a button for every other floor, the next one up first. */
   function liftAt() {
     var here = floorHere(), all = floorsNow(), i = all.map(function (f) { return f.key; }).indexOf(here.key), rest = all.slice(i + 1).concat(all.slice(0, i));
     say('Lift', 'You are on floor ' + here.level + ', ' + here.name + '. ' + (rest.length ? 'Where to?' : 'This is the only floor.'), '');
     W.dialog = 'lift';
     choices(rest.map(function (f) { return { label: f.level + ' ' + f.name, icon: f.level > here.level ? 'chevU' : 'chevD', fn: function () { endTalk(); goFloor(f.key); } }; })
-      .concat([{ label: 'Who sits where', icon: 'building', fn: function () { endTalk(); W.api.open('floors'); showFacing(); } }, { label: 'Close', icon: 'x', fn: function () { endTalk(); showFacing(); } }]));
+      .concat([{ label: 'All floors at once', icon: 'layers', fn: function () { cutaway(); } }, { label: 'Close', icon: 'x', fn: function () { endTalk(); showFacing(); } }]));
     if (W.quick) draw(performance.now());
   }
-  /** One floor up (1) or down (-1), for the keys. */
-  function stepFloor(n) { var all = floorsNow(), i = all.map(function (f) { return f.key; }).indexOf(W.floor), f = all[i + n]; if (f) goFloor(f.key); else banner(n > 0 ? 'TOP FLOOR' : 'GROUND FLOOR'); }
+  /** One floor up (1) or down (-1), for the keys; pressed again on the way, one floor further. */
+  function stepFloor(n) { var all = floorsNow(), i = all.map(function (f) { return f.key; }).indexOf(W.ride ? W.ride.key : W.floor), f = all[i + n]; if (f) goFloor(f.key); else banner(n > 0 ? 'TOP FLOOR' : 'GROUND FLOOR'); }
   /** Do something with a person wherever they sit: ride to their floor first when it is another one. */
-  function toPerson(a, fn) { if (!a) return; if (a.floor === W.floor) { fn(a); return; } goFloor(a.floor, function () { fn(W.byCode[a.code]); }); }
+  function toPerson(a, fn) { if (!a) return; if (a.floor === W.floor && !W.ride) { fn(a); return; } goFloor(a.floor, function () { fn(W.byCode[a.code]); }); }
+  /** Every floor at once, cut open like a doll's house: app.js shows it in the World's place. */
+  function cutaway() { if (W.ride) rideSkip(); if (W.menuOn) menu(false); if (W.dialog) endTalk(); if (W.api.cutaway) W.api.cutaway(); }
   /** The floor buttons over the screen (app.js draws them; the same ones top the Office layout). */
-  function updateFloors() { if (W.floorBar && W.api.floorBar) W.api.floorBar(W.floorBar, W.ride ? W.ride.to.key : W.floor, function (k) { goFloor(k); W.cv.focus({ preventScroll: true }); }); }
+  function updateFloors() { if (W.floorBar && W.api.floorBar) W.api.floorBar(W.floorBar, W.ride ? W.ride.key : W.floor, function (k) { if (k === '*') { cutaway(); return; } goFloor(k); W.cv.focus({ preventScroll: true }); }); }
 
   function add(id, kind, x, y, w, h, o) { var ob = Object.assign({ id: id, kind: kind, x: x, y: y, w: w || 1, h: h || 1, solid: true }, o || {}); W.objs.push(ob); return ob; }
   function addLift() { add('lift', 'lift', W.map.lift[0], W.map.lift[1], 2, 1, { wall: true, label: 'Lift', hint: 'A rides to another floor.' }); }
@@ -1195,6 +1252,7 @@
   function draw(now) {
     if (!W || !W.ctx) return;
     var c = W.ctx, cam = camera(), vw = W.cols * T, vh = W.rows * T, list = [];
+    if (W.ride && W.ride.k >= 1) { drawRide(c, W.P, vw, vh, W.ride, W.me.sheet); return; } // nothing of the floor shows behind shut doors
     c.clearRect(0, 0, vw, vh);
     c.drawImage(W.bg, cam.x, cam.y, vw, vh, 0, 0, vw, vh);
     W.objs.forEach(function (ob) {
@@ -1220,7 +1278,7 @@
       if (age > 1900 && !W.quick) W.banner = null;
       else { var bt = W.banner.text, bw = bt.length * 4 + 7, sl = W.quick ? 0 : Math.max(0, 12 - Math.floor(age / 12)) + (age > 1700 ? Math.floor((age - 1700) / 12) : 0); r(c, W.P.line, 3, 3 - sl, bw + 2, 12); r(c, W.P.paper, 4, 4 - sl, bw, 10); r(c, W.P.line, 5, 5 - sl, bw - 2, 8); text(c, bt, 8, 7 - sl, W.P.paper); }
     }
-    if (W.ride) drawDoors(c, vw, vh, now);
+    if (W.ride) drawRide(c, W.P, vw, vh, W.ride, W.me.sheet);
   }
   /** A run that finished: a small card in the top-left corner for four seconds (still under reduced motion). */
   function drawCard(c, vw, now) {
@@ -1407,7 +1465,7 @@
   }
   /** Walk MK next to a thing, then open it. */
   function goUse(th) {
-    if (W.ride) return;
+    if (W.ride) rideSkip();
     var me = W.me, avoid = {}; bodies().forEach(function (a) { avoid[a.ty * W.map.w + a.tx] = true; });
     if (th.tiles.some(function (p) { return Math.abs(p[0] - me.tx) + Math.abs(p[1] - me.ty) === 1; }) && !me.path.length) { faceToward(me, th.tiles); use(th); return; }
     var goals = standFor(th.tiles, avoid), p = goals.length ? route(me.tx, me.ty, goalMap(goals), avoid) : null;
@@ -1430,21 +1488,21 @@
   }
   /** A press on the pad or an arrow key: the first press turns MK, the next ones walk. */
   function stepMe(d) {
-    if (W.ride) return;
+    if (W.ride) rideSkip();
     if (W.scene) { mailSkip(); return; }
     var me = W.me; if (me.path.length) { W.queued = d; return; }
     if (me.dir !== d) { me.dir = d; showFacing(); if (W.quick) draw(performance.now()); return; }
     tryStep(d);
   }
   function pressA() {
-    if (W.ride) return;
+    if (W.ride) rideSkip();
     if (W.scene) { mailSkip(); return; }
     buzz();
     if (W.dialog) { var f = W.box.c.querySelector('button'); if (f) f.click(); return; }
     var th = facing(); if (th) use(th); else say('Nothing here', 'Face a desk, a person or a sign, then press ' + (W.full ? 'Enter' : 'A') + '.', '');
   }
   function pressB() {
-    if (W.ride) return;
+    if (W.ride) rideSkip();
     if (W.scene) { mailSkip(); return; }
     buzz();
     if (W.menuOn) { menu(false); return; }
@@ -1502,7 +1560,7 @@
     }
     // Full speed only while someone walks; otherwise about 8 frames a second, enough for typing and blinking.
     var moving = !!((W.scene && W.scene.step !== 'hold') || W.ride || W.held || W.queued != null || me.path.length || W.bots.some(function (a) { return a.path && a.path.length; }));
-    if (now - (W.drawn || 0) >= (moving ? 33 : 120)) { W.drawn = now; draw(now); }
+    if (now - (W.drawn || 0) >= (W.ride ? 15 : moving ? 33 : 120)) { W.drawn = now; draw(now); }
     if (moving) W.raf = requestAnimationFrame(frame);
     else W.timer = setTimeout(function () { W.timer = 0; if (W.on && !W.raf) W.raf = requestAnimationFrame(frame); }, 120);
   }
@@ -1798,6 +1856,7 @@
     } else if (page === 'floors') {
       m.appendChild(Object.assign(document.createElement('strong'), { textContent: 'Floors' }));
       floorsNow().slice().reverse().forEach(function (f) { var b = add(f.key === W.floor ? 'check' : f.level > floorHere().level ? 'chevU' : 'chevD', f.level + ' ' + f.name + ' (' + peopleOn(f.key).length + ')', function () { menu(false); goFloor(f.key); }); if (f.key === W.floor) b.setAttribute('aria-current', 'true'); });
+      add('layers', 'All floors at once', function () { cutaway(); });
       add('building', 'Who sits where', function () { menu(false); W.api.open('floors'); });
       add('chevL', 'Back', function () { menu(true); }, 'wback');
     } else if (page === 'look') {
@@ -1882,7 +1941,7 @@
   function onKey(ev) {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var k = ev.key, d = DIRKEY[k];
-    if (W.ride) { if (d != null) ev.preventDefault(); return; }
+    if (W.ride && k !== 'PageUp' && k !== 'PageDown' && k !== 'Shift') { if (ev.repeat) { if (d != null) ev.preventDefault(); return; } rideSkip(); } // a key never waits for the lift
     if (W.scene) { if (!ev.repeat && k !== 'Shift') { ev.preventDefault(); mailSkip(); } return; }
     W.run = !!ev.shiftKey;
     if (d != null) {
@@ -1897,6 +1956,7 @@
     else if (k === 'Escape' && W.full && !W.dialog && !W.menuOn) { ev.preventDefault(); setFull(false); }
     else if (k === 'b' || k === 'B' || k === 'q' || k === 'Q' || k === 'Escape') { ev.preventDefault(); pressB(); }
     else if (/^[1-9]$/.test(k) && W.dialog) { var c = W.box.c.querySelectorAll('button')[+k - 1]; if (c) { ev.preventDefault(); c.click(); } }
+    else if ((k === 'c' || k === 'C') && W.api.cutaway) { ev.preventDefault(); cutaway(); }
     else if (k === 'PageUp' || k === 'PageDown') { ev.preventDefault(); stepFloor(k === 'PageUp' ? 1 : -1); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); menu(true); }
     else if (k === 'g' || k === 'G') { ev.preventDefault(); menu(true, 'go'); }
@@ -1986,7 +2046,7 @@
     W.nav = document.createElement('nav'); W.nav.className = 'wnav'; W.nav.setAttribute('aria-label', 'People and places in the office world'); host.appendChild(W.nav);
     // input
     W.cv.addEventListener('click', function (ev) {
-      if (W.ride) return;
+      if (W.ride) { var shut = W.ride.step !== 'open'; rideSkip(); if (shut) { W.cv.focus({ preventScroll: true }); return; } } // a tap ends the ride; it counts once the floor shows
       if (W.scene) { mailSkip(); return; }
       var rc = W.cv.getBoundingClientRect(); if (!rc.width) return;
       var sx = (ev.clientX - rc.left) / rc.width * W.cv.width, sy = (ev.clientY - rc.top) / rc.height * W.cv.height, mb = W.miniBox;
@@ -2025,17 +2085,23 @@
     var t = 0; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { if (W.on) fit(); }, 150); });
     if (window.matchMedia) {
       var mq = window.matchMedia('(prefers-reduced-motion: reduce)'), cs = window.matchMedia('(prefers-color-scheme: dark)');
-      var onMq = function () { W.quick = mq.matches; if (W.quick) { stop(); if (W.ride) { var rk = W.ride.to.key, go = W.ride.step === 'close'; W.ride = null; if (go) land(rk); } W.bots.slice().forEach(function (a) { if (a.job || a.gid) { freeMeetSeat(a); home(a); } }); W.gath = {}; if (W.on) sync(); draw(performance.now()); } else kick(); };
+      var onMq = function () { W.quick = mq.matches; if (W.quick) { stop(); if (W.ride) rideSkip(); W.bots.slice().forEach(function (a) { if (a.job || a.gid) { freeMeetSeat(a); home(a); } }); W.gath = {}; if (W.on) sync(); draw(performance.now()); } else kick(); };
       var onCs = function () { W.P = palette(); W.art = {}; W.sig = ''; sync(); };
       if (mq.addEventListener) { mq.addEventListener('change', onMq); cs.addEventListener('change', onCs); }
     }
     W.face = {
       /** Shown or hidden; k is the floor the office's other layout was on. */
-      show: function (on, k) { W.on = !!on; if (on) { if (k && k !== W.floor && floorBy(k)) { W.floor = k; W.sig = ''; W.arrive = true; W.boxSet = false; W.room = ''; } sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else { stop(); if (W.ride) { var rk = W.ride.to.key, go = W.ride.step === 'close'; W.ride = null; if (go) land(rk); } if (W.scene) mailDone(); } },
+      show: function (on, k) { W.on = !!on; if (on) { if (k && k !== W.floor && floorBy(k)) { W.floor = k; W.sig = ''; W.arrive = true; W.boxSet = false; W.room = ''; } sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else { stop(); if (W.ride) rideSkip(); if (W.scene) mailDone(); } },
       sync: function () { sync(); },
       event: event,
       /** Which floor is on screen, and riding to one (the Building sheet, the hiring desk). */
       floor: function (k) { if (k) goFloor(k); return W.floor; },
+      /** Coming from the cutaway: the doors open on the floor picked there, then MK goes to a person, if one was picked. */
+      arrive: function (code) {
+        var fn = code ? function () { var b = W.byCode[code]; if (b && b.here) goUse(thingOfBot(b)); } : null;
+        if (W.quick || !W.on || document.hidden || W.visible === false) { if (fn) fn(); return; }
+        var all = floorsNow(), i = all.indexOf(floorHere()); W.ride = rideNew(all, i, i); W.ride.k = 1; W.ride.step = 'open'; W.ride.key = W.floor; W.ride.then = fn; updateFloors(); kick();
+      },
       /** For the checks: the floor's desks and people as laid out now. */
       plan: function () { return { floor: W.floor, w: W.map.w, h: W.map.h, me: [W.me.tx, W.me.ty], riding: !!W.ride, desks: W.objs.filter(function (o) { return o.owner; }).map(function (o) { return o.owner + '~' + (o.plate || '').split('~').slice(1).join('~'); }), open: W.objs.filter(function (o) { return o.spare; }).length, stuck: W.objs.filter(function (o) { if (o.decor || (!o.label && !o.owner)) return false; var g = standFor(tilesOf(o), seatKeys()); return !g.length || !route(W.me.tx, W.me.ty, goalMap(g)); }).map(function (o) { return o.id; }), bots: bodies().map(function (a) { return a.code; }), out: W.bots.filter(function (a) { return a.out; }).map(function (a) { return a.code; }) }; },
       /** Mail day: play Pia's walk to MK's desk and the zoom, then call done. mailEnd() puts the floor back. */
@@ -2070,5 +2136,39 @@
     cv.className = 'px'; cv.setAttribute('aria-hidden', 'true');
     return cv;
   }
-  window.MKCWorld = { mount: mount, portrait: portrait, desk: deskScene, room: roomScene, roomFor: roomFor };
+  /** MK's own sheet for a palette, outside the World. */
+  function meSheet(P) { return PORTRAITS['mk' + P.scheme + JSON.stringify(meSpec())] || (PORTRAITS['mk' + P.scheme + JSON.stringify(meSpec())] = sheetFor(meSpec(), P)); }
+  /**
+   * The same ride over the Office layout: draws on a canvas laid over the room. at.there(key) is called once the car stands
+   * at the floor (app.js draws it), at.done() when the doors are open. Returns { go(key), key(), end() }.
+   */
+  function rideOver(cv, list, from, to, at) {
+    var P = palette(), c = cv.getContext('2d'), ix = function (k) { return list.map(function (f) { return f.key; }).indexOf(k); }, d = rideNew(list, ix(from), ix(to)), raf = 0, sheet = meSheet(P); d.key = to; c.imageSmoothingEnabled = false;
+    var fin = function (land) { cancelAnimationFrame(raf); if (land) at.there(d.key); at.done(); };
+    var tick = function (now) {
+      var ev = rideStep(d, now); if (ev === 'done') { fin(false); return; }
+      if (ev === 'there') { at.there(d.key); d.last = performance.now(); }
+      c.clearRect(0, 0, cv.width, cv.height); drawRide(c, P, cv.width, cv.height, d, sheet); raf = requestAnimationFrame(tick);
+    };
+    if (at.open) { d.k = 1; d.pos = d.to; d.step = 'open'; drawRide(c, P, cv.width, cv.height, d, sheet); }
+    raf = requestAnimationFrame(tick);
+    return { go: function (k) { rideTurn(d, ix(k)); d.key = k; }, key: function () { return d.key; }, end: function () { fin(d.step !== 'open'); } };
+  }
+  /** One person at a desk, seen from the front, for the cutaway: 22 by 21 art pixels. Paused sleeps; being built is half there. */
+  function seat(t, stand) {
+    var P = palette(), spec = specFor(t || {}, P), key = JSON.stringify(spec) + P.scheme, sh = PORTRAITS[key] || (PORTRAITS[key] = sheetFor(spec, P));
+    var cv = canvas(22, 21), c = cv.getContext('2d'), dk = canvas(22, 21), k = dk.getContext('2d'); c.imageSmoothingEnabled = false;
+    c.globalAlpha = stand === 'building' ? 0.5 : 1; c.drawImage(sh, POSES.indexOf(stand === 'paused' ? 'sleep' : 'sit1') * T, 0, T, PH, 3, -4, T, PH); c.globalAlpha = 1;
+    r(k, P.woodL, 1, 13, 20, 2); r(k, shade(P.woodL, 0.25), 1, 13, 20, 1); r(k, P.wood, 1, 15, 20, 5); r(k, shade(P.wood, -0.16), 3, 17, 5, 2); r(k, shade(P.wood, -0.16), 14, 17, 5, 2);
+    r(k, P.metalD, 16, 8, 5, 5); r(k, stand === 'paused' || stand === 'building' ? P.metal : P.glow, 17, 9, 3, 3);
+    outline(dk, P.line); c.drawImage(dk, 0, 0); cv.className = 'px'; cv.setAttribute('aria-hidden', 'true');
+    return cv;
+  }
+  /** The lift's car in the cutaway's shaft, with MK in it: 18 by 27 art pixels. */
+  function car() {
+    var P = palette(), cv = canvas(18, 27), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    r(c, P.line, 0, 0, 18, 27); r(c, mix(P.amber, '#ffffff', P.scheme === 'dark' ? 0.25 : 0.72), 1, 1, 16, 25); r(c, '#fff8df', 5, 1, 8, 1); r(c, P.metalD, 1, 24, 16, 2);
+    c.drawImage(meSheet(P), 0, 0, T, PH, 1, 1, T, PH); cv.className = 'px'; cv.setAttribute('aria-hidden', 'true'); return cv;
+  }
+  window.MKCWorld = { seat: seat, car: car, ride: rideOver, mount: mount, portrait: portrait, desk: deskScene, room: roomScene, roomFor: roomFor };
 })();

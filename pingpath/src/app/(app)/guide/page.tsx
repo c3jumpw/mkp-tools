@@ -849,6 +849,60 @@ export default function GuidePage() {
           </div>
 
           <div>
+            <H3>Birthday alerts</H3>
+            <Flow
+              steps={[
+                "iPhone: Share › Add to Home Screen",
+                "Open PingPath from its icon",
+                "Settings › Birthday alerts",
+                "Turn on alerts › Allow",
+                "Send a test",
+              ]}
+            />
+            <ul className="text-sm text-muted mt-3 space-y-1.5 list-disc pl-5">
+              <li>On Android or a computer, skip the first two steps.</li>
+              <li>
+                Alerts come at 9 AM Eastern. <b className="text-ink">Sunday</b> lists everyone from that Sunday to Saturday;
+                other days name whoever has a birthday that day. No birthdays, no alert.
+              </li>
+              <li>They&apos;re set per device, and keep coming after you sign out until you turn them off.</li>
+              <li>
+                Left out: dates you ignored, people marked Do not contact, and anyone already marked as wished this year.
+              </li>
+              <li>PingPath only tells you. You still send the wish yourself from Home.</li>
+            </ul>
+          </div>
+
+          <div>
+            <H3>Add birthdays from a list (like Facebook)</H3>
+            <Flow
+              steps={[
+                "Copy your Facebook birthdays page",
+                "Settings › Add birthdays from a list",
+                "Paste",
+                "Tick the people you want",
+                "Add",
+              ]}
+            />
+            <ul className="text-sm text-muted mt-3 space-y-1.5 list-disc pl-5">
+              <li>
+                The list is read on your device. Only the people you tick are saved; the rest are gone when you leave the
+                page.
+              </li>
+              <li>If names come through without dates, save the page on a computer and drop the file in instead.</li>
+              <li>
+                Birthdays you already have are marked. When a name matches a contact, choose the contact or{" "}
+                <b className="text-ink">Someone new</b>; nothing is joined for you.
+              </li>
+              <li>Lines it couldn&apos;t read are listed under “to check”, where you can add a date by hand.</li>
+              <li>
+                Afterwards, put them in Google Calendar with one tap each, or download one calendar file and import it on a
+                computer. <b className="text-ink">Undo</b> takes the whole batch back out.
+              </li>
+            </ul>
+          </div>
+
+          <div>
             <H3>Connect your iPhone contacts</H3>
             <p className="text-sm text-muted mt-1 mb-3">
               Your iPhone keeps contacts in iCloud. PingPath reads them with an app-specific password, a separate

@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "PingPath",
   description: "Your outreach, organized — contacts, sequences, and who's next.",
   manifest: "/manifest.json",
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

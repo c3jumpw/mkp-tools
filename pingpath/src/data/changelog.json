@@ -2,6 +2,46 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-27",
+      "title": "Birthday alerts, and birthdays from a list",
+      "summary": "PingPath can now tell you when it's someone's birthday, and you can paste a list of birthdays and tick the ones you want.",
+      "deployments": ["dpl_5Uu5WbzKe62DDNHmYSXyXZbmgDMV"],
+      "slides": ["settings-alerts", "settings-birthdays"],
+      "changes": [
+        {
+          "kind": "new",
+          "area": "Settings",
+          "audience": "everyone",
+          "title": "Birthday alerts",
+          "detail": "Settings › Birthday alerts sends this device a notification at 9 AM Eastern when it's someone's birthday. On Sunday it lists the whole week instead. It's off until you turn it on, and on an iPhone PingPath has to be on your Home Screen. PingPath only tells you; it never sends a wish itself.",
+          "slide": "settings-alerts"
+        },
+        {
+          "kind": "new",
+          "area": "Settings",
+          "audience": "everyone",
+          "title": "Add birthdays from a list",
+          "detail": "Settings › Add birthdays from a list reads a pasted list or a saved page, like your Facebook birthdays page. It marks the ones you already have, and saves only the people you tick. Then you can put them in Google Calendar too, or undo the lot.",
+          "slide": "settings-birthdays"
+        },
+        {
+          "kind": "improved",
+          "area": "App",
+          "audience": "everyone",
+          "title": "A proper Home Screen icon",
+          "detail": "PingPath now shows its own icon when you add it to a phone's Home Screen."
+        },
+        {
+          "kind": "behind-the-scenes",
+          "area": "Setup",
+          "audience": "admin",
+          "title": "How alerts are sent",
+          "detail": "New tables pingpath_push_subs and pingpath_push_log, the pingpath-push edge function, and a schedule that runs around 9 AM Eastern. The signing key is made on the server and kept in Supabase Vault. To stop every alert, run select cron.unschedule('pingpath-push') in Supabase."
+        }
+      ]
+    },
+    {
       "version": "1.8.2",
       "date": "2026-12-07",
       "title": "Clearer iPhone setup message",
