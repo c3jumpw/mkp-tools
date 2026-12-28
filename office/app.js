@@ -236,6 +236,10 @@
  *                   there; the floor view stays the first thing shown. The Office layout rides the lift too.
  *   v52 2026-12-28  An ask at the gate says where MK answered it (MKC Core or Claude Duet), and a note on an ask that
  *                   ran out is no longer shown as MK's.
+ *   v53 2026-12-28  The chat (MK's test, Dec 28): new bubbles keep their height (.msgin, no longer the popup's .pop);
+ *                   the conversation stays where MK scrolled it, also when the page redraws; messages are saved in
+ *                   order; Sloane's data shows how the team's runs really went; and her look-ups show as they run
+ *                   (api/_look.js) with what a reply was based on.
  * =========================================================================
  */
 (function () {
@@ -835,8 +839,16 @@
   /** The office data sent with every turn, so answers come from what is really there. */
   function context(w) {
     function brief(k) {
-      var p = S.per[k];
-      return { name: WHO[k].name, role: WHO[k].title, lastRun: p.last ? { job: p.last.job, when: fmt(p.last.at), checked: p.last.checks, result: p.last.result } : null, runsLogged: p.runs };
+      var p = S.per[k], h = ACT.ready && ACT.health.filter(function (x) { return x.bot === k; })[0];
+      // Runs are logged in the office since Dec 15; the old Run Log list is an archive and would read as "no runs".
+      if (h) {
+        var b = { code: k, name: WHO[k].name, role: WHO[k].title, state: h.state, lastSeen: h.last_at ? fmt(Date.parse(h.last_at)) : null };
+        if (h.failed_7d) b.failed7days = h.failed_7d;
+        if (h.missed_7d) b.missed7days = h.missed_7d;
+        if (['failing', 'missing', 'silent'].indexOf(h.state) >= 0) b.lastResult = String(h.last_summary || '').slice(0, 200);
+        return b;
+      }
+      return { code: k, name: WHO[k].name, role: WHO[k].title, lastRun: p.last ? { job: p.last.job, when: fmt(p.last.at), checked: p.last.checks, result: p.last.result } : null, runsLogged: p.runs };
     }
     var c = CONV[w];
     return {
@@ -917,6 +929,7 @@
         var d = null; try { d = JSON.parse(data); } catch (e) { continue; }
         if (ev === 'transcript' && handlers.transcript) handlers.transcript(d.text || '');
         else if (ev === 'delta' && handlers.delta) handlers.delta(d.t || '');
+        else if (ev === 'look' && handlers.look) handlers.look(d);
         else if (ev === 'done') done = d;
         else if (ev === 'error') failed = d;
       }
@@ -1034,10 +1047,10 @@
     (fin.data || []).forEach(function (r) { var l = PAST[r.assistant] || (PAST[r.assistant] = []); if (l.length < 10) l.push(r); });
     // Each open conversation's messages load side by side, not one after another.
     var rows = (open.data || []).filter(function (r, i, all) { return !CONV[r.assistant] && all.findIndex(function (o) { return o.assistant === r.assistant; }) === i; });
-    var got = await Promise.all(rows.map(function (r) { return sb.from('office_messages').select('role,content,model').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200); }));
+    var got = await Promise.all(rows.map(function (r) { return sb.from('office_messages').select('role,content,model,created_at').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200); }));
     rows.forEach(function (r, i) {
       if (CONV[r.assistant]) return;
-      var kept = (got[i].data || []).filter(function (m) { return m.role !== 'note'; });
+      var kept = inOrder((got[i].data || []).filter(function (m) { return m.role !== 'note'; }));
       // A reply written by Claude may have carried Mission Control, so the conversation stays private.
       CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, priv: kept.some(function (m) { return isClaude(m.model); }), messages: kept.map(function (m) { return { role: m.role, content: m.content }; }) };
     });
@@ -1049,13 +1062,26 @@
     DECK[w] = null;
     return CONV[w];
   }
+  var SAVING = Promise.resolve();
+  /** Messages saved before v53 can hold a reply just ahead of its question (written in the same moment): put those pairs right. */
+  function inOrder(list) {
+    var a = list.slice();
+    for (var i = 0; i + 1 < a.length; i++) {
+      if (a[i].role === 'assistant' && a[i + 1].role === 'user' && a[i].created_at && Math.abs(Date.parse(a[i + 1].created_at) - Date.parse(a[i].created_at)) < 1000) { var x = a[i]; a[i] = a[i + 1]; a[i + 1] = x; i++; }
+    }
+    return a;
+  }
   function addMsg(w, role, content, model) {
     var c = CONV[w]; if (!c || !content) return;
     c.messages.push({ role: role, content: content });
-    sb.from('office_messages').insert({ conversation_id: c.id, role: role, content: content, model: model || null }).then(function (r) {
-      if (r.error) notice('A message was not saved to memory. Check your connection.');
-    });
+    // One after another: sent side by side, a reply could be saved before the question it answers.
+    SAVING = SAVING.then(function () { return sb.from('office_messages').insert({ conversation_id: c.id, role: role, content: content, model: model || null }); })
+      .then(function (r) { if (r.error) notice('A message was not saved to memory. Check your connection.'); }, function () { notice('A message was not saved to memory. Check your connection.'); });
   }
+  /** A look-up in MK's words: "Ada's run history", "what waits on you". */
+  function lookText(l) { var m = l && l.bot && WHO[l.bot]; return m ? m.name + '\u2019s ' + (l.name === 'team_activity' ? 'activity' : 'run history') : String((l && l.text) || 'the office'); }
+  /** What a reply was based on, for the line under the box; each look-up once. */
+  function lookedAt(list) { var seen = []; (Array.isArray(list) ? list : []).forEach(function (l) { var t = lookText(l); if (seen.indexOf(t) < 0) seen.push(t); }); return seen.length ? ' · Looked at ' + seen.slice(0, 3).join(', ') + (seen.length > 3 ? ' and more' : '') : ''; }
   /** One turn: what MK typed or said goes up, the reply comes back and is kept. */
   async function sendTurn(w, input, ui) {
     var c = CONV[w]; if (!c || busy) return;
@@ -1070,9 +1096,10 @@
       try { window.speechSynthesis.cancel(); } catch (e) { /* nothing speaking */ }
       var d = await streamTurn({ assistant: w, persona: personaFor(w), model: turnModel(w), private: priv, history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) }, {
         transcript: function (t) { if (input.audio && t && !shownUser) { shownUser = ui.bubble('user', t, pend); pend.textContent = '…'; } },
+        look: function (l) { if (!started) { pend.classList.add('looking'); pend.textContent = 'Looking at ' + lookText(l) + '…'; ui.follow(); } },
         delta: function (piece) {
-          if (!started) { started = true; pend.textContent = ''; ui.stamp('First words in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
-          shown += piece; pend.textContent = shown; var box = pend.parentNode; if (box) box.scrollTop = box.scrollHeight;
+          if (!started) { started = true; pend.classList.remove('looking'); pend.textContent = ''; ui.stamp('First words in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
+          shown += piece; pend.textContent = shown; ui.follow();
           var m = /^[\s\S]*[.!?](\s|$)/.exec(shown.slice(spokenTo)); // speak each finished sentence
           if (m) { speakMore(w, shown.slice(spokenTo, spokenTo + m[0].length)); spokenTo += m[0].length; }
         }
@@ -1081,9 +1108,9 @@
       var said = String(d.transcript || input.text || '').trim();
       if (input.audio && said && !shownUser) { shownUser = ui.bubble('user', said, pend); }
       if (said) addMsg(w, 'user', (c.focus ? '[About: ' + c.focus.name + '] ' : '') + said);
-      pend.textContent = d.reply || shown || '';
+      pend.classList.remove('looking'); pend.textContent = d.reply || shown || ''; ui.follow();
       if (d.reply && said) addMsg(w, 'assistant', d.reply, d.model);
-      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label + (priv ? ' · Mission Control attached' : '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' : '');
+      ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label + (priv ? ' · Mission Control attached' : '') + lookedAt(d.looked) + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' : '');
       if (spokenTo === 0) speak(w, d.reply); else speakMore(w, (d.reply || shown).slice(spokenTo));
     } catch (e) {
       pend.className = 'msg them err'; pend.textContent = e.message || 'That did not go through. Send it again.';
@@ -1359,11 +1386,17 @@
     mic.type = 'button'; send.type = 'submit'; del.type = 'button'; del.setAttribute('aria-label', 'Delete this recording');
     bar.setAttribute('role', 'status'); bar.appendChild(el('span', 'dot')); bar.appendChild(rtime); lvl.appendChild(lvlFill); bar.appendChild(lvl);
     var built = false; // bubbles added after the thread is drawn slide in
-    function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them') + (built ? ' pop' : ''), text); if (before) box.insertBefore(d, before); else box.appendChild(d); box.scrollTop = box.scrollHeight; return d; }
+    // Where MK is in the conversation. At the end, it follows new words; scrolled up, it stays put, also when the page redraws.
+    var pin = c.pin || (c.pin = { end: true, top: 0 });
+    function follow() { if (pin.end) box.scrollTop = box.scrollHeight; }
+    box.tabIndex = 0; // so the arrow keys can scroll it
+    box.addEventListener('scroll', function () { if (!box.isConnected) return; pin.top = box.scrollTop; pin.end = box.scrollHeight - box.scrollTop - box.clientHeight < 40; });
+    requestAnimationFrame(function () { box.scrollTop = pin.end ? box.scrollHeight : pin.top; }); // a box has no height until it is on the page
+    function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them') + (built ? ' msgin' : ''), text); if (before) box.insertBefore(d, before); else box.appendChild(d); if (role === 'user') pin.end = true; follow(); return d; }
     if (!c.messages.length) bubble('assistant', 'Hi MK. Talk or type. When you finish I will recap it in slides and put any changes up for your approval.');
     c.messages.forEach(function (x) { bubble(x.role, x.content); });
     built = true;
-    var ui = { bubble: bubble, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on; } };
+    var ui = { bubble: bubble, follow: follow, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on; } };
     host._ui = ui;
     function chip() {
       chipSlot.textContent = ''; var fc = c.focus; if (!fc) { inp.placeholder = 'Message ' + m.name; return; }

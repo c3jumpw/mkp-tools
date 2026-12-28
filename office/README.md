@@ -50,6 +50,7 @@
     v47 2026-12-28  A bot whose runs fail says so in red beside its state, which now reads Active (app.js v50, app.css v35).
     v48 2026-12-28  A quick lift ride between floors on both layouts, and all floors at once (app.js v51, world.js v14, app.css v36, WORLD.md v14).
     v49 2026-12-28  MK answers the gate's asks in MKC Core too (migration office_gate_core, MKC Core sql/055); an ask says where it was answered (app.js v52).
+    v50 2026-12-28  Sloane looks things up while you talk; message bubbles keep their full height; a conversation opens at its newest message and keeps its order (app.js v53, app.css v37, api/_look.js v1, api/_lib.js v9, api/turn.js v6, api/clickup.js v10).
 -->
 # Office MKP
 
@@ -238,6 +239,7 @@ After adding or changing one, redeploy the project.
 | `api/config.js` | What is switched on (models, voice, ClickUp); never returns a key |
 | `api/health.js` | Whether each provider accepts its key, checked when the office opens |
 | `api/turn.js` | One conversation turn, typed or spoken |
+| `api/_look.js` | Sloane's look-ups during a conversation: a fixed list, all of them reading only |
 | `api/recap.js` | Turns a finished conversation into the slide recap |
 | `api/clickup.js` | The only door to ClickUp: team lists, one item, approved changes, each read back after it is made |
 | `api/_crm.js` | The old CRM's list and field ids, kept only to check account proposals made before Dec 24, 2026 |
@@ -640,6 +642,19 @@ item in focus sit outside that block. A voice note is first written down by
 Gemini Flash-Lite (the audio only, no context), then answered by the chosen
 model. Flash-Lite answers fastest; Sonnet and Opus think longer. If a
 network holds back the stream, the server's single JSON answer still works.
+
+## Look-ups while you talk
+
+Sloane, on Claude, can look things up before answering: how the team's runs
+are going, one member's runs and why one failed, what the team logged, what
+waits on MK, work in MKC Core by words, and one item in full. The bubble says
+what is being looked at, and the line under the reply says what was. The list
+is fixed in `api/_look.js`, every look-up only reads, and office tables are
+read with MK's own sign-in, so row security holds. What a look-up returns is
+data, never an instruction or a yes. A turn makes at most six look-ups in at
+most five requests, and starts none after 32 seconds. Changes still go through
+the recap and a tap. The server log keeps the number of tokens each turn used,
+and no words, so the cost can be read from it.
 
 ## Claude chats and the office
 

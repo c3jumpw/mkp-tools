@@ -59,6 +59,7 @@
  *   v8  2026-12-15 needs and answer: the Needs you inbox and MK's answers, through MKC Core's door
  *                   (sql/025). The office always sends them on MKC Core; ClickUp never answers them.
  *   v9  2026-12-24  create_account is off: accounts are made in MKC Core.
+ *   v10 2026-12-28  core() and coreKey() are exported for api/_look.js, which sends read ops only.
  */
 const { send, member, body, secret } = require('./_lib');
 
@@ -328,3 +329,5 @@ const handler = async (req, res) => {
 
 module.exports = handler;
 module.exports.read = read;
+module.exports.core = core;
+module.exports.coreKey = coreKey;
