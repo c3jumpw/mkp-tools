@@ -48,6 +48,7 @@
     v33 2026-12-26  The library on a phone: bigger things to tap, a chat's buttons in even rows.
     v34 2026-12-28  The building: the floor buttons, the marks for how someone stands (working, in test, being built,
                     paused) and what runs them, the Building sheet, and floor headings on the Team layout.
+    v35 2026-12-28  A red mark (.stand.bad) for a bot whose runs need a look.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -897,7 +898,7 @@ body.wfull-on .stage.wfull .floorbar{flex:none}
 .stand.test{color:var(--c5);border-color:var(--c5);background:var(--c5s)}.stand.test::before{border-radius:2px;transform:rotate(45deg)}
 .stand.building{color:var(--warn);border-color:var(--warn);border-style:dashed}.stand.building::before{border-radius:0;width:0;height:0;background:none;border:4px solid transparent;border-bottom:7px solid currentColor;border-top:0}
 .stand.paused{color:var(--muted)}.stand.paused::before{border-radius:0;width:6px;height:8px;background:linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px)}
-.stand.wait{color:var(--warn);border-color:var(--warn)}
+.stand.wait{color:var(--warn);border-color:var(--warn)}.stand.bad{color:var(--bad);border-color:var(--bad)}
 .made{color:var(--muted)}.made.grok{background:var(--ink);border-color:var(--ink);color:var(--card)}.made.tool{border-style:dashed}
 .standkey{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}.standkey b{font:600 11px var(--mono)}
 .bchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
