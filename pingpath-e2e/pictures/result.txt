@@ -1,4 +1,3 @@
 console Failed to load resource: the server responded with a status of 404 (Not Found)
-FAIL alerts: on, test, a real push shows, off
-FAIL picker: paste, tick, answer, add, undo
-FAIL picker: 1,500 people stay quick, and a failed batch carries on
+500 http://localhost:3000/settings/birthdays
+console Failed to load resource: the server responded with a status of 500 (Internal Server Error)

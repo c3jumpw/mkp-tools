@@ -1,40 +1,14 @@
 ok   settings lists both
 ok   alerts: iPhone in Safari gets the Home Screen steps
-FAIL alerts: on, test, a real push shows, off
-locator.waitFor: Error: strict mode violation: getByText('Off on this device') resolved to 2 elements:
-    1) <p role="status" class="flex items-center gap-2 text-sm font-medium min-h-5">…</p> aka getByText('Off on this device', { exact: true })
-    2) <p class="text-sm mt-3 text-moss">Alerts are off on this device.</p> aka getByText('Alerts are off on this device.')
-
-Call log:
-  - waiting for getByText('Off on this device') to be visible
-
-    at /home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:69:108
-    at async step (/home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:23:42)
-    at async file:///home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:53:1
+ok   alerts: on, test, a real push shows, off
 ok   sw.js loads signed out
-FAIL picker: paste, tick, answer, add, undo
-locator.waitFor: Error: strict mode violation: getByText('1 line to check') resolved to 2 elements:
-    1) <a class="text-accent" href="#paste-unread">1 line to check</a> aka getByRole('link', { name: 'line to check' })
-    2) <h2 class="font-display text-lg">1 line to check</h2> aka getByRole('heading', { name: 'line to check' })
-
-Call log:
-  - waiting for getByText('1 line to check') to be visible
-
-    at /home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:77:196
-    at async step (/home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:23:42)
-    at async file:///home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:74:1
+ok   picker: paste, tick, answer, add, undo
 ok   picker: two ways to read, fix a line, copied page, saved page
-FAIL picker: 1,500 people stay quick, and a failed batch carries on
-locator.waitFor: Timeout 30000ms exceeded.
-Call log:
-  - waiting for getByText('1500 birthdays found') to be visible
-
-    at /home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:109:195
-    at async step (/home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:23:42)
-    at async file:///home/runner/work/mkp-tools/mkp-tools/pingpath-e2e/run.mjs:107:1
+     read in 2838 ms
+     one tick in 34 ms
+ok   picker: 1,500 people stay quick, and a failed batch carries on
 ok   tour steps and home still work
 PROBLEMS
 console Failed to load resource: the server responded with a status of 404 (Not Found)
-FAIL alerts: on, test, a real push shows, off
-FAIL picker: paste, tick, answer, add, undo
-FAIL picker: 1,500 people stay quick, and a failed batch carries on
+500 http://localhost:3000/settings/birthdays
+console Failed to load resource: the server responded with a status of 500 (Internal Server Error)
