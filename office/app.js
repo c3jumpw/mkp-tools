@@ -1195,7 +1195,7 @@
   function cardNode(w, x) {
     var d = el('div', 'docard');
     function draw() {
-      d.textContent = ''; d.className = 'docard ' + x.state + (x.urgent && x.state === 'open' ? ' urgent' : '');
+      d.textContent = ''; d.className = 'docard is-' + x.state + (x.urgent && x.state === 'open' ? ' is-urgent' : ''); // is-: 'open' and others are general classes already
       var k = el('div', 'kick', CARD_KINDS[x.kind]); if (x.urgent) k.appendChild(el('span', 'urg', 'Urgent')); d.appendChild(k);
       d.appendChild(el('b', null, cardTitle(x)));
       if (cardLine(x)) d.appendChild(el('div', 'doline', cardLine(x)));

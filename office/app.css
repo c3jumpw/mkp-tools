@@ -164,11 +164,11 @@ details summary{cursor:pointer;font-weight:600;margin:14px 0 6px;color:var(--mut
 .ask+.stamp:not(:empty){margin-top:8px}
 /* v38: a change to make with one tap, in the thread */
 .docard{flex:none;align-self:flex-start;box-sizing:border-box;width:min(86%,460px);display:flex;flex-direction:column;gap:5px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--me,var(--ink));border-radius:12px;padding:10px 12px;overflow-wrap:anywhere}
-.docard.urgent{border-left-color:var(--bad)}.docard.done{border-left-color:var(--good)}.docard.failed,.docard.unsure{border-left-color:var(--warn)}.docard.left{opacity:.75}
+.docard.is-urgent{border-left-color:var(--bad)}.docard.is-done{border-left-color:var(--good)}.docard.is-failed,.docard.is-unsure{border-left-color:var(--warn)}.docard.is-left{opacity:.75}
 .docard .kick{display:flex;align-items:center;gap:8px}.docard .urg{color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:0 7px}
 .docard .doline{white-space:pre-wrap}.docard .dowhy,.docard .donote{color:var(--muted);font-size:14px}.docard .dowarn{color:var(--warn);font-size:14px}
-.docard.done .donote{color:var(--good)}.docard.failed .donote,.docard.unsure .donote{color:var(--warn)}
-.docard .doacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.docard.is-done .donote{color:var(--good)}.docard.is-failed .donote,.docard.is-unsure .donote{color:var(--warn)}
+.docard .doacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .ask{display:flex;gap:8px;margin-top:8px}
 .ask input{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
 .mic{min-width:74px;background:var(--me);color:var(--card);border-color:var(--me)}
