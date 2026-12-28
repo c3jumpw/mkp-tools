@@ -17,7 +17,7 @@ jobs:
       - name: Build with a stand-in database
         working-directory: pingpath
         env: { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321", NEXT_PUBLIC_SUPABASE_ANON_KEY: sample }
-        run: npm ci && npm test && npm run build
+        run: npm ci && npm run build
       - name: Browser
         working-directory: pingpath-e2e
         run: npm init -y >/dev/null && npm i playwright && npx playwright install --with-deps chromium

@@ -9,6 +9,7 @@ const exp = Math.floor(Date.now() / 1000) + 86400;
 const token = `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u({ sub: USER.id, exp, role: "authenticated" })}.c2ln`;
 const session = { access_token: token, refresh_token: "r", token_type: "bearer", expires_in: 86400, expires_at: exp, user: USER };
 const cookies = [{ name: "sb-localhost-auth-token", value: "base64-" + b64u(session), domain: "localhost", path: "/" }];
+const word = (n) => { let w = ""; for (let i = 0; i < 4; i++) { w += "abcdefghijklmnopqrstuvwxyz"[n % 26]; n = Math.floor(n / 26); } return w[0].toUpperCase() + w.slice(1); };
 const db = () => fetch(MOCK + "/__db").then((r) => r.json());
 const browser = await chromium.launch({ channel: "chromium" });
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: "America/New_York", locale: "en-US" };
@@ -16,6 +17,7 @@ const problems = [];
 async function open(opts = {}, init) {
   const ctx = await browser.newContext({ ...phone, ...opts }); await ctx.addCookies(cookies); if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage(); page.on("pageerror", (e) => problems.push("pageerror " + e.message)); page.on("console", (m) => m.type() === "error" && problems.push("console " + m.text().slice(0, 300)));
+  page.on("response", (r) => r.status() >= 400 && problems.push(r.status() + " " + r.url()));
   return { ctx, page };
 }
 const shot = async (page, name, full = false) => { await page.waitForTimeout(250); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
@@ -58,7 +60,7 @@ await step("alerts: on, test, a real push shows, off", async () => {
     PushManager.prototype.getSubscription = async () => (localStorage.fakeSub ? made() : null);
   });
   await ctx.grantPermissions(["notifications"], { origin: APP });
-  await page.goto(APP + "/settings/alerts"); await page.getByText("Off on this device").waitFor(); await page.getByText("2 birthdays today").or(page.getByText("birthdays this week")).first().waitFor(); await shot(page, "alerts-off");
+  await page.goto(APP + "/settings/alerts"); await page.getByText("Off on this device", { exact: true }).waitFor(); await page.getByText("2 birthdays today").or(page.getByText("birthdays this week")).first().waitFor(); await shot(page, "alerts-off");
   await page.getByRole("button", { name: "Turn on alerts" }).click(); await page.getByText("On for this device").waitFor(); assert.equal((await db()).pingpath_push_subs.length, 1);
   await page.reload(); await page.getByText("On for this device").waitFor(); await shot(page, "alerts-on", true);
   await page.getByRole("button", { name: "Send a test" }).click(); await page.getByText("Test sent").waitFor();
@@ -66,7 +68,7 @@ await step("alerts: on, test, a real push shows, off", async () => {
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: APP, registrationId: reg.registrationId, data: JSON.stringify({ title: "2 birthdays today", body: "Jordan Ellis (32), Priya Raman", url: "/home", tag: "pingpath-birthdays" }) });
   await page.waitForTimeout(800);
   const seen = await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.data.url])); assert.deepEqual(seen, [["2 birthdays today", "Jordan Ellis (32), Priya Raman", "/home"]]);
-  await page.getByRole("button", { name: "Turn off" }).click(); await page.getByText("Off on this device").waitFor(); assert.equal((await db()).pingpath_push_subs.length, 0); await ctx.close();
+  await page.getByRole("button", { name: "Turn off" }).click(); await page.getByText("Off on this device", { exact: true }).waitFor(); assert.equal((await db()).pingpath_push_subs.length, 0); await ctx.close();
 });
 
 await step("sw.js loads signed out", async () => { const r = await fetch(APP + "/sw.js", { redirect: "manual" }); assert.equal(r.status, 200); assert.match(r.headers.get("content-type"), /javascript/); for (const f of ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"]) assert.equal((await fetch(`${APP}/${f}`)).status, 200, f); });
@@ -74,7 +76,7 @@ await step("sw.js loads signed out", async () => { const r = await fetch(APP + "
 await step("picker: paste, tick, answer, add, undo", async () => {
   const { page, ctx } = await open(); const sent = []; page.on("request", (r) => r.method() === "POST" && sent.push(r.postData() || ""));
   await page.goto(APP + "/settings/birthdays"); await shot(page, "picker-empty");
-  await page.locator("textarea").fill(LIST); await page.getByText("7 birthdays found").waitFor(); await page.getByText("1 already in PingPath").waitFor(); await page.getByText("1 line to check").waitFor();
+  await page.locator("textarea").fill(LIST); await page.getByText("7 birthdays found").waitFor(); await page.getByText("1 already in PingPath").waitFor(); await page.getByRole("link", { name: "1 line to check" }).waitFor();
   assert.equal(await page.locator("#paste-list input:checked").count(), 0, "nothing ticked to start"); assert.equal(sent.length, 0, "nothing sent while reading");
   await page.getByText("PingPath has Mar 4 for Leo Park").waitFor(); assert.ok(await page.getByRole("checkbox", { name: /Maya Rodriguez/ }).isDisabled());
   for (const n of ["Rosa Delgado", "Ana Reyes", "Dan Smith"]) await page.getByRole("checkbox", { name: new RegExp(n) }).check();
@@ -106,7 +108,7 @@ await step("picker: two ways to read, fix a line, copied page, saved page", asyn
 
 await step("picker: 1,500 people stay quick, and a failed batch carries on", async () => {
   const { page, ctx } = await open(); await page.goto(APP + "/settings/birthdays"); const t0 = Date.now();
-  await page.locator("textarea").fill(Array.from({ length: 1500 }, (_, i) => `Friend${i} Family${i} (${(i % 12) + 1}/${(i % 28) + 1})`).join("\n")); await page.getByText("1500 birthdays found").waitFor(); console.log("     read in", Date.now() - t0, "ms");
+  await page.locator("textarea").fill(Array.from({ length: 1500 }, (_, i) => `${word(i)} ${word(i * 7 + 3)} (${(i % 12) + 1}/${(i % 28) + 1})`).join("\n")); await page.getByText("1500 birthdays found").waitFor(); console.log("     read in", Date.now() - t0, "ms");
   await page.getByLabel("Which month").selectOption("1"); await page.getByRole("button", { name: "Tick all 125 shown" }).click(); const t1 = Date.now(); await page.locator("#paste-list input").first().uncheck(); console.log("     one tick in", Date.now() - t1, "ms");
   await page.locator("#paste-list input").first().check(); const before = (await db()).pingpath_contacts.length; await fetch(MOCK + "/__fail"); await page.getByRole("button", { name: "Add 125 birthdays" }).click(); await page.getByRole("alert").filter({ hasText: /./ }).first().waitFor(); assert.equal((await db()).pingpath_contacts.length, before, "nobody left behind");
   await page.getByRole("button", { name: "Add 125 birthdays" }).click(); await page.getByText("125 birthdays added").waitFor(); assert.equal((await db()).pingpath_contacts.length, before + 125);
