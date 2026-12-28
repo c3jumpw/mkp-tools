@@ -889,6 +889,7 @@ body.mail-on{overflow:hidden}
 .fl:focus-visible,.bperson:focus-visible,.bopen:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 @media (max-width:520px){.floorbar{gap:4px}.fl{flex-direction:column;gap:2px;font-size:11px;padding:6px 2px 7px;min-height:50px}.fl small{display:none}}
 body.wfull-on .stage.wfull .floorbar{flex:none}
+.room .floorbar{margin:0;padding:10px}
 .wmenu .wfl{display:block;padding:8px 8px 2px;font:600 11px var(--mono);color:var(--muted)}
 .stand,.made{display:inline-flex;align-items:center;gap:5px;font-size:11px;line-height:1.5;font-weight:600;border-radius:999px;padding:1px 8px;border:1px solid var(--line);white-space:nowrap}
 .stand::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}

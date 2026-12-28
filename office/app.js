@@ -5563,7 +5563,7 @@
     setT('sc-teamlab', soon ? ('ORG CHART · NEXT RUN ' + whenShort(soon.t, soon.r.about).replace(/^Today /, '') + ' · ' + soon.who.map(function (k) { return WHO[k].name; }).join(' & ')).toUpperCase().slice(0, 54) : 'ORG CHART · TEAM');
     var bots = Object.keys(WHO).filter(function (k) { return !WHO[k].builtin; }), working = bots.filter(function (k) { return standOf(k) === 'active'; }).length;
     var waitMk = bots.filter(function (k) { return WHO[k].status === 'building' && WHO[k].waitsOn; }).length;
-    var fnw = floorNow(), nHere = peopleOn(fnw.key).length; setT('sc-teamsub', 'Floor ' + fnw.level + ', ' + fnw.name + ' · ' + nHere + ' here');
+    var fnw = floorNow(), nHere = peopleOn(fnw.key).length; setT('sc-teamsub', 'Floor ' + fnw.level + ' · ' + nHere + (nHere === 1 ? ' person' : ' people') + ' here');
     setT('sc-teamsub2', waitMk ? waitMk + (waitMk === 1 ? ' waits on you to finish setting up' : ' wait on you to finish setting up') : (bots.length + 2) + ' in the building · ' + (working + 2) + ' working');
     roomLayout();
     Array.prototype.forEach.call(room.querySelectorAll('.obj'), function (g) { g.classList.toggle('on', g.getAttribute('data-open') === view); });
@@ -5618,7 +5618,8 @@
     var hireAt = keys.slice().sort(function (a, b) { return pods[a].length - pods[b].length || (a === 'cos' ? -1 : b === 'cos' ? 1 : 0); })[0];
     var rows = 0;
     keys.forEach(function (p) {
-      var list = pods[p].concat(p === hireAt ? ['__hire'] : []), x0 = DESK.cols[p], n = Math.ceil(list.length / perRow);
+      var list = pods[p].concat(p === hireAt ? ['__hire'] : []); if (up) while (list.length % perRow && list.length < FN.desks) list.push('__hire'); // open desks to the end of the row
+      var x0 = DESK.cols[p], n = Math.ceil(list.length / perRow);
       rows = Math.max(rows, n);
       if (!list.length) return;
       desks.appendChild(svgEl('rect', { x: x0 + 4, y: DESK.top - 6, width: up ? 352 : 112, height: n * DESK.row + 2, rx: 10, fill: up ? 'var(--c' + FN.color + 's)' : 'var(--wall)', opacity: up ? 0.7 : 0.35 }));
