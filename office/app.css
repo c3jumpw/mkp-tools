@@ -884,7 +884,7 @@ body.mail-on{overflow:hidden}
 .fl b{font:800 17px/1 var(--display);color:var(--fc)}
 .fl .fln{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl small{font:600 11px/1 var(--mono);color:var(--muted)}
-.fl i{position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--warn)}.fl i.bad{background:var(--bad)}
+.fl i{position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--card)}.fl i.bad{background:var(--bad)}
 .fl.on{background:var(--fc);color:var(--card)}.fl.on b,.fl.on small{color:inherit}
 .fl:focus-visible,.bperson:focus-visible,.bopen:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 @media (max-width:520px){.floorbar{gap:4px}.fl{flex-direction:column;gap:2px;font-size:11px;padding:6px 2px 7px;min-height:50px}.fl small{display:none}}
