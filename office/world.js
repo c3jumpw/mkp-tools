@@ -1925,6 +1925,8 @@
     return b;
   }
 
+  /** Is any of the screen in view? The observer says so too, but only a moment after the World is shown again. */
+  function onScreen() { var q = W.screen.getBoundingClientRect(); return q.bottom >= 0 && q.top <= window.innerHeight; }
   /** Full screen on or off: app.js fills the screen (or the window) and answers through face.full(). */
   function setFull(on) { if (W.api.full) W.api.full(!!on); }
   /** + and - in full screen: one whole-pixel step, kept on the device. */
@@ -2091,7 +2093,7 @@
     }
     W.face = {
       /** Shown or hidden; k is the floor the office's other layout was on. */
-      show: function (on, k) { W.on = !!on; if (on) { if (k && k !== W.floor && floorBy(k)) { W.floor = k; W.sig = ''; W.arrive = true; W.boxSet = false; W.room = ''; } sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else { stop(); if (W.ride) rideSkip(); if (W.scene) mailDone(); } },
+      show: function (on, k) { W.on = !!on; if (on) { W.visible = onScreen(); if (k && k !== W.floor && floorBy(k)) { W.floor = k; W.sig = ''; W.arrive = true; W.boxSet = false; W.room = ''; } sync(); fit(); if (!W.boxSet) showFacing(); kick(); } else { stop(); if (W.ride) rideSkip(); if (W.scene) mailDone(); } },
       sync: function () { sync(); },
       event: event,
       /** Which floor is on screen, and riding to one (the Building sheet, the hiring desk). */
@@ -2099,7 +2101,7 @@
       /** Coming from the cutaway: the doors open on the floor picked there, then MK goes to a person, if one was picked. */
       arrive: function (code) {
         var fn = code ? function () { var b = W.byCode[code]; if (b && b.here) goUse(thingOfBot(b)); } : null;
-        if (W.quick || !W.on || document.hidden || W.visible === false) { if (fn) fn(); return; }
+        W.visible = onScreen(); if (W.quick || !W.on || document.hidden || !W.visible) { if (fn) fn(); return; }
         var all = floorsNow(), i = all.indexOf(floorHere()); W.ride = rideNew(all, i, i); W.ride.k = 1; W.ride.step = 'open'; W.ride.key = W.floor; W.ride.then = fn; updateFloors(); kick();
       },
       /** For the checks: the floor's desks and people as laid out now. */

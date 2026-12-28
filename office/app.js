@@ -339,18 +339,21 @@
   var CUT = false, CUTGO = null; // CUT: shown in place of the floor; never remembered, so the office always opens on one floor
   /** What waits on MK from one member: its open items, and one more while it waits on him to be set up. */
   function waitsFrom(w) { return pendingCount(w) + (WHO[w].status === 'building' && WHO[w].waitsOn ? 1 : 0); }
+  /** Keep the office itself on screen when one picture of it takes another's place: they differ in height, so the page would jump. */
+  function keepInView(id) { var n = $(id), q = n && n.getBoundingClientRect(); if (q && (q.top < 0 || q.top > window.innerHeight * 0.4)) n.scrollIntoView({ block: 'start' }); }
   function showCut(on) {
     if (on && LAYOUT === 'cards') { LAYOUT = window.MKCWorld ? 'world' : 'office'; try { localStorage.setItem('mkc-office-layout', LAYOUT); } catch (e) { /* this device only */ } }
     if (CUTGO) { clearTimeout(CUTGO.t); CUTGO = null; }
     endRide(); CUT = !!on && !!window.MKCWorld; render();
     var c = CUT ? $('cut') : null, q = c && c.getBoundingClientRect(); if (q && (q.top < 0 || q.bottom > window.innerHeight)) c.scrollIntoView({ block: 'start', behavior: lessMotion() ? 'auto' : 'smooth' }); // as much of the building as the screen can hold
+    else if (!CUT && LAYOUT !== 'cards') keepInView(LAYOUT === 'world' ? 'world' : 'room');
   }
   /** From the cutaway to a floor (and a person on it): the car runs up or down the shaft, then the doors open there. */
   function cutGo(k, w) {
     var c = $('cut'), to = c && c.querySelector('[data-floor="' + k + '"]'), car = c && c.querySelector('.ccar');
     if (CUTGO) clearTimeout(CUTGO.t);
     var land = function () {
-      CUTGO = null; CUT = false; setFloor(k); render();
+      CUTGO = null; CUT = false; setFloor(k); render(); keepInView(LAYOUT === 'world' ? 'world' : 'room');
       if (LAYOUT === 'world') { if (WORLD && WORLD.arrive) WORLD.arrive(w); return; }
       rideOffice(k, true, w ? function () { openPop(w); } : null);
     };
