@@ -240,6 +240,10 @@
  *                   the conversation stays where MK scrolled it, also when the page redraws; messages are saved in
  *                   order; Sloane's data shows how the team's runs really went; and her look-ups show as they run
  *                   (api/_look.js) with what a reply was based on.
+ *   v54 2026-12-28  Do it (MK, Dec 28): a change Sloane proposes in the chat is a card with Do it and Not now, in
+ *                   the thread (api/_propose.js). A tap makes the change the way an approved recap change is made
+ *                   (applyChange), reads it back and keeps it on the Checks board; a hand-off becomes a directive.
+ *                   What became of a card is a [card] line in the conversation, so Sloane and the recap know.
  * =========================================================================
  */
 (function () {
@@ -930,6 +934,7 @@
         if (ev === 'transcript' && handlers.transcript) handlers.transcript(d.text || '');
         else if (ev === 'delta' && handlers.delta) handlers.delta(d.t || '');
         else if (ev === 'look' && handlers.look) handlers.look(d);
+        else if (ev === 'card' && handlers.card) handlers.card(d);
         else if (ev === 'done') done = d;
         else if (ev === 'error') failed = d;
       }
@@ -1050,15 +1055,15 @@
     var got = await Promise.all(rows.map(function (r) { return sb.from('office_messages').select('role,content,model,created_at').eq('conversation_id', r.id).order('id', { ascending: true }).limit(200); }));
     rows.forEach(function (r, i) {
       if (CONV[r.assistant]) return;
-      var kept = inOrder((got[i].data || []).filter(function (m) { return m.role !== 'note'; }));
+      var kept = inOrder((got[i].data || []).filter(function (m) { return m.role !== 'note' || /^\[card\] /.test(m.content); }));
       // A reply written by Claude may have carried Mission Control, so the conversation stays private.
-      CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, priv: kept.some(function (m) { return isClaude(m.model); }), messages: kept.map(function (m) { return { role: m.role, content: m.content }; }) };
+      CONV[r.assistant] = { id: r.id, mode: r.mode, focus: r.focus || null, priv: kept.some(function (m) { return isClaude(m.model); }), messages: kept.map(function (m) { return { role: m.role, content: m.content }; }), cards: cardsKept(r.id) };
     });
   }
   async function startConv(w, mode) {
     var r = await sb.from('office_conversations').insert({ assistant: w, mode: mode }).select('id').single();
     if (r.error || !r.data) throw { message: 'The conversation could not be started. Check your connection and try again.' };
-    CONV[w] = { id: r.data.id, mode: mode, focus: null, priv: false, messages: [] };
+    CONV[w] = { id: r.data.id, mode: mode, focus: null, priv: false, messages: [], cards: [] };
     DECK[w] = null;
     return CONV[w];
   }
@@ -1092,9 +1097,10 @@
     try {
       var priv = missionOn(w) || Boolean(c.priv && claudeReady());
       // The reply appears as it is written, and is spoken a sentence at a time, so the first words come quickly.
-      var shown = '', spokenTo = 0, started = false, t0 = Date.now();
+      var shown = '', spokenTo = 0, started = false, t0 = Date.now(), made = []; // made: changes to put on cards
       try { window.speechSynthesis.cancel(); } catch (e) { /* nothing speaking */ }
-      var d = await streamTurn({ assistant: w, persona: personaFor(w), model: turnModel(w), private: priv, history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w) }, {
+      var d = await streamTurn({ assistant: w, persona: personaFor(w), model: turnModel(w), private: priv, history: c.messages.slice(-16), text: input.text || undefined, audio: input.audio || undefined, context: context(w), cards: true }, {
+        card: function (k) { made.push(k); },
         transcript: function (t) { if (input.audio && t && !shownUser) { shownUser = ui.bubble('user', t, pend); pend.textContent = '…'; } },
         look: function (l) { if (!started) { pend.classList.add('looking'); pend.textContent = 'Looking at ' + lookText(l) + '…'; ui.follow(); } },
         delta: function (piece) {
@@ -1110,12 +1116,102 @@
       if (said) addMsg(w, 'user', (c.focus ? '[About: ' + c.focus.name + '] ' : '') + said);
       pend.classList.remove('looking'); pend.textContent = d.reply || shown || ''; ui.follow();
       if (d.reply && said) addMsg(w, 'assistant', d.reply, d.model);
+      made.slice(0, 3).forEach(function (k) { var x = keepCard(c, k); if (x) ui.card(x); });
       ui.stamp(d.model && modelInfo(d.model) ? 'Answered on ' + modelInfo(d.model).label + (priv ? ' · Mission Control attached' : '') + lookedAt(d.looked) + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' : '');
       if (spokenTo === 0) speak(w, d.reply); else speakMore(w, (d.reply || shown).slice(spokenTo));
     } catch (e) {
       pend.className = 'msg them err'; pend.textContent = e.message || 'That did not go through. Send it again.';
     }
     busy = false; ui.lock(false);
+  }
+  /* ---------- cards: a change MK can make with one tap, right in the conversation ---------- */
+  var CARD_KINDS = { status: 'Change a status', due_date: 'Move a due date', priority: 'Change a priority', comment: 'Add a comment', new_task: 'New request', hand_off: 'Hand off' };
+  /** Cards still open are kept in this tab, so a reload does not lose them. Nothing on a card counts until the tap. */
+  function cardsKept(id) {
+    var l = []; try { l = JSON.parse(sessionStorage.getItem('mkc-office-cards-' + id) || '[]'); } catch (e) { /* none */ }
+    return (Array.isArray(l) ? l : []).filter(function (x) { return x && CARD_KINDS[x.kind]; }).map(function (x) {
+      if (x.state === 'working') { x.state = 'unsure'; x.note = 'The page closed while this was being done, so check whether it happened.'; }
+      return x;
+    });
+  }
+  function saveCards(c) { try { sessionStorage.setItem('mkc-office-cards-' + c.id, JSON.stringify(c.cards.slice(-20))); } catch (e) { /* the tab has no storage: the cards last until a reload */ } }
+  /** Take a card from the server into the conversation. */
+  function keepCard(c, k) {
+    if (!k || !CARD_KINDS[k.kind] || !k.value) return null;
+    var s = function (v, n) { return String(v == null ? '' : v).slice(0, n); };
+    var x = { kind: k.kind, value: s(k.value, 1500), item_id: s(k.item_id, 40), item: s(k.item, 140), from: s(k.from, 40), to: s(k.to, 24), toName: s(k.toName, 40), why: s(k.why, 200), urgent: k.urgent === true,
+      warn: (Array.isArray(k.warn) ? k.warn : []).slice(0, 3).map(function (t) { return s(t, 220); }), state: 'open', note: '', after: c.messages.length };
+    if (!c.cards) c.cards = [];
+    c.cards.push(x); saveCards(c); return x;
+  }
+  function dayText(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : v; }
+  /** What a tap would do, in one line. Built from the card's own values, never from the assistant's words. */
+  function cardLine(x) {
+    if (x.kind === 'status') return 'Status: ' + (x.from || 'none') + ' \u2192 ' + x.value;
+    if (x.kind === 'due_date') return 'Due: ' + dayText(x.from || 'no date') + ' \u2192 ' + dayText(x.value);
+    if (x.kind === 'priority') return 'Priority: ' + (x.from || 'none') + ' \u2192 ' + x.value;
+    return x.kind === 'new_task' ? '' : x.value;
+  }
+  function cardTitle(x) { return x.kind === 'hand_off' ? 'To ' + (x.toName || x.to) : x.kind === 'new_task' ? x.value : strip(x.item) || x.item; }
+  /** When a teammate next runs today, from the run board; '' when it is not known. */
+  function nextRun(code) {
+    var t = (ACT.board || []).filter(function (r) { return r.bot === code && r.state === 'upcoming' && Date.parse(r.due_at) > Date.now(); }).map(function (r) { return Date.parse(r.due_at); }).sort(function (a, b) { return a - b; })[0];
+    return t ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+  }
+  /** The tap on Do it. The only place a card changes anything. */
+  async function doCard(w, x, redraw) {
+    var c = CONV[w]; if (!c || (x.state !== 'open' && x.state !== 'failed')) return;
+    if (x.kind !== 'hand_off' && CU.state !== 'live') { x.note = 'The task list is not linked right now, so nothing was changed. Try again in a moment.'; redraw(); return; }
+    x.state = 'working'; x.note = ''; saveCards(c); redraw();
+    var line = (cardTitle(x) + (cardLine(x) ? ': ' + cardLine(x) : '')).slice(0, 300);
+    if (x.kind === 'hand_off') {
+      var h = await sb.from('office_directives').insert({ audience: x.to, body: ((x.urgent ? 'URGENT. ' : '') + 'From MK, in a talk with Sloane: ' + x.value).slice(0, 600) }).select('id').single();
+      if (h.error || !h.data) { x.state = 'failed'; x.note = 'The hand-off was not saved. Check your connection, then try again.'; }
+      else { var at = nextRun(x.to); x.state = 'done'; x.note = (x.toName || x.to) + ' reads this at the start of the next run' + (at ? ', at ' + at + ' today.' : '.'); }
+    } else {
+      // On the record first, so the Checks board shows it whatever happens next.
+      var a = { conversation_id: c.id, assistant: w, change: x.kind, item_id: x.item_id || null, item: x.item || null, value: x.value, summary: (x.why || line).slice(0, 220) };
+      var ins = await sb.from('office_actions').insert(a).select('*').single();
+      if (ins.error || !ins.data) { x.state = 'failed'; x.note = 'Nothing was changed: the change could not be written down first. Check your connection, then try again.'; }
+      else {
+        var patch = await applyChange(w, ins.data);
+        await sb.from('office_actions').update(patch).eq('id', ins.data.id);
+        // A second new request or comment would be a double, so one that may have gone through is not offered again.
+        x.state = patch.state === 'done' ? 'done' : /not known whether/.test(patch.error || '') && (x.kind === 'comment' || x.kind === 'new_task') ? 'unsure' : 'failed';
+        x.note = patch.state === 'done' ? (patch.verified_at ? 'Done, and read back to be sure.' : 'Done, but not confirmed. ' + (patch.verify_note || '')) : (x.state === 'unsure' ? '' : 'Not done. ') + (patch.error || '');
+        loadAudit().then(function () { return patch.state === 'done' ? loadClickUp() : null; }).then(renderSoon, function () { /* the lists catch up on the next refresh */ });
+      }
+    }
+    addMsg(w, 'note', '[card] MK tapped Do it. ' + CARD_KINDS[x.kind] + '. ' + line + '. ' + x.note);
+    saveCards(c); redraw();
+  }
+  function leaveCard(w, x, redraw) {
+    var c = CONV[w]; if (!c || (x.state !== 'open' && x.state !== 'failed')) return;
+    x.state = 'left'; x.note = 'Left as it is.';
+    addMsg(w, 'note', '[card] MK tapped Not now. ' + CARD_KINDS[x.kind] + '. ' + (cardTitle(x) + (cardLine(x) ? ': ' + cardLine(x) : '')).slice(0, 300) + '. Nothing was changed.');
+    saveCards(c); redraw();
+  }
+  /** Draw one card. It redraws only itself, so what MK is typing stays. */
+  function cardNode(w, x) {
+    var d = el('div', 'docard');
+    function draw() {
+      d.textContent = ''; d.className = 'docard ' + x.state + (x.urgent && x.state === 'open' ? ' urgent' : '');
+      var k = el('div', 'kick', CARD_KINDS[x.kind]); if (x.urgent) k.appendChild(el('span', 'urg', 'Urgent')); d.appendChild(k);
+      d.appendChild(el('b', null, cardTitle(x)));
+      if (cardLine(x)) d.appendChild(el('div', 'doline', cardLine(x)));
+      if (x.state === 'open') {
+        if (x.why) d.appendChild(el('div', 'dowhy', x.why));
+        x.warn.forEach(function (t) { d.appendChild(el('div', 'dowarn', t)); });
+      }
+      if (x.note) { var n = el('div', 'donote', x.note); n.setAttribute('role', 'status'); d.appendChild(n); }
+      if (x.state === 'open' || x.state === 'failed') {
+        var r = el('div', 'doacts'), go = ibtn('btn primary', 'check', x.state === 'failed' ? 'Try again' : 'Do it'), not = ibtn('btn', 'x', 'Not now');
+        go.setAttribute('aria-label', go.textContent + ': ' + CARD_KINDS[x.kind] + ', ' + cardTitle(x)); not.setAttribute('aria-label', 'Not now: ' + CARD_KINDS[x.kind] + ', ' + cardTitle(x));
+        go.addEventListener('click', function () { doCard(w, x, draw); }); not.addEventListener('click', function () { leaveCard(w, x, draw); });
+        r.appendChild(go); r.appendChild(not); d.appendChild(r);
+      } else if (x.state === 'working') d.appendChild(el('div', 'donote', 'Doing it\u2026'));
+    }
+    draw(); return d;
   }
   /** Pin an item to the conversation and have the assistant explain it. */
   async function askAbout(owner, t) {
@@ -1143,7 +1239,10 @@
       var up = await sb.from('office_conversations').update({ status: 'recapped', title: d.title, recap: recap, ended_at: ended, updated_at: ended }).eq('id', c.id);
       if (up.error) throw { message: 'The recap was written but could not be saved. Tap Finish and recap again.' };
       var actions = [];
-      if (d.updates && d.updates.length) {
+      // What a card already did, or MK turned down, does not come back for approval.
+      var settled = (c.cards || []).filter(function (x) { return x.state === 'done' || x.state === 'left' || x.state === 'unsure'; });
+      d.updates = (d.updates || []).filter(function (u) { return !settled.some(function (x) { return x.kind === u.change && (x.item_id || '') === (u.item_id || '') && x.value.trim().toLowerCase() === String(u.value).trim().toLowerCase(); }); });
+      if (d.updates.length) {
         var ins = await sb.from('office_actions').insert(d.updates.map(function (u) { return { conversation_id: c.id, assistant: w, change: u.change, item_id: u.item_id || null, item: u.item || null, value: u.value, summary: u.summary, detail: u.detail || null }; })).select('*');
         actions = ins.data || [];
       }
@@ -1207,24 +1306,27 @@
     if (!res.now) return 'ClickUp did not return the item, so the change could not be confirmed.';
     return 'ClickUp now shows ' + (a.change === 'status' ? 'status "' + res.now.status + '"' : a.change === 'due_date' ? (res.now.due ? 'due ' + res.now.due : 'no due date') : res.now.priority + ' priority') + '.';
   }
+  /** Make one change MK said yes to (a recap's Approve or a card's Do it) and read it back. Returns what to keep on its office_actions row. */
+  async function applyChange(w, a) {
+    var patch;
+    try {
+      var code = WHO[w] ? WHO[w].code : String(w).toUpperCase(), res;
+      if (a.change === 'new_account') { var dt = a.detail || {}; res = await api('/api/clickup', { op: 'create_account', name: a.value, branch: dt.branch, sub_branch: dt.sub_branch, status: dt.status, notes: dt.notes }); }
+      else if (a.change === 'new_task') res = await api('/api/clickup', { op: 'create', name: code + ' · ' + a.value, system: taskSystem() });
+      else if (a.change === 'comment') res = await api('/api/clickup', { op: 'comment', id: a.item_id, text: a.value });
+      else res = await api('/api/clickup', { op: 'update', id: a.item_id, change: a.change, value: a.value });
+      var at = new Date().toISOString();
+      // A change counts as confirmed only when ClickUp, read back, shows it.
+      patch = { state: 'done', decided_at: at, applied_at: at, error: null, verified_at: res && res.verified ? at : null, verify_note: res && res.verified ? null : verifyNote(a, res || {}) };
+      if (a.change === 'new_account' && res && res.id) patch.detail = Object.assign({}, a.detail || {}, { id: res.id, url: /^https:\/\//.test(res.url || '') ? res.url : '' });
+    } catch (e) { patch = { state: 'failed', decided_at: new Date().toISOString(), error: String(e.message || 'Not applied').slice(0, 200) }; }
+    return patch;
+  }
   /** Apply an approved update. With ClickUp linked it happens now; without, it is queued. */
   async function approve(w, a) {
     var patch;
     if (CU.state !== 'live') patch = { state: 'queued', decided_at: new Date().toISOString(), error: null };
-    else {
-      a.state = 'working'; render();
-      try {
-        var code = WHO[w] ? WHO[w].code : String(w).toUpperCase(), res;
-        if (a.change === 'new_account') { var dt = a.detail || {}; res = await api('/api/clickup', { op: 'create_account', name: a.value, branch: dt.branch, sub_branch: dt.sub_branch, status: dt.status, notes: dt.notes }); }
-        else if (a.change === 'new_task') res = await api('/api/clickup', { op: 'create', name: code + ' · ' + a.value, system: taskSystem() });
-        else if (a.change === 'comment') res = await api('/api/clickup', { op: 'comment', id: a.item_id, text: a.value });
-        else res = await api('/api/clickup', { op: 'update', id: a.item_id, change: a.change, value: a.value });
-        var at = new Date().toISOString();
-        // A change counts as confirmed only when ClickUp, read back, shows it.
-        patch = { state: 'done', decided_at: at, applied_at: at, error: null, verified_at: res && res.verified ? at : null, verify_note: res && res.verified ? null : verifyNote(a, res || {}) };
-        if (a.change === 'new_account' && res && res.id) patch.detail = Object.assign({}, a.detail || {}, { id: res.id, url: /^https:\/\//.test(res.url || '') ? res.url : '' });
-      } catch (e) { patch = { state: 'failed', decided_at: new Date().toISOString(), error: String(e.message || 'Not applied').slice(0, 200) }; }
-    }
+    else { a.state = 'working'; render(); patch = await applyChange(w, a); }
     // Approving over a reviewer's warning is allowed, and recorded.
     if (a.review && a.review.verdict === 'warn' && !a.review.overridden) { a.review.overridden = true; patch.review = a.review; }
     Object.keys(patch).forEach(function (k) { a[k] = patch[k]; });
@@ -1394,9 +1496,14 @@
     requestAnimationFrame(function () { box.scrollTop = pin.end ? box.scrollHeight : pin.top; }); // a box has no height until it is on the page
     function bubble(role, text, before) { var d = el('div', 'msg ' + (role === 'user' ? 'me' : 'them') + (built ? ' msgin' : ''), text); if (before) box.insertBefore(d, before); else box.appendChild(d); if (role === 'user') pin.end = true; follow(); return d; }
     if (!c.messages.length) bubble('assistant', 'Hi MK. Talk or type. When you finish I will recap it in slides and put any changes up for your approval.');
-    c.messages.forEach(function (x) { bubble(x.role, x.content); });
+    function card(x) { box.appendChild(cardNode(w, x)); follow(); }
+    c.messages.forEach(function (x, i) {
+      if (x.role !== 'note') bubble(x.role, x.content); // a [card] line is for the assistant; MK sees the card itself
+      (c.cards || []).forEach(function (k) { if (k.after === i + 1) card(k); });
+    });
+    (c.cards || []).forEach(function (k) { if (k.after > c.messages.length || !k.after) card(k); });
     built = true;
-    var ui = { bubble: bubble, follow: follow, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on; } };
+    var ui = { bubble: bubble, card: card, follow: follow, stamp: function (t) { ms.textContent = t; }, lock: function (on) { send.disabled = on; mic.disabled = on; } };
     host._ui = ui;
     function chip() {
       chipSlot.textContent = ''; var fc = c.focus; if (!fc) { inp.placeholder = 'Message ' + m.name; return; }

@@ -52,6 +52,7 @@
     v36 2026-12-28  The cutaway: every floor at once, with its lift shaft, and the lift's doors over the Office layout.
     v37 2026-12-28  Chat bubbles keep their full height: a new bubble shared the class .pop with a member's popup, so it
                     got the popup's frame and its own scroll bar. A taller conversation on a computer; the looking line.
+    v38 2026-12-28  Cards in a conversation (.docard): one change, Do it and Not now.
 */
 :root{--paper:#e9edf4;--card:#fafbfd;--ink:#172038;--muted:#5a6682;--line:#ccd4e3;--pa:#c93a72;--ea:#0b8580;--pa-soft:#f8dde8;--ea-soft:#d3efec;--amber:#c98a12;--good:#2c8554;--warn:#b86e0d;--bad:#b93a2e;--skin:#c58a62;
   --c1:#5b5bd6;--c1s:#e4e4fb;--c2:#b0660b;--c2s:#f8ead2;--c3:#3a7d2c;--c3s:#dff0da;--c4:#b0409a;--c4s:#f6dff1;--c5:#1f6fb5;--c5s:#dbeaf8;--c6:#8a5a2b;--c6s:#f0e3d4;
@@ -161,6 +162,13 @@ details summary{cursor:pointer;font-weight:600;margin:14px 0 6px;color:var(--mut
 /* On a computer the conversation takes the height the window has left, never less than before. */
 @media (min-width:900px){.thread{max-height:max(46vh,calc(100vh - 380px))}}
 .ask+.stamp:not(:empty){margin-top:8px}
+/* v38: a change to make with one tap, in the thread */
+.docard{flex:none;align-self:flex-start;box-sizing:border-box;width:min(86%,460px);display:flex;flex-direction:column;gap:5px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--me,var(--ink));border-radius:12px;padding:10px 12px;overflow-wrap:anywhere}
+.docard.urgent{border-left-color:var(--bad)}.docard.done{border-left-color:var(--good)}.docard.failed,.docard.unsure{border-left-color:var(--warn)}.docard.left{opacity:.75}
+.docard .kick{display:flex;align-items:center;gap:8px}.docard .urg{color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:0 7px}
+.docard .doline{white-space:pre-wrap}.docard .dowhy,.docard .donote{color:var(--muted);font-size:14px}.docard .dowarn{color:var(--warn);font-size:14px}
+.docard.done .donote{color:var(--good)}.docard.failed .donote,.docard.unsure .donote{color:var(--warn)}
+.docard .doacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .ask{display:flex;gap:8px;margin-top:8px}
 .ask input{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
 .mic{min-width:74px;background:var(--me);color:var(--card);border-color:var(--me)}
