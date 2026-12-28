@@ -1153,10 +1153,10 @@
     return x.kind === 'new_task' ? '' : x.value;
   }
   function cardTitle(x) { return x.kind === 'hand_off' ? 'To ' + (x.toName || x.to) : x.kind === 'new_task' ? x.value : strip(x.item) || x.item; }
-  /** When a teammate next runs today, from the run board; '' when it is not known. */
-  function nextRun(code) {
-    var t = (ACT.board || []).filter(function (r) { return r.bot === code && r.state === 'upcoming' && Date.parse(r.due_at) > Date.now(); }).map(function (r) { return Date.parse(r.due_at); }).sort(function (a, b) { return a - b; })[0];
-    return t ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+  /** What a hand-off says once it is saved: when the teammate reads it, if its next run is known (nextRun, whenShort). */
+  function handedOff(x) {
+    var n = nextRun(x.to), who = x.toName || x.to;
+    return who + (n ? ' reads this at the next run: ' + whenShort(n.t, n.r.about) + '.' : ' reads this at the start of the next run.');
   }
   /** The tap on Do it. The only place a card changes anything. */
   async function doCard(w, x, redraw) {
@@ -1167,7 +1167,7 @@
     if (x.kind === 'hand_off') {
       var h = await sb.from('office_directives').insert({ audience: x.to, body: ((x.urgent ? 'URGENT. ' : '') + 'From MK, in a talk with Sloane: ' + x.value).slice(0, 600) }).select('id').single();
       if (h.error || !h.data) { x.state = 'failed'; x.note = 'The hand-off was not saved. Check your connection, then try again.'; }
-      else { var at = nextRun(x.to); x.state = 'done'; x.note = (x.toName || x.to) + ' reads this at the start of the next run' + (at ? ', at ' + at + ' today.' : '.'); }
+      else { x.state = 'done'; x.note = handedOff(x); }
     } else {
       // On the record first, so the Checks board shows it whatever happens next.
       var a = { conversation_id: c.id, assistant: w, change: x.kind, item_id: x.item_id || null, item: x.item || null, value: x.value, summary: (x.why || line).slice(0, 220) };
