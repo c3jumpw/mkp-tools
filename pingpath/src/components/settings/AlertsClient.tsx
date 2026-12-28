@@ -151,8 +151,8 @@ export default function AlertsClient({ birthdays, sample }: { birthdays: AlertOc
           <li>One alert a day at most, and none when nobody has a birthday.</li>
           <li>It leaves out dates you ignored, people marked Do not contact, and anyone you&apos;ve already wished this year.</li>
         </ul>
-        <Link href="/settings/birthdays" className="inline-block text-sm text-accent hover:text-accent-hover mt-3">
-          Add birthdays from a list →
+        <Link href="/settings/birthdays" className="inline-block text-sm mt-3">
+          <span className="text-accent hover:text-accent-hover">Add birthdays from a list →</span>
         </Link>
       </section>
     </div>

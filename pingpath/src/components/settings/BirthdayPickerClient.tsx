@@ -278,8 +278,8 @@ export default function BirthdayPickerClient({
                   {unread.length > 0 && (
                     <>
                       {" · "}
-                      <a href="#paste-unread" className="text-accent">
-                        {plural(unread.length, "line")} to check
+                      <a href="#paste-unread">
+                        <span className="text-accent">{plural(unread.length, "line")} to check</span>
                       </a>
                     </>
                   )}
@@ -528,7 +528,7 @@ const PersonRow = memo(function PersonRow({
       </label>
 
       {ticked && !locked && (
-        <div className="pl-11 pr-3 pb-3 -mt-1">
+        <div className="pl-11 pr-3 pb-3 pt-0.5">
           {match.people.length > 0 && !linked && !searching && (
             <div role="group" aria-label={`Who is ${row.name}?`}>
               <p className={`text-xs mb-1.5 ${who ? "text-muted" : "text-accent"}`}>Is this someone you already have?</p>
