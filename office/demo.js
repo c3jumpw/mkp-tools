@@ -39,6 +39,7 @@
         if (st.op !== 'select') DB.log.push([st.op, t, st.v]);
         if (st.op === 'insert') [].concat(st.v).forEach(function (v) { rows.push(Object.assign({ id: 'id-' + (++n), status: 'building', created_at: new Date().toISOString() }, v)); });
         if (st.op === 'update') hit.forEach(function (x) { Object.assign(x, st.v); });
+        if (st.op === 'insert') hit = rows.slice(-[].concat(st.v).length);
         out.data = JSON.parse(JSON.stringify(st.one ? hit[0] || null : hit));
       }
       return Promise.resolve(out).then(ok, no);
