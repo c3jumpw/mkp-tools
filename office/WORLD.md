@@ -18,6 +18,7 @@
     v11 2026-12-24  §18 where people meet, and the daily sync; §5 and §7 follow: two boardrooms.
     v12 2026-12-26  §19 the library; §7 follows: a room along the bottom.
     v13 2026-12-28  §20 the building: floors, the lift, open desks, and what a desk says about its owner.
+    v14 2026-12-28  §20: the ride inside the lift, and the cutaway.
 -->
 # The World: art and animation standard
 
@@ -403,9 +404,19 @@ The World is one floor at a time. `worldApi().floors()` hands over the rows of `
   room, or a plain workroom. What stands there opens a part of the office that exists; nothing is
   pretended.
 - **Desks fill outward from the lift**, so a phone shows the team as the doors open.
-- **The lift**: a talk with a button per floor. On the way the doors close over the screen (260 ms), the
-  floor changes, the doors open. Instant under reduced motion. It is the one full-screen effect, plays only
-  when MK rides, and is drawn in the normal frame.
+- **The lift**: a talk with a button per floor. On the way the doors close over the screen (170 ms), the
+  floors go by in the two door windows, each in its own color, with the number over the doors and MK from
+  behind (230 ms for one floor, 60 ms more for each further one), and the doors open (200 ms). Instant under
+  reduced motion. It is the one full-screen effect, plays only when MK rides, and is drawn in the normal frame.
+- **The ride never blocks.** Another floor pressed on the way turns the same car around. A tap, a key, A, B
+  or the pad ends the ride at once, and a key or button then does what it always does. The Office layout
+  rides the same way (`MKCWorld.ride()`, a canvas over the room).
+- **The cutaway** (All beside the floor buttons, C, the lift, or Start, Floors) shows every floor at once, cut
+  open from the roof down. It is part of the page (`paintCut()` in `app.js`), not of the canvas: each person is
+  a button with the World's own sprite at a desk (`MKCWorld.seat()`, 22 x 21 at 2x), a name, the state in a
+  word when it isn't Active, and an amber count of what waits on MK. The car (`MKCWorld.car()`) stands on
+  MK's floor. A tap on a floor or a person runs the car there (250 ms) and opens the doors on that floor. It is
+  never remembered: the office opens on one floor.
 - **Other floors stay real.** Meetings are in the lobby's boardrooms: people from other floors come out of
   the lift for them, and on their own floor they are seen leaving by it. An errand whose thing is on another
   floor is a ride. A finished run or a draft from another floor walks out of the lift with the news.

@@ -48,7 +48,8 @@
     v45 2026-12-26  The library's phone layout: an opened chat fits the screen (app.js v48, app.css v33).
     v46 2026-12-28  The building: a floor for each kind of work, a lift, the Building sheet, In test (app.js v49, world.js v13, app.css v34, WORLD.md v13; migration office_floors).
     v47 2026-12-28  A bot whose runs fail says so in red beside its state, which now reads Active (app.js v50, app.css v35).
-    v48 2026-12-28  MK answers the gate's asks in MKC Core too (migration office_gate_core, MKC Core sql/055); an ask says where it was answered (app.js v51).
+    v48 2026-12-28  A quick lift ride between floors on both layouts, and all floors at once (app.js v51, world.js v14, app.css v36, WORLD.md v14).
+    v49 2026-12-28  MK answers the gate's asks in MKC Core too (migration office_gate_core, MKC Core sql/055); an ask says where it was answered (app.js v52).
 -->
 # Office MKP
 
@@ -82,7 +83,11 @@ are rows in `office_floors`, not code.
   floor chosen.
 - **Moving.** In the World: the floor buttons over the screen, the lift, PageUp
   and PageDown, or Start, Floors. In the Office layout: the same buttons. The
-  Team layout groups the cards by floor. The device remembers the floor.
+  Team layout groups the cards by floor. The device remembers the floor. The ride
+  takes under a second and never holds up a tap; under reduced motion there is none.
+- **All floors at once.** The All button beside the floors (C in the World) shows
+  the building cut open: every floor, who sits there, how each one stands and what
+  waits on MK. A tap on a floor or a person goes there; All again or Escape goes back.
 - **How someone stands.** Active, In test, Being built or Paused, in words on
   every card and by the nameplate's color in the World. In test is
   `office_staff.in_test`: the member drafts and saves only. Paused wins over it.
