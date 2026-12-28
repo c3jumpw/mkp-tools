@@ -231,6 +231,9 @@
  *                   The team is read again with every refresh, so a new hire shows up without a reload.
  *   v50 2026-12-28  A failing, missed or quiet bot says so in red on the Team cards and the Building sheet, and the state
  *                   beside it reads Active, not Working, so a bot whose runs fail never looks fine.
+ *   v51 2026-12-28  All floors at once (MK, Dec 28): the All button beside the floors shows the building cut open, with
+ *                   everyone at a desk, how each one stands and what waits on MK. A tap on a floor or a person goes
+ *                   there; the floor view stays the first thing shown. The Office layout rides the lift too.
  * =========================================================================
  */
 (function () {
@@ -327,7 +330,93 @@
       b.addEventListener('click', function () { node.pick(f.key); }); node.appendChild(b);
       if (had === f.key) b.focus({ preventScroll: true });
     });
+    if (!window.MKCWorld) return;
+    var all = ibtn('fl flall' + (cur === '*' ? ' on' : ''), 'layers', 'All'); all.setAttribute('data-f', '*'); all.setAttribute('aria-pressed', cur === '*' ? 'true' : 'false'); all.setAttribute('aria-label', 'All floors at once');
+    all.addEventListener('click', function () { node.pick('*'); }); node.appendChild(all); if (had === '*') all.focus({ preventScroll: true });
   }
+  function lessMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  /* ---------- the cutaway: every floor at once (WORLD.md §20) ---------- */
+  var CUT = false, CUTGO = null; // CUT: shown in place of the floor; never remembered, so the office always opens on one floor
+  /** What waits on MK from one member: its open items, and one more while it waits on him to be set up. */
+  function waitsFrom(w) { return pendingCount(w) + (WHO[w].status === 'building' && WHO[w].waitsOn ? 1 : 0); }
+  function showCut(on) {
+    if (on && LAYOUT === 'cards') { LAYOUT = window.MKCWorld ? 'world' : 'office'; try { localStorage.setItem('mkc-office-layout', LAYOUT); } catch (e) { /* this device only */ } }
+    if (CUTGO) { clearTimeout(CUTGO.t); CUTGO = null; }
+    endRide(); CUT = !!on && !!window.MKCWorld; render();
+    var c = CUT ? $('cut') : null; if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView({ block: 'start' });
+  }
+  /** From the cutaway to a floor (and a person on it): the car runs up or down the shaft, then the doors open there. */
+  function cutGo(k, w) {
+    var c = $('cut'), to = c && c.querySelector('[data-floor="' + k + '"]'), car = c && c.querySelector('.ccar');
+    if (CUTGO) clearTimeout(CUTGO.t);
+    var land = function () {
+      CUTGO = null; CUT = false; setFloor(k); render();
+      if (LAYOUT === 'world') { if (WORLD && WORLD.arrive) WORLD.arrive(w); return; }
+      rideOffice(k, true, w ? function () { openPop(w); } : null);
+    };
+    if (!to || !car || k === FLOOR || lessMotion() || document.hidden) { land(); return; }
+    Array.prototype.forEach.call(c.querySelectorAll('.cfl.to'), function (n) { n.classList.remove('to'); }); to.classList.add('to');
+    var home = car.closest('.cfl'); car.style.transform = 'translateY(' + (to.offsetTop + to.offsetHeight - home.offsetTop - home.offsetHeight) + 'px)';
+    CUTGO = { k: k, t: setTimeout(land, 260) };
+  }
+  var CUTSAY = { test: 'In test', building: 'Building', paused: 'Paused' }, CUTBAD = { 'Missed a run': 'Missed', 'Gone quiet': 'Quiet' };
+  function paintCut(on) {
+    var host = $('cut');
+    if (!on) { if (host) host.hidden = true; return; }
+    if (!host) { host = el('section', 'cut'); host.id = 'cut'; host.setAttribute('aria-label', 'All floors at once'); $('room').parentNode.insertBefore(host, $('room')); host.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); showCut(false); } }); }
+    host.hidden = false; if (CUTGO) return; // the car is on its way
+    var bar = host.querySelector('.floorbar'); if (!bar) { bar = el('div', 'floorbar'); host.appendChild(bar); }
+    floorBar(bar, '*', function (k) { if (k === '*') showCut(false); else cutGo(k); });
+    var bad = troubles(), all = Object.keys(WHO), waits = waitingTotal(), here = floorNow().key, dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var sig = JSON.stringify([dark, here, waits, FLOORS.map(function (f) { return [f.key, f.level, f.name, f.color, f.desks, peopleOn(f.key).map(function (w) { var m = WHO[w]; return [w, m.name, m.title, m.color, standOf(w), bad[w] || '', waitsFrom(w), m.row && m.row.sprite]; })]; })]);
+    if (host.sig === sig) return; host.sig = sig;
+    var had = host.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : '';
+    Array.prototype.slice.call(host.children, 1).forEach(function (n) { host.removeChild(n); });
+    var sum = el('div', 'standkey');
+    if (waits) { var nb = ibtn('stand wait cutneeds', '', 'Needs you'); nb.appendChild(el('b', null, String(waits))); nb.addEventListener('click', function () { openView('tray'); }); sum.appendChild(nb); }
+    var nBad = all.filter(function (w) { return bad[w]; }).length; if (nBad) { var bc = el('span', 'stand bad', 'Need a look'); bc.appendChild(el('b', null, String(nBad))); sum.appendChild(bc); }
+    ['active', 'test', 'building', 'paused'].forEach(function (s) { var n = all.filter(function (w) { return standOf(w) === s; }).length; if (!n) return; var c = el('span', 'stand ' + s, STAND[s]); c.appendChild(el('b', null, String(n))); sum.appendChild(c); });
+    host.appendChild(sum);
+    var b = el('div', 'cbld'); b.appendChild(el('div', 'croof', 'MKC OFFICE')); host.appendChild(b);
+    FLOORS.slice().reverse().forEach(function (f) {
+      var on = peopleOn(f.key), n = on.reduce(function (t, w) { return t + waitsFrom(w); }, 0), open = Math.max(1, f.desks - on.filter(function (w) { return !WHO[w].builtin; }).length);
+      var s = el('div', 'cfl' + (f.key === here ? ' here' : '')); s.setAttribute('data-floor', f.key); s.style.setProperty('--fc', 'var(--c' + f.color + ')'); s.style.setProperty('--fcs', 'var(--c' + f.color + 's)');
+      s.addEventListener('click', function (ev) { if (!ev.target.closest('button')) cutGo(f.key); });
+      var sh = el('div', 'cshaft'); sh.setAttribute('aria-hidden', 'true'); sh.appendChild(el('b', null, String(f.level))); if (f.key === here) { var car = window.MKCWorld.car(); car.classList.add('ccar'); sh.appendChild(car); } s.appendChild(sh);
+      var rm = el('div', 'croom'), h = el('button', 'chead'); h.type = 'button'; h.setAttribute('data-k', 'f:' + f.key);
+      h.setAttribute('aria-label', 'Go to floor ' + f.level + ', ' + f.name + ', ' + on.length + (on.length === 1 ? ' person' : ' people') + (n ? ', ' + n + ' waiting on you' : '') + (f.key === here ? ', you are here' : ''));
+      h.appendChild(el('strong', null, f.name)); h.appendChild(el('small', null, open + ' open')); if (n) h.appendChild(el('span', 'cwait', n + ' for you'));
+      h.addEventListener('click', function () { cutGo(f.key); }); rm.appendChild(h);
+      var ul = el('ul', 'cppl');
+      on.forEach(function (w) {
+        var m = WHO[w], st = standOf(w), wt = waitsFrom(w), say = bad[w] ? CUTBAD[bad[w]] || bad[w] : CUTSAY[st] || '', li = el('li'), p = el('button', 'cp ' + (bad[w] ? 'bad' : st)); p.type = 'button'; p.setAttribute('data-k', 'p:' + w);
+        p.setAttribute('aria-label', [m.name, m.title, STAND[st], bad[w] || '', wt ? wt + ' waiting on you' : ''].filter(Boolean).join(', ') + '. Go to floor ' + f.level); p.title = m.name + ', ' + m.title;
+        p.appendChild(window.MKCWorld.seat({ code: w, color: m.color || 0, voice: m.builtin ? 'female' : (m.voice || ''), sprite: (m.row && m.row.sprite) || null }, st));
+        p.appendChild(el('span', 'cn', m.name)); if (say) p.appendChild(el('small', null, say)); if (wt) p.appendChild(el('i', null, wt > 9 ? '9+' : String(wt)));
+        p.addEventListener('click', function () { cutGo(f.key, w); }); li.appendChild(p); ul.appendChild(li);
+      });
+      rm.appendChild(ul); s.appendChild(rm); b.appendChild(s);
+    });
+    if (had) { var back = host.querySelector('[data-k="' + had + '"]'); if (back) back.focus({ preventScroll: true }); }
+  }
+  /* ---------- the lift over the Office layout: the World's ride, drawn over the room ---------- */
+  var RIDE = null; // { r, cv, then }
+  function endRide() { if (RIDE) RIDE.r.end(); }
+  /** To a floor of the Office layout. open: only the doors opening, on arrival from the cutaway. then() runs once they are open. */
+  function rideOffice(k, open, then) {
+    var room = $('room'), bar = $('sc-floors'), scene = room.querySelector('svg.scene');
+    if (RIDE && !open) { RIDE.then = then || null; RIDE.r.go(k); floorBar(bar, k, pickOffice); return; }
+    endRide();
+    if (!open && k === floorNow().key) { if (then) then(); return; }
+    if (!scene || !window.MKCWorld || !window.MKCWorld.ride || lessMotion() || document.hidden) { setFloor(k); render(); if (then) then(); return; }
+    var cv = el('canvas', 'liftover'), w = scene.clientWidth || room.clientWidth || 340, h = scene.clientHeight || Math.round(w * 1.3); cv.width = Math.round(w / 2); cv.height = Math.round(h / 2); cv.setAttribute('aria-hidden', 'true');
+    cv.style.top = (bar ? bar.offsetHeight : 0) + 'px'; cv.style.height = h + 'px'; cv.addEventListener('click', endRide); room.appendChild(cv); // a tap ends the ride at once
+    var me = RIDE = { cv: cv, then: then || null };
+    me.r = window.MKCWorld.ride(cv, FLOORS, floorNow().key, k, { open: !!open, there: function (q) { setFloor(q); render(); }, done: function () { if (RIDE === me) RIDE = null; cv.remove(); render(); if (me.then) me.then(); } });
+    if (bar && RIDE) floorBar(bar, k, pickOffice);
+  }
+  function pickOffice(k) { if (k === '*') showCut(true); else rideOffice(k); }
+
   /** The Building sheet: every floor from the top down, who sits there, how each one stands and what runs it. */
   var FLOOR_OPEN = ''; // the floor to bring into view when the sheet opens from a floor's board
   function viewFloors(body) {
@@ -337,6 +426,7 @@
     ['active', 'test', 'building', 'paused'].forEach(function (s) { var c = el('span', 'stand ' + s, STAND[s]); c.appendChild(el('b', null, String(n(s)))); sum.appendChild(c); });
     ['claude', 'grok', 'tool'].forEach(function (k) { if (!g(k)) return; var c = el('span', 'made ' + k, MADE[k]); c.appendChild(el('b', null, String(g(k)))); sum.appendChild(c); });
     body.appendChild(sum);
+    if (window.MKCWorld) { var cb = ibtn('askbtn cutbtn', 'layers', 'All floors at once'); cb.addEventListener('click', function () { showCut(true); $('cut').scrollIntoView({ block: 'start', behavior: 'smooth' }); }); body.appendChild(cb); }
     var bad = troubles(), nBad = all.filter(function (w) { return bad[w]; }).length;
     if (nBad) { var bc = el('span', 'stand bad', 'Need a look'); bc.appendChild(el('b', null, String(nBad))); sum.appendChild(bc); }
     var stack = el('div', 'bldg'); body.appendChild(stack);
@@ -362,7 +452,8 @@
   }
   /** Show a floor: in the World when that is the layout on screen (or can be), else on the Office layout. */
   function goToFloor(k) {
-    if (LAYOUT === 'office') { setFloor(k); render(); $('room').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (CUT) { CUT = false; if (CUTGO) { clearTimeout(CUTGO.t); CUTGO = null; } render(); }
+    if (LAYOUT === 'office') { rideOffice(k); $('room').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (LAYOUT !== 'world') setLayout('world');
     if (WORLD && WORLD.floor) WORLD.floor(k); var h = $('world'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
@@ -465,6 +556,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
     library: '<path d="M4 4h4v16H4zM8 6h4v14H8z"/><path d="M13.2 6.6l3.6-1.2 4 13.4-3.7 1.2z"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    layers: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M8.5 3v18"/>',
     building: '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21M3 21h18"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01" stroke-width="2.6"/><path d="M11 21v-3h2v3"/>',
     flask: '<path d="M9.5 3h5M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3"/><path d="M8 15h8"/>',
     org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>'
@@ -2827,7 +2919,7 @@
   // since a phone and a desktop may want different ones.
   var LAYOUT = 'cards';
   try { var savedLayout = localStorage.getItem('mkc-office-layout'); if (savedLayout === 'office' || savedLayout === 'cards' || (savedLayout === 'world' && window.MKCWorld)) LAYOUT = savedLayout; } catch (e) { /* stays on cards */ }
-  function setLayout(v) { LAYOUT = v; try { localStorage.setItem('mkc-office-layout', v); } catch (e) { /* this device only */ } render(); }
+  function setLayout(v) { endRide(); CUT = false; if (CUTGO) { clearTimeout(CUTGO.t); CUTGO = null; } LAYOUT = v; try { localStorage.setItem('mkc-office-layout', v); } catch (e) { /* this device only */ } render(); }
   /** Open a part of the office in the sheet and bring the sheet into view (unless it already sits beside the room). */
   function openView(v) {
     view = v; render();
@@ -5269,7 +5361,7 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* the address stays */ }
     if (h === '#mail') { pageMail(); return; }
     // the sync is worth the walk: show the World for this visit, without changing the layout MK chose
-    if (window.MKCWorld && LAYOUT !== 'world') { LAYOUT = 'world'; render(); }
+    if (window.MKCWorld && (LAYOUT !== 'world' || CUT)) { endRide(); CUT = false; LAYOUT = 'world'; render(); }
     setTimeout(pageSync, 350);
   }
   window.addEventListener('hashchange', function () { if (ME) fromAddress(); });
@@ -5619,7 +5711,7 @@
     var FN = floorNow(), up = FN.look !== 'lobby', perRow = up ? 9 : DESK.per;
     var pods = { pa: [], cos: [], ea: [] };
     Object.keys(WHO).forEach(function (k) { if (!WHO[k].builtin && k !== 'cos' && WHO[k].floor === FN.key) pods[up ? 'pa' : leadOf(k)].push(k); });
-    var bar = $('sc-floors'); if (bar) floorBar(bar, FN.key, function (k) { setFloor(k); render(); });
+    var bar = $('sc-floors'); if (bar) floorBar(bar, RIDE && RIDE.r ? RIDE.r.key() : FN.key, pickOffice);
     var keys = up ? ['pa'] : WHO.cos ? ['pa', 'cos', 'ea'] : ['pa', 'ea'];
     var hireAt = keys.slice().sort(function (a, b) { return pods[a].length - pods[b].length || (a === 'cos' ? -1 : b === 'cos' ? 1 : 0); })[0];
     var rows = 0;
@@ -5715,12 +5807,12 @@
     var lv = $('live'), lvOk = conf.voice && CU.state === 'live', lvSay = !conf.voice ? 'Voice is not set up' : CU.state === 'live' ? 'Voice and ClickUp are ready' : CU.state === 'error' ? 'Voice is ready; ClickUp did not answer' : 'Voice is ready; ClickUp is not linked';
     lv.textContent = !conf.voice ? 'Voice off' : CU.state === 'live' ? 'Ready' : CU.state === 'error' ? 'ClickUp error' : 'ClickUp off';
     lv.className = 'pill ' + (lvOk ? 'ok' : 'warn'); lv.title = lvSay; lv.setAttribute('aria-label', lvSay);
-    var office = LAYOUT === 'office', world = LAYOUT === 'world' && !!window.MKCWorld;
+    var rooms = LAYOUT === 'office' || (LAYOUT === 'world' && !!window.MKCWorld), cut = CUT && rooms, office = !cut && LAYOUT === 'office', world = !cut && rooms && LAYOUT === 'world';
     document.body.setAttribute('data-layout', LAYOUT);
-    $('people').hidden = office || world; $('team').hidden = office || world; $('tiles').hidden = office || world; $('room').hidden = !office;
+    $('people').hidden = rooms; $('team').hidden = rooms; $('tiles').hidden = rooms; $('room').hidden = !office;
     Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-layout') === LAYOUT ? 'true' : 'false'); });
     if (office) paintScene();
-    showWorld(world);
+    showWorld(world); paintCut(cut);
     $('sheetTools').textContent = '';
     var sheet = $('sheet'), body = $('sheetBody'); body.textContent = '';
     // A new part of the office glides in; a redraw of the same one stays still.
@@ -5731,6 +5823,7 @@
   }
   /* ---------- the World layout (world.js, WORLD.md) ---------- */
   var WORLD = null, worldOn = false;
+  if (window.matchMedia) { var csq = window.matchMedia('(prefers-color-scheme: dark)'); if (csq.addEventListener) csq.addEventListener('change', function () { if (CUT) paintCut(true); }); }
   /**
    * The World's window onto the office: read-only views of what is already loaded, and openView(). world.js
    * draws from these and nothing else; it never writes. A bot's lead is Pia or Sloane (the Chief of Staff's
@@ -5751,6 +5844,8 @@
       floors: function () { return FLOORS; },
       floorBar: floorBar,
       onFloor: setFloor,
+      /** Every floor at once, in the World's place. */
+      cutaway: function () { showCut(true); },
       health: function () { try { return botHealth(); } catch (e) { return []; } },
       needs: function () { try { return needsYou(); } catch (e) { return []; } },
       events: function () { return HUB.events || []; },
@@ -5873,7 +5968,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function (b) {
     var k = b.getAttribute('data-layout'); setLabel(b, k === 'office' ? 'office' : k === 'world' ? 'world' : 'grid', k === 'office' ? 'Office' : k === 'world' ? 'World' : 'Team');
     if (k === 'world' && !window.MKCWorld) b.hidden = true;
-    b.addEventListener('click', function () { if (k !== LAYOUT) setLayout(k); });
+    b.addEventListener('click', function () { if (k !== LAYOUT || CUT) setLayout(k); });
   });
   sb.auth.getSession().then(function (s) {
     if (s && s.data && s.data.session) start(); else { $('gate').hidden = false; }
