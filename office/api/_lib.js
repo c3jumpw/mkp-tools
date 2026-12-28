@@ -321,7 +321,12 @@ async function claudeRounds(m, o, turns, onDelta) {
       res = await timed('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(payload) },
         Math.max(8000, (o.timeoutMs || 55000) - (Date.now() - started)));
     } catch (e) { return { ok: false, message: 'Could not reach Claude. Try again.' }; }
-    if (!res.ok) { const t = await res.text(); console.error('claude stream failed', res.status, m.model, t.slice(0, 300)); return { ok: false, message: why(res.status, t, 'ANTHROPIC_API_KEY') }; }
+    if (!res.ok) {
+      const t = await res.text(); console.error('claude stream failed', res.status, m.model, t.slice(0, 300));
+      // A refused request with look-ups in it is asked once more without them, so the conversation goes on.
+      if (res.status === 400 && look && !text) return claudeRounds(m, Object.assign({}, o, { look: null, timeoutMs: (o.timeoutMs || 55000) - (Date.now() - started) }), turns, onDelta);
+      return { ok: false, message: why(res.status, t, 'ANTHROPIC_API_KEY') };
+    }
     // The answer is put back together block by block: thinking blocks must go back exactly as they came.
     const blocks = [];
     let failed = '', stop = '', out = 0, fresh = true;
