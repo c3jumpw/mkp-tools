@@ -160,6 +160,7 @@ details summary{cursor:pointer;font-weight:600;margin:14px 0 6px;color:var(--mut
 .msg.looking{color:var(--muted);font-style:italic}
 /* On a computer the conversation takes the height the window has left, never less than before. */
 @media (min-width:900px){.thread{max-height:max(46vh,calc(100vh - 380px))}}
+.ask+.stamp:not(:empty){margin-top:8px}
 .ask{display:flex;gap:8px;margin-top:8px}
 .ask input{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
 .mic{min-width:74px;background:var(--me);color:var(--card);border-color:var(--me)}

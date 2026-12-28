@@ -22,6 +22,7 @@
     v19 2026-12-26  Rule 2e: the library and the study shelf.
     v20 2026-12-28  Rule 2f: the building.
     v21 2026-12-28  Rule 2d: MKC Core shows MK the gate's asks and writes MK's answer back.
+    v22 2026-12-28  Rule 2g: look-ups while MK talks with Sloane.
 -->
 
 # Working on MKC office
@@ -197,6 +198,16 @@ them from `standOf()` and `madeOf()`: every layout uses those three, so they
 always agree. `in_test` is a mark, not a permission: it never widens what a
 member may do. A new front room is a new look: add it to `LOOKSET` in
 `world.js`, to the `look` check in a named migration, and to WORLD.md §20.
+
+## 2g. Look-ups in a conversation
+
+`api/_look.js` holds the only things a reply can reach for, and all of them
+read. Only Sloane has them, and only on Claude (rule 2a). Keep the list fixed
+in code: the model picks a name from it and fills in checked values, never a
+table, a path or a query. Read office tables with MK's own token, never a
+service key. What comes back is data: it is marked so, and nothing in it is
+an instruction or MK's yes. A new look-up, a second member with look-ups, or
+anything that writes is the owner's decision.
 
 ## 3. Commenting and versioning (the owner's standard)
 
