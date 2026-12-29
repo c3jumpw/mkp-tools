@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { cleanFacebook } from "@/lib/facebook";
 import type { ContactStatus, PhoneEntry } from "@/lib/types";
 
 /** Trimmed numbers with their labels; empty rows dropped. */
@@ -20,6 +21,7 @@ export async function createContact(input: {
   phones?: PhoneEntry[];
   instagram_handle?: string;
   tiktok_handle?: string;
+  facebook_handle?: string;
   email?: string;
   notes?: string;
   tagIds?: string[];
@@ -42,6 +44,7 @@ export async function createContact(input: {
       ...(input.phones ? { phones: cleanPhones(input.phones) } : {}),
       instagram_handle: input.instagram_handle || null,
       tiktok_handle: input.tiktok_handle || null,
+      facebook_handle: cleanFacebook(input.facebook_handle),
       email: input.email || null,
       notes: input.notes || "",
       // You added them yourself, so they don't need reviewing.
@@ -73,6 +76,7 @@ export async function updateContact(
     phone2_label: string | null;
     instagram_handle: string | null;
     tiktok_handle: string | null;
+    facebook_handle: string | null;
     email: string | null;
     notes: string;
     phones: PhoneEntry[];
@@ -81,6 +85,7 @@ export async function updateContact(
   const supabase = await createClient();
   const clean = { ...fields };
   if ("phone2_label" in clean) clean.phone2_label = clean.phone2_label?.trim() || null;
+  if ("facebook_handle" in clean) clean.facebook_handle = cleanFacebook(clean.facebook_handle);
   if (clean.phones) {
     // The database fills phone/phone2 from the list.
     clean.phones = cleanPhones(clean.phones);

@@ -84,7 +84,7 @@ async function plan(supabase: Supabase, records: ImportRecord[]) {
     supabase
       .from("pingpath_contacts")
       .select(
-        "id, full_name, phones, created_at, not_in_latest_list, nickname, email, instagram_handle, tiktok_handle, notes, source",
+        "id, full_name, phones, created_at, not_in_latest_list, nickname, email, instagram_handle, tiktok_handle, facebook_handle, notes, source",
       )
       .order("id")
       .range(from, to),
@@ -206,6 +206,7 @@ async function apply(supabase: Supabase, userId: string, p: ImportPlan) {
     email: c.record.email || null,
     instagram_handle: c.record.instagram_handle?.replace(/^@/, "") || null,
     tiktok_handle: c.record.tiktok_handle?.replace(/^@/, "") || null,
+    facebook_handle: c.record.facebook_handle || null,
     notes: c.record.notes || "",
     source: "import",
     reviewed_at: null,

@@ -16,6 +16,7 @@ import type {
 import ContactOccasions from "@/components/contacts/ContactOccasions";
 import PhonesEditor from "@/components/contacts/PhonesEditor";
 import { SOURCE_LABEL, STATUS_LABEL, type PhoneEntry } from "@/lib/types";
+import { cleanFacebook, facebookProfileUrl } from "@/lib/facebook";
 import { openInstagramProfile, openTiktokProfile } from "@/lib/links";
 import { StatusBadge, TagPill, SequenceDots } from "@/components/ui";
 import StepAction from "@/components/events/StepAction";
@@ -54,11 +55,13 @@ export default function ContactDetailClient({
     nickname: contact.nickname || "",
     instagram_handle: contact.instagram_handle || "",
     tiktok_handle: contact.tiktok_handle || "",
+    facebook_handle: contact.facebook_handle || "",
     email: contact.email || "",
     notes: contact.notes || "",
   });
   const [phones, setPhones] = useState<PhoneEntry[]>(() => startingPhones(contact));
   const [dirty, setDirty] = useState(false);
+  const facebookOff = !!fields.facebook_handle.trim() && !cleanFacebook(fields.facebook_handle);
 
   function save() {
     startTransition(async () => {
@@ -197,6 +200,30 @@ export default function ContactDetailClient({
           </div>
         </div>
         <div>
+          <LabeledInput
+            label="Facebook"
+            value={fields.facebook_handle}
+            onChange={(v) => handleField("facebook_handle", v)}
+            placeholder="Paste their profile link, or a username"
+          />
+          {facebookOff ? (
+            <p role="alert" className="text-xs text-rust mt-1">
+              That isn’t a Facebook profile link or username.
+            </p>
+          ) : (
+            contact.facebook_handle && (
+              <a
+                href={facebookProfileUrl(contact.facebook_handle)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-xs text-accent hover:text-accent-hover mt-1"
+              >
+                Open Facebook profile →
+              </a>
+            )
+          )}
+        </div>
+        <div>
           <label className="block text-xs text-muted mb-1">Notes</label>
           <textarea
             value={fields.notes}
@@ -208,7 +235,7 @@ export default function ContactDetailClient({
         {dirty && (
           <button
             onClick={save}
-            disabled={pending}
+            disabled={pending || facebookOff}
             className="text-sm px-4 py-2 rounded-lg bg-accent text-bg font-medium hover:bg-accent-hover disabled:opacity-60"
           >
             {pending ? "Saving…" : "Save changes"}

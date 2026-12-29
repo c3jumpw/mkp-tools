@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetchAllRows";
+import { facebookProfileUrl } from "@/lib/facebook";
 import type { PhoneEntry } from "@/lib/contactImport";
 
 type Row = {
@@ -9,6 +10,7 @@ type Row = {
   email: string | null;
   instagram_handle: string | null;
   tiktok_handle: string | null;
+  facebook_handle: string | null;
   notes: string | null;
   status: string;
   source: string;
@@ -35,7 +37,7 @@ export async function GET() {
     supabase
       .from("pingpath_contacts")
       .select(
-        "full_name, nickname, phones, email, instagram_handle, tiktok_handle, notes, status, source, created_at, pingpath_contact_tags(tag:pingpath_tags(name))",
+        "full_name, nickname, phones, email, instagram_handle, tiktok_handle, facebook_handle, notes, status, source, created_at, pingpath_contact_tags(tag:pingpath_tags(name))",
       )
       .order("full_name")
       .order("id")
@@ -53,6 +55,7 @@ export async function GET() {
     "Email",
     "Instagram",
     "TikTok",
+    "Facebook",
     "Notes",
     "Tags",
     "Status",
@@ -77,6 +80,7 @@ export async function GET() {
         r.email,
         r.instagram_handle,
         r.tiktok_handle,
+        r.facebook_handle ? facebookProfileUrl(r.facebook_handle) : null,
         r.notes,
         tags,
         r.status,

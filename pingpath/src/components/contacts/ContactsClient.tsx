@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { cleanFacebook } from "@/lib/facebook";
 import type { Contact, Tag } from "@/lib/types";
 import { SOURCE_LABEL, STATUS_LABEL } from "@/lib/types";
 import { buildIndex, needsAttention, reviewFlags } from "@/lib/contactReview";
@@ -136,7 +137,8 @@ export default function ContactsClient({
         c.phone2?.toLowerCase().includes(q) ||
         (digits.length >= 3 && (c.phones ?? []).some((p) => normPhone(p.number).includes(digits))) ||
         c.email?.toLowerCase().includes(q) ||
-        c.instagram_handle?.toLowerCase().includes(q)
+        c.instagram_handle?.toLowerCase().includes(q) ||
+        c.facebook_handle?.toLowerCase().includes(q)
       );
     });
   }, [initialContacts, query, tagFilter, statusFilter, sourceFilter, showHidden]);
@@ -483,6 +485,11 @@ function AddContactModal({
       setError("Name is required.");
       return;
     }
+    const facebook_handle = String(formData.get("facebook_handle") || "").trim();
+    if (facebook_handle && !cleanFacebook(facebook_handle)) {
+      setError("Facebook: that isn't a profile link or username.");
+      return;
+    }
     startTransition(async () => {
       try {
         await createContact({
@@ -493,6 +500,7 @@ function AddContactModal({
           phone2_label: String(formData.get("phone2_label") || "").trim(),
           instagram_handle: String(formData.get("instagram_handle") || "").trim(),
           tiktok_handle: String(formData.get("tiktok_handle") || "").trim(),
+          facebook_handle,
           email: String(formData.get("email") || "").trim(),
           notes: String(formData.get("notes") || "").trim(),
           tagIds: [...tagIds],
@@ -529,6 +537,7 @@ function AddContactModal({
         </div>
         <Field name="instagram_handle" label="Instagram handle" placeholder="@username" />
         <Field name="tiktok_handle" label="TikTok handle" placeholder="@username" />
+        <Field name="facebook_handle" label="Facebook" placeholder="Paste their profile link, or a username" />
         <Field name="email" label="Email" type="email" />
         <div>
           <label className="block text-sm text-muted mb-1.5">Notes</label>

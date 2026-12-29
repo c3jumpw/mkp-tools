@@ -312,8 +312,8 @@ export default function GuidePage() {
         >
           <Legend
             items={[
-              { title: "Add contact", body: "Name, nickname, phone, a second phone with a label, Instagram, TikTok, email, notes and tags. Add more numbers on their page afterwards." },
-              { title: "Search", body: "Finds people by name, either phone number, email or Instagram handle." },
+              { title: "Add contact", body: "Name, nickname, phone, a second phone with a label, Instagram, TikTok, Facebook, email, notes and tags. Add more numbers on their page afterwards." },
+              { title: "Search", body: "Finds people by name, either phone number, email, Instagram or Facebook name." },
               {
                 title: "Filters",
                 body: "Narrow the list to one tag or one status. Tick Show hidden to see people you've hidden.",
@@ -435,7 +435,7 @@ export default function GuidePage() {
                     </>
                   ),
                 },
-                { title: "Tags", body: "Tap a tag to add it, × to take it off." },
+                { title: "Tags", body: "Tap a tag to add it, × to take it off. Further up, Instagram, TikTok and Facebook each open that person's profile; for Facebook, paste their profile link or a username." },
                 {
                   title: "Status and visibility",
                   body: "Mark a number Invalid, or the person Do not contact. Untick Visible to hide them from the list without deleting.",

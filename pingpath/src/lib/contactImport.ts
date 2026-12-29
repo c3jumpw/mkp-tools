@@ -6,6 +6,8 @@
  * and tests all use the same rules.
  */
 
+import { cleanFacebook } from "@/lib/facebook";
+
 export type PhoneEntry = { label: string; number: string };
 
 /** One person read from the file. */
@@ -16,6 +18,7 @@ export type ImportRecord = {
   email?: string;
   instagram_handle?: string;
   tiktok_handle?: string;
+  facebook_handle?: string;
   notes?: string;
 };
 
@@ -65,6 +68,7 @@ export type ColumnRole =
   | "email"
   | "instagram_handle"
   | "tiktok_handle"
+  | "facebook_handle"
   | "notes";
 
 export const ROLE_LABEL: Record<ColumnRole, string> = {
@@ -78,6 +82,7 @@ export const ROLE_LABEL: Record<ColumnRole, string> = {
   email: "Email",
   instagram_handle: "Instagram",
   tiktok_handle: "TikTok",
+  facebook_handle: "Facebook",
   notes: "Notes",
 };
 
@@ -90,6 +95,7 @@ const SINGLE: ColumnRole[] = [
   "email",
   "instagram_handle",
   "tiktok_handle",
+  "facebook_handle",
   "notes",
 ];
 
@@ -118,6 +124,7 @@ export function guessRoles(headers: string[]): ColumnRole[] {
     if (/e-?mail/.test(h) && !/\b(label|type)\b/.test(h)) return "email";
     if (/(instagram|insta\b|\big\b)/.test(h)) return "instagram_handle";
     if (/tik ?tok/.test(h)) return "tiktok_handle";
+    if (/face ?book/.test(h)) return "facebook_handle";
     if (/note/.test(h)) return "notes";
     return "skip";
   });
@@ -184,8 +191,8 @@ export function buildRecords(
       continue;
     }
     const rec: ImportRecord = { full_name: name, phones };
-    for (const f of ["nickname", "email", "instagram_handle", "tiktok_handle", "notes"] as const) {
-      const v = get(r, col(f));
+    for (const f of ["nickname", "email", "instagram_handle", "tiktok_handle", "facebook_handle", "notes"] as const) {
+      const v = f === "facebook_handle" ? cleanFacebook(get(r, col(f))) : get(r, col(f));
       if (v) rec[f] = v;
     }
     records.push(rec);
@@ -205,6 +212,7 @@ export type ExistingContact = {
   email?: string | null;
   instagram_handle?: string | null;
   tiktok_handle?: string | null;
+  facebook_handle?: string | null;
   notes?: string | null;
 };
 
@@ -215,6 +223,7 @@ export type ContactChange = {
   email?: string;
   instagram_handle?: string;
   tiktok_handle?: string;
+  facebook_handle?: string;
   notes?: string;
 };
 
@@ -395,7 +404,7 @@ export function planImport(
     const keep = group[0];
     const after: ContactChange = { full_name: rec.full_name, phones };
     const filled: string[] = [];
-    for (const f of ["nickname", "email", "instagram_handle", "tiktok_handle", "notes"] as const) {
+    for (const f of ["nickname", "email", "instagram_handle", "tiktok_handle", "facebook_handle", "notes"] as const) {
       const fromGroup = group.map((c) => (c[f] ?? "").trim()).find(Boolean);
       if (!(keep[f] ?? "").trim() && !fromGroup && rec[f]) {
         after[f] = rec[f];

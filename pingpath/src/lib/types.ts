@@ -39,6 +39,8 @@ export type Contact = {
   not_in_latest_list: boolean;
   instagram_handle: string | null;
   tiktok_handle: string | null;
+  /** Username or number from their Facebook address (see lib/facebook). */
+  facebook_handle: string | null;
   email: string | null;
   notes: string;
   status: ContactStatus;

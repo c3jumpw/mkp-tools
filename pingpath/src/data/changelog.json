@@ -2,6 +2,39 @@
   "about": "PingPath change log, newest first. Every update adds an entry at the top whose version matches package.json; the build stops if it doesn't (scripts/check-tour.mjs). audience: everyone = shown to all users in What's new; admin = shown only to admins. Entries marked reconstructed were written afterwards from the deploy history, before notes were kept.",
   "releases": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-29",
+      "title": "Facebook links on contacts",
+      "summary": "Each contact can now hold their Facebook profile, one tap away.",
+      "slides": [
+        "contact-details"
+      ],
+      "changes": [
+        {
+          "kind": "new",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Facebook on a contact's page",
+          "detail": "Paste someone's Facebook profile link or username under TikTok and save. Open Facebook profile then takes you straight there. You can add it when you make a contact too, and search by it.",
+          "slide": "contact-details"
+        },
+        {
+          "kind": "improved",
+          "area": "Contacts",
+          "audience": "everyone",
+          "title": "Facebook in imports and exports",
+          "detail": "The contacts file you download has a Facebook column, and an import reads one. Merging duplicates keeps the link."
+        },
+        {
+          "kind": "behind-the-scenes",
+          "area": "Setup",
+          "audience": "admin",
+          "title": "Where the link is kept",
+          "detail": "New column facebook_handle on pingpath_contacts holds the username or number only; the merge function pingpath_merge_contacts carries it over."
+        }
+      ]
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-27",
       "title": "Birthday alerts, and birthdays from a list",
