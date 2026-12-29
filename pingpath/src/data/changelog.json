@@ -6,9 +6,8 @@
       "date": "2026-12-29",
       "title": "Facebook links on contacts",
       "summary": "Each contact can now hold their Facebook profile, one tap away.",
-      "slides": [
-        "contact-details"
-      ],
+      "deployments": ["dpl_CnFCPdQDcGDj7L2NsLXWG8jGNhvY"],
+      "slides": ["contact-details"],
       "changes": [
         {
           "kind": "new",
