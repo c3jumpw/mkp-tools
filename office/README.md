@@ -53,6 +53,7 @@
     v50 2026-12-28  Sloane looks things up while you talk; message bubbles keep their full height; a conversation opens at its newest message and keeps its order (app.js v53, app.css v37, api/_look.js v1, api/_lib.js v9, api/turn.js v6, api/clickup.js v10).
     v51 2026-12-28  Do it: Sloane puts a change on a card in the chat, and MK's tap makes it (app.js v54, app.css v38, api/_propose.js v1, api/turn.js v7, api/recap.js v5, api/review.js v3).
     v52 2026-12-28  A waiting ask can be taken back with a reason (migration office_gate_withdraw, app.js v55).
+    v53 2027-01-01  A chat in the library can carry its client, and MKC Core lists it on that client's page (migration office_library_clients).
 -->
 # Office MKP
 
@@ -503,6 +504,13 @@ today's chats on his desk, and the library room in the World.
   `office_library_due(user)` lists what is worth looking at again and the notes
   waiting for Pia. A scheduled run cannot list MK's chats, so the refresh is a
   sweep MK asks Claude Duet for ("sweep my chats").
+- **A chat's client** is the record in MKC Core it is about (migration
+  `office_library_clients`). MKC Core shows a client's chats on its page, to
+  managers and super admins only, and never a personal or hidden one. A chat
+  gets its client in MKC Core by its link; at a sweep, from the first line that
+  MKC Core's New Claude Chat writes ("Client: Name (Core ref X)", saved as
+  `client` and `client_name`); or at a sweep, by itself, when every other chat
+  of its project already has the same one.
 - **Studies** lists My PD's courses (lessons, questions answered, share right,
   last studied, exam date), topics, words and ideas, and opens each in My PD.
   It reads `office_study_shelf()`, which answers office members only and gives

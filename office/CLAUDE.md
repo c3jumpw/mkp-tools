@@ -24,6 +24,7 @@
     v21 2026-12-28  Rule 2d: MKC Core shows MK the gate's asks and writes MK's answer back.
     v22 2026-12-28  Rule 2g: look-ups while MK talks with Sloane.
     v23 2026-12-28  Rule 2h: cards in a conversation.
+    v24 2027-01-01  Rules 2d and 2e: a chat's client, and MKC Core reading the chats that have one.
 -->
 
 # Working on MKC office
@@ -159,7 +160,8 @@ MKC Core's server is the only outside caller that may write an answer, through
 `office_core_gate_answer()` with its own key (`office_core_door`, migration
 `office_gate_core`), and it does so only while MK is signed in there as MK.
 That is not a bot door: no bridge, desk or Hanger key opens it, and it can do
-nothing but read the waiting asks and record a yes or a no.
+nothing but read the waiting asks, record a yes or a no, and the client tags of
+rule 2e.
 No yes widens the house rules: a bot still never sends as MK, pays, signs,
 types a password or deletes.
 
@@ -187,6 +189,16 @@ Claude models only: no bridge function, Hanger tool or other provider reads
 them. A sweep writes through `office_library_save()`, which keeps what MK set
 by hand and never deletes; a chat about a private matter is filed with a plain
 title and `private` on. A directive about a note names its number only.
+
+A chat can carry one client: a record's id and name in MKC Core (`client_ref`,
+`client_name`, migration `office_library_clients`). MKC Core's server reads and
+sets that tag through `office_core_client_chats()`, `_chat_add()` and
+`_chat_remove()` with the key of `office_core_door`, for its managers and super
+admins. It gets the title, link, line, state and date of tagged chats and
+nothing more: never a personal or hidden chat, a note, or the work left. A new
+field there is a widening. Keep the line a new chat opens with ("Client: Name
+(Core ref X)") in step between `office_library_due()` and MKC Core's
+`js/client-chats.js`. A sweep never changes a client a person set.
 
 My PD's `pdl_*` tables have no policies on purpose. The office reads them only
 through `office_study_shelf()`; a new field there is a widening, and it never
