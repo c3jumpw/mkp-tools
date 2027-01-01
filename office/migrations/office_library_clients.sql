@@ -22,7 +22,7 @@
 -- APPLY    As the named migration "office_library_clients", after
 --          office_library and office_gate_core, only after MK approves.
 -- VERSION HISTORY
---   v1  2027-01-01  Initial version.
+--   v1  2027-01-01  Initial version. Applied Jan 1, after MK said yes.
 -- =========================================================================
 
 alter table public.office_library_chats
